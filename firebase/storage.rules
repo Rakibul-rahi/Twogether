@@ -1,0 +1,45 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isMember(cid) {
+      return request.auth != null
+        && request.auth.uid in firestore.get(/databases/(default)/documents/couples/$(cid)).data.members;
+    }
+
+    function isActiveMember(cid) {
+      let c = firestore.get(/databases/(default)/documents/couples/$(cid)).data;
+      return request.auth != null && request.auth.uid in c.members && c.status == 'active';
+    }
+
+    // couples/{cid}/moments/{momentId}/media.(jpg|mp4)
+    match /couples/{cid}/moments/{momentId}/{file} {
+      allow read: if isMember(cid);
+      allow create: if isActiveMember(cid)
+        && request.resource.metadata.authorId == request.auth.uid
+        && (
+          (request.resource.contentType.matches('image/.*') && request.resource.size < 10 * 1024 * 1024)
+          || (request.resource.contentType.matches('video/.*') && request.resource.size < 60 * 1024 * 1024)
+        );
+      allow delete: if isMember(cid) && resource.metadata.authorId == request.auth.uid;
+      allow update: if false;
+    }
+
+    // Voice notes / letter attachments (future)
+    match /couples/{cid}/media/{file} {
+      allow read: if isMember(cid);
+      allow create: if isActiveMember(cid)
+        && request.resource.metadata.authorId == request.auth.uid
+        && request.resource.size < 20 * 1024 * 1024;
+      allow delete: if isMember(cid) && resource.metadata.authorId == request.auth.uid;
+    }
+
+    match /users/{userId}/avatar/{file} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == userId
+        && request.resource.contentType.matches('image/.*')
+        && request.resource.size < 5 * 1024 * 1024;
+    }
+  }
+}

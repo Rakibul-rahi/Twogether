@@ -1,0 +1,133 @@
+rules_version = '2';
+
+// Data model
+//   users/{uid}                                   profile, timezone, fcmTokens, coupleId (server-set)
+//   invites/{code}                                server-only (Cloud Functions)
+//   couples/{coupleId}                            members[2], status, nextVisitAt, relationshipStart
+//     moments/{id}                                photo/video moments
+//     letters/{id}                                "Open When" envelope (metadata)
+//     letterContents/{id}                         letter body — hidden from recipient until opened
+//     questions/{dateKey}                         daily question; `revealed` is server-set
+//       answers/{uid}                             partner's answer readable only after reveal
+//     taps/{id}                                   "thinking of you" pings → push via Function
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function coupleDoc(cid) { return get(/databases/$(database)/documents/couples/$(cid)).data; }
+    function isMember(cid) { return signedIn() && uid() in coupleDoc(cid).members; }
+    function isActiveMember(cid) {
+      let c = coupleDoc(cid);
+      return signedIn() && uid() in c.members && c.status == 'active';
+    }
+    function onlyChanges(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn() && (
+        uid() == userId ||
+        (resource.data.get('coupleId', null) != null && isMember(resource.data.coupleId))
+      );
+      // coupleId can only be set by Cloud Functions (pairing / unpairing).
+      allow create: if signedIn() && uid() == userId && !('coupleId' in request.resource.data);
+      allow update: if signedIn() && uid() == userId
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['coupleId']);
+      allow delete: if false;
+    }
+
+    match /invites/{code} {
+      allow read, write: if false;
+    }
+
+    match /couples/{cid} {
+      allow read: if signedIn() && uid() in resource.data.members;
+      allow update: if signedIn() && uid() in resource.data.members
+        && resource.data.status == 'active'
+        && onlyChanges(['nextVisitAt', 'relationshipStart']);
+      allow create, delete: if false;
+
+      match /moments/{id} {
+        allow read: if isMember(cid);
+        allow create: if isActiveMember(cid)
+          && request.resource.data.authorId == uid()
+          && request.resource.data.type in ['photo', 'video']
+          && request.resource.data.storagePath.matches('couples/' + cid + '/moments/' + id + '/.*')
+          && request.resource.data.reactions is map
+          && request.resource.data.reactions.size() == 0;
+        allow update: if isActiveMember(cid) && (
+          // anyone in the couple can set/clear only their own reaction
+          (onlyChanges(['reactions'])
+            && request.resource.data.reactions.diff(resource.data.reactions).affectedKeys().hasOnly([uid()]))
+          // author can edit the caption
+          || (resource.data.authorId == uid() && onlyChanges(['caption']))
+        );
+        allow delete: if isMember(cid) && resource.data.authorId == uid();
+      }
+
+      match /letters/{id} {
+        allow read: if isMember(cid);
+        allow create: if isActiveMember(cid)
+          && request.resource.data.authorId == uid()
+          && request.resource.data.recipientId != uid()
+          && request.resource.data.recipientId in coupleDoc(cid).members
+          && request.resource.data.status == 'sealed'
+          && request.resource.data.unlockType in ['date', 'mood']
+          && (request.resource.data.unlockType == 'mood' || request.resource.data.unlockAt is timestamp)
+          && existsAfter(/databases/$(database)/documents/couples/$(cid)/letterContents/$(id));
+        // Recipient opens: mood letters any time, date letters only after the server unlocks them.
+        allow update: if isActiveMember(cid)
+          && resource.data.recipientId == uid()
+          && onlyChanges(['status', 'openedAt'])
+          && request.resource.data.status == 'opened'
+          && (resource.data.status == 'unlocked'
+              || (resource.data.status == 'sealed' && resource.data.unlockType == 'mood'));
+        allow delete: if isMember(cid) && resource.data.authorId == uid() && resource.data.status != 'opened';
+      }
+
+      match /letterContents/{id} {
+        function letter() { return get(/databases/$(database)/documents/couples/$(cid)/letters/$(id)).data; }
+        allow read: if isMember(cid) && (
+          resource.data.authorId == uid()
+          || (letter().recipientId == uid() && letter().status == 'opened')
+        );
+        allow create: if isActiveMember(cid)
+          && request.resource.data.authorId == uid()
+          && request.resource.data.body is string
+          && request.resource.data.body.size() <= 20000
+          && getAfter(/databases/$(database)/documents/couples/$(cid)/letters/$(id)).data.authorId == uid();
+        allow update: if false;
+        allow delete: if isMember(cid) && resource.data.authorId == uid();
+      }
+
+      match /questions/{dateKey} {
+        allow read: if isMember(cid);
+        allow create: if isActiveMember(cid)
+          && request.resource.data.keys().hasOnly(['text', 'revealed', 'createdAt'])
+          && request.resource.data.revealed == false;
+        allow update, delete: if false; // `revealed` / `answeredBy` are server-managed
+
+        match /answers/{answerUid} {
+          allow read: if isMember(cid) && (
+            answerUid == uid()
+            || get(/databases/$(database)/documents/couples/$(cid)/questions/$(dateKey)).data.revealed == true
+          );
+          allow create: if isActiveMember(cid)
+            && answerUid == uid()
+            && existsAfter(/databases/$(database)/documents/couples/$(cid)/questions/$(dateKey))
+            && request.resource.data.keys().hasOnly(['text', 'createdAt'])
+            && request.resource.data.text is string
+            && request.resource.data.text.size() <= 2000;
+          allow update, delete: if false;
+        }
+      }
+
+      match /taps/{id} {
+        allow read: if isMember(cid);
+        allow create: if isActiveMember(cid) && request.resource.data.fromUid == uid();
+        allow update, delete: if false;
+      }
+    }
+  }
+}

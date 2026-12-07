@@ -1,0 +1,29 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'app_user.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+_AppUser _$AppUserFromJson(Map<String, dynamic> json) => _AppUser(
+  id: json['id'] as String,
+  displayName: json['displayName'] as String? ?? '',
+  photoUrl: json['photoUrl'] as String?,
+  coupleId: json['coupleId'] as String?,
+  utcOffsetMinutes: (json['utcOffsetMinutes'] as num?)?.toInt() ?? 0,
+  sleepStartMinutes: (json['sleepStartMinutes'] as num?)?.toInt(),
+  sleepEndMinutes: (json['sleepEndMinutes'] as num?)?.toInt(),
+  lastActiveAt: const TimestampConverter().fromJson(json['lastActiveAt']),
+);
+
+Map<String, dynamic> _$AppUserToJson(_AppUser instance) => <String, dynamic>{
+  'id': instance.id,
+  'displayName': instance.displayName,
+  'photoUrl': instance.photoUrl,
+  'coupleId': instance.coupleId,
+  'utcOffsetMinutes': instance.utcOffsetMinutes,
+  'sleepStartMinutes': instance.sleepStartMinutes,
+  'sleepEndMinutes': instance.sleepEndMinutes,
+  'lastActiveAt': const TimestampConverter().toJson(instance.lastActiveAt),
+};

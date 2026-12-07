@@ -1,0 +1,102 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/router.dart';
+import '../../../core/widgets/async_value_view.dart';
+import '../../profile/application/profile_providers.dart';
+import '../application/letters_providers.dart';
+import '../domain/letter.dart';
+
+class LettersScreen extends ConsumerWidget {
+  const LettersScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final uid = ref.watch(currentUidProvider);
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Open When'),
+          bottom: const TabBar(tabs: [Tab(text: 'For you'), Tab(text: 'From you')]),
+        ),
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: () => context.push(Routes.writeLetter),
+          icon: const Icon(Icons.edit),
+          label: const Text('Write'),
+        ),
+        body: AsyncValueView(
+          value: ref.watch(lettersProvider),
+          data: (letters) => TabBarView(children: [
+            _LetterList(letters: letters.where((l) => l.recipientId == uid).toList(), incoming: true),
+            _LetterList(letters: letters.where((l) => l.authorId == uid).toList(), incoming: false),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _LetterList extends ConsumerWidget {
+  const _LetterList({required this.letters, required this.incoming});
+
+  final List<Letter> letters;
+  final bool incoming;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (letters.isEmpty) {
+      return Center(child: Text(incoming ? 'No letters yet' : 'Write your first "Open when…" letter'));
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+      itemCount: letters.length,
+      itemBuilder: (context, i) {
+        final l = letters[i];
+        final sealed = l.status != LetterStatus.opened;
+        return Card(
+          child: ListTile(
+            leading: Icon(sealed ? Icons.mail_lock : Icons.drafts, size: 32),
+            title: Text(l.title),
+            subtitle: Text(incoming
+                ? l.hint()
+                : l.status == LetterStatus.opened
+                    ? 'Opened ${l.openedAt == null ? '' : DateFormat.MMMd().format(l.openedAt!)}'
+                    : l.unlockAt != null
+                        ? 'Unlocks ${DateFormat.MMMd().format(l.unlockAt!)}'
+                        : 'Sealed'),
+            onTap: () => incoming ? _openIncoming(context, ref, l) : context.push(Routes.letter(l.id)),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _openIncoming(BuildContext context, WidgetRef ref, Letter l) async {
+    if (!l.canOpen) {
+      final when = l.unlockAt == null ? 'its special day' : DateFormat.yMMMMd().format(l.unlockAt!);
+      showSnack(context, 'This one stays sealed until $when ✉️');
+      return;
+    }
+    if (l.status != LetterStatus.opened) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(l.title),
+          content: const Text('Open this letter now? Your partner will know you opened it.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Not yet')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Open')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      final coupleId = ref.read(currentCoupleIdProvider);
+      if (coupleId == null) return;
+      await ref.read(lettersRepositoryProvider).open(coupleId, l.id);
+    }
+    if (context.mounted) context.push(Routes.letter(l.id));
+  }
+}

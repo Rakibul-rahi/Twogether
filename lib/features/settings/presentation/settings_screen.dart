@@ -1,0 +1,144 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/utils/dates.dart';
+import '../../../core/widgets/async_value_view.dart';
+import '../../auth/application/auth_providers.dart';
+import '../../couple/application/couple_providers.dart';
+import '../../pairing/application/pending_invite.dart';
+import '../../profile/application/profile_providers.dart';
+import 'app_lock_gate.dart';
+
+class SettingsScreen extends ConsumerWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final me = ref.watch(currentUserProfileProvider).value;
+    final couple = ref.watch(currentCoupleProvider).value;
+    final lock = ref.watch(appLockEnabledProvider).value ?? false;
+    final uid = ref.watch(currentUidProvider);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Profile & settings')),
+      body: ListView(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.person_outline),
+            title: const Text('Name'),
+            subtitle: Text(me?.displayName ?? ''),
+            onTap: () async {
+              final name = await _prompt(context, 'Your name', me?.displayName ?? '');
+              if (name != null && name.trim().isNotEmpty && uid != null) {
+                await ref.read(userRepositoryProvider).updateProfile(uid, displayName: name.trim());
+              }
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.bedtime_outlined),
+            title: const Text('Sleep schedule'),
+            subtitle: Text(me?.sleepStartMinutes == null
+                ? 'Lets your partner know when you\'re asleep'
+                : '${formatMinutes(me!.sleepStartMinutes!)} – ${formatMinutes(me.sleepEndMinutes ?? 420)}'),
+            onTap: () async {
+              final start = await showTimePicker(
+                context: context,
+                initialTime: const TimeOfDay(hour: 23, minute: 0),
+                helpText: 'Usually asleep at',
+              );
+              if (start == null || !context.mounted) return;
+              final end = await showTimePicker(
+                context: context,
+                initialTime: const TimeOfDay(hour: 7, minute: 0),
+                helpText: 'Usually awake at',
+              );
+              if (end == null || uid == null) return;
+              await ref.read(userRepositoryProvider).updateProfile(
+                    uid,
+                    sleepStart: start.hour * 60 + start.minute,
+                    sleepEnd: end.hour * 60 + end.minute,
+                  );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.cake_outlined),
+            title: const Text('Together since'),
+            subtitle: Text(couple?.relationshipStart == null
+                ? 'Set your anniversary'
+                : DateFormat.yMMMMd().format(couple!.relationshipStart!)),
+            onTap: () async {
+              if (couple == null) return;
+              final d = await showDatePicker(
+                context: context,
+                firstDate: DateTime(1970),
+                lastDate: DateTime.now(),
+                initialDate: couple.relationshipStart ?? DateTime.now(),
+              );
+              if (d != null) await ref.read(coupleRepositoryProvider).setRelationshipStart(couple.id, d);
+            },
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.lock_outline),
+            title: const Text('App lock'),
+            subtitle: const Text('Require Face ID / fingerprint to open'),
+            value: lock,
+            onChanged: (v) => ref.read(appLockEnabledProvider.notifier).setEnabled(v),
+          ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.logout),
+            title: const Text('Sign out'),
+            onTap: () async {
+              Navigator.of(context).pop();
+              await ref.read(authRepositoryProvider).signOut();
+            },
+          ),
+          ListTile(
+            leading: Icon(Icons.heart_broken_outlined, color: Theme.of(context).colorScheme.error),
+            title: const Text('Unpair'),
+            subtitle: const Text('Shared space is kept for 30 days, then deleted'),
+            onTap: () => _confirmUnpair(context, ref),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmUnpair(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Unpair?'),
+        content: const Text(
+            'You will both lose access to your shared space. It will be permanently deleted after 30 days.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Unpair')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref.read(pairingRepositoryProvider).unpair();
+      if (context.mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (context.mounted) showSnack(context, 'Could not unpair: $e');
+    }
+  }
+
+  Future<String?> _prompt(BuildContext context, String title, String initial) {
+    final c = TextEditingController(text: initial);
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: TextField(controller: c, autofocus: true),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, c.text), child: const Text('Save')),
+        ],
+      ),
+    ).whenComplete(c.dispose);
+  }
+}
