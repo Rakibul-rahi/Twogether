@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "204269028180",
+    "project_id": "couple-a988a",
+    "storage_bucket": "couple-a988a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:204269028180:android:a3ada0b03e97026d557ec1",
+        "android_client_info": {
+          "package_name": "com.couple.couple"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCBbxe3xoTUcMvIOOxE1yxS99gfIWS1FM4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
