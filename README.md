@@ -55,7 +55,7 @@ couples/{coupleId}                   members[2], status, nextVisitAt, relationsh
    ```powershell
    dart pub global activate flutterfire_cli
    ```
-2. **Create a Firebase project** (console.firebase.google.com) and enable: Authentication → Email/Password, Firestore, Storage, Cloud Messaging. Functions and scheduled jobs need the **Blaze** plan.
+2. **Create a Firebase project** (console.firebase.google.com) and enable: Authentication → Email/Password, Firestore (Standard edition, `(default)` database, location **`us-east1`**, production mode), Storage (`us-east1`), Cloud Messaging. Functions and scheduled jobs need the **Blaze** plan. Functions are deployed to `us-east1` too; the region is set in `functions/src/admin.ts` and `lib/core/firebase/firebase_providers.dart`, so keep them in sync.
 3. **Connect the app** (this overwrites the placeholder `lib/firebase_options.dart` and adds `google-services.json` / `GoogleService-Info.plist`):
    ```powershell
    firebase login

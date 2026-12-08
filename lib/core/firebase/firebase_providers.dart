@@ -8,5 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 final firebaseAuthProvider = Provider<FirebaseAuth>((ref) => FirebaseAuth.instance);
 final firestoreProvider = Provider<FirebaseFirestore>((ref) => FirebaseFirestore.instance);
 final storageProvider = Provider<FirebaseStorage>((ref) => FirebaseStorage.instance);
-final functionsProvider = Provider<FirebaseFunctions>((ref) => FirebaseFunctions.instance);
+/// Must match `REGION` in functions/src/admin.ts — callables default to us-central1 otherwise.
+const functionsRegion = 'us-east1';
+
+final functionsProvider = Provider<FirebaseFunctions>(
+  (ref) => FirebaseFunctions.instanceFor(region: functionsRegion),
+);
 final messagingProvider = Provider<FirebaseMessaging>((ref) => FirebaseMessaging.instance);
