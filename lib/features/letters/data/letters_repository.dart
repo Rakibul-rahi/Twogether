@@ -1,13 +1,15 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../../core/backend/backend_client.dart';
 import '../../../core/firebase/firestore_paths.dart';
 import '../../../core/firebase/timestamp_converter.dart';
 import '../domain/letter.dart';
 
 class LettersRepository {
-  LettersRepository(this._db);
+  LettersRepository(this._db, this._backend);
 
   final FirebaseFirestore _db;
+  final BackendClient _backend;
 
   CollectionReference<Map<String, dynamic>> _col(String coupleId) => _db.collection(FirestorePaths.letters(coupleId));
 
@@ -50,10 +52,14 @@ class LettersRepository {
         'body': body,
       });
     await batch.commit();
+    _backend.notify(coupleId, 'letter', letter.id);
   }
 
-  Future<void> open(String coupleId, String id) => _col(coupleId).doc(id).update({
-        'status': LetterStatus.opened.name,
-        'openedAt': FieldValue.serverTimestamp(),
-      });
+  Future<void> open(String coupleId, String id) async {
+    await _col(coupleId).doc(id).update({
+      'status': LetterStatus.opened.name,
+      'openedAt': FieldValue.serverTimestamp(),
+    });
+    _backend.notify(coupleId, 'letter_opened', id);
+  }
 }

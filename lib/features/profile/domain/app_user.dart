@@ -20,6 +20,10 @@ abstract class AppUser with _$AppUser {
     int? sleepStartMinutes,
     int? sleepEndMinutes,
     @TimestampConverter() DateTime? lastActiveAt,
+    /// The user's live invite code, if they made one and haven't paired yet (server-set).
+    String? inviteCode,
+    @TimestampConverter() DateTime? inviteExpiresAt,
+    @Default(false) bool inviteHasLetter,
   }) = _AppUser;
 
   factory AppUser.fromJson(Map<String, dynamic> json) => _$AppUserFromJson(json);

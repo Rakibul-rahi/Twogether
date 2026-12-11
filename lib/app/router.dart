@@ -18,6 +18,7 @@ import 'app_shell.dart';
 abstract final class Routes {
   static const splash = '/splash';
   static const signIn = '/sign-in';
+  static const signInExisting = '/sign-in?mode=login';
   static const pair = '/pair';
   static const home = '/home';
   static const ourDay = '/our-day';
@@ -40,23 +41,31 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final loc = state.matchedLocation;
       final auth = ref.read(authStateProvider);
-      if (auth.isLoading) return Routes.splash;
+      if (auth.isLoading) return loc == Routes.splash ? null : Routes.splash;
+      if (loc == Routes.splash) return Routes.home;
 
-      final user = auth.value;
-      if (user == null) return loc == Routes.signIn ? null : Routes.signIn;
+      // The tabs are open to everyone; only account and shared-space screens need sign-in.
+      if (auth.value == null) {
+        const guestOk = {Routes.home, Routes.ourDay, Routes.together, Routes.letters, Routes.signIn};
+        return guestOk.contains(loc) ? null : Routes.home;
+      }
+
+      // Signing in or up always lands on Home. Pairing is offered from there, not forced.
+      if (loc == Routes.signIn) return Routes.home;
 
       final profile = ref.read(currentUserProfileProvider);
-      if (profile.isLoading) return Routes.splash;
-
+      if (profile.isLoading) return null;
       final paired = profile.value?.coupleId != null;
-      if (!paired) return loc == Routes.pair ? null : Routes.pair;
-
-      if (loc == Routes.splash || loc == Routes.signIn || loc == Routes.pair) return Routes.home;
+      if (paired && loc == Routes.pair) return Routes.home;
+      if (!paired && loc.startsWith('${Routes.letters}/')) return Routes.pair;
       return null;
     },
     routes: [
       GoRoute(path: Routes.splash, builder: (_, _) => const _Splash()),
-      GoRoute(path: Routes.signIn, builder: (_, _) => const SignInScreen()),
+      GoRoute(
+        path: Routes.signIn,
+        builder: (_, state) => SignInScreen(startWithSignUp: state.uri.queryParameters['mode'] != 'login'),
+      ),
       GoRoute(path: Routes.pair, builder: (_, _) => const PairingScreen()),
       GoRoute(path: Routes.settings, builder: (_, _) => const SettingsScreen()),
       GoRoute(path: Routes.writeLetter, builder: (_, _) => const WriteLetterScreen()),

@@ -1,0 +1,20 @@
+# Free Cloudflare Worker that replaces the Firebase Cloud Functions (which need the paid Blaze plan).
+# Setup: see README.md in this folder.
+name = "couple-worker"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Unlocks due "Open When" letters and purges couples 30 days after unpairing.
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+FIREBASE_PROJECT_ID = "couple-a988a"
+# Fill these in (not secret):
+FIREBASE_CLIENT_EMAIL = ""   # client_email from the service-account JSON
+CLOUDINARY_CLOUD_NAME = ""   # Cloudinary dashboard → Cloud name
+CLOUDINARY_API_KEY = ""      # Cloudinary dashboard → API Key
+
+# Secrets (set with `npx wrangler secret put NAME`, never commit them):
+#   FIREBASE_PRIVATE_KEY   private_key from the service-account JSON
+#   CLOUDINARY_API_SECRET  Cloudinary dashboard → API Secret

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/widgets/access_gate.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
@@ -97,7 +98,11 @@ class _DailyQuestionCardState extends ConsumerState<_DailyQuestionCard> {
             const SizedBox(height: 8),
             Text(questionText, style: theme.textTheme.titleLarge),
             const SizedBox(height: 16),
-            if (mine == null) ...[
+            if (ref.watch(accessProvider) != Access.paired) ...[
+              const Text('Answer together: your answers stay hidden until you have both replied.'),
+              const SizedBox(height: 12),
+              const AccessActions(),
+            ] else if (mine == null) ...[
               if (partnerAnswered) Text('${partner?.firstName ?? 'Your partner'} answered. Your turn! 👀'),
               TextField(
                 controller: _answer,

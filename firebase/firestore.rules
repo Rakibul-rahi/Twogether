@@ -1,21 +1,27 @@
 rules_version = '2';
 
 // Data model
-//   users/{uid}                                   profile, timezone, fcmTokens, coupleId (server-set)
-//   invites/{code}                                server-only (Cloud Functions)
+//   users/{uid}                                   profile, timezone, fcmTokens, live invite code; coupleId
+//   invites/{code}                                one-time pairing code (anyone holding the code can read it)
+//     sealed/letter                               optional message, readable by the inviter and, once used, the joiner
 //   couples/{coupleId}                            members[2], status, nextVisitAt, relationshipStart
-//     moments/{id}                                photo/video moments
+//     moments/{id}                                photo/video moments (media on Cloudinary)
 //     letters/{id}                                "Open When" envelope (metadata)
 //     letterContents/{id}                         letter body — hidden from recipient until opened
-//     questions/{dateKey}                         daily question; `revealed` is server-set
-//       answers/{uid}                             partner's answer readable only after reveal
-//     taps/{id}                                   "thinking of you" pings → push via Function
+//     questions/{dateKey}                         daily question; answeredBy / revealed kept by the answering clients
+//       answers/{uid}                             partner's answer readable only after you answered too
+//     taps/{id}                                   "thinking of you" pings
+//
+// The app runs on the free Spark plan, so there are no Cloud Functions: pairing, answer reveal and
+// letter unlocking are done by the clients and every step is checked here. Push notifications and
+// media signing go through the Cloudflare Worker in /worker, which uses a service account.
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
     function uid() { return request.auth.uid; }
-    function coupleDoc(cid) { return get(/databases/$(database)/documents/couples/$(cid)).data; }
+    function path(p) { return /databases/$(database)/documents/$(p); }
+    function coupleDoc(cid) { return get(path('couples/' + cid)).data; }
     function isMember(cid) { return signedIn() && uid() in coupleDoc(cid).members; }
     function isActiveMember(cid) {
       let c = coupleDoc(cid);
@@ -24,36 +30,128 @@ service cloud.firestore {
     function onlyChanges(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function unpaired(userId) { return get(path('users/' + userId)).data.get('coupleId', null) == null; }
 
     match /users/{userId} {
       allow read: if signedIn() && (
         uid() == userId ||
         (resource.data.get('coupleId', null) != null && isMember(resource.data.coupleId))
       );
-      // coupleId can only be set by Cloud Functions (pairing / unpairing).
       allow create: if signedIn() && uid() == userId && !('coupleId' in request.resource.data);
-      allow update: if signedIn() && uid() == userId
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['coupleId']);
+      allow update: if signedIn() && (
+        (uid() == userId && !changed().hasAny(['coupleId']))
+        || pairingUpdate(userId)
+        || unpairUpdate()
+      );
       allow delete: if false;
+
+      // Joining: both users get the coupleId of a couple created in this same write, containing both of them.
+      function pairingUpdate(userId) {
+        let cid = request.resource.data.coupleId;
+        let c = getAfter(path('couples/' + cid)).data;
+        return resource.data.get('coupleId', null) == null
+          && cid is string
+          && changed().hasOnly(['coupleId', 'inviteCode', 'inviteExpiresAt', 'inviteHasLetter'])
+          && !exists(path('couples/' + cid))
+          && c.status == 'active'
+          && userId in c.members
+          && uid() in c.members;
+      }
+
+      // Unpairing: either partner clears both coupleIds while ending the couple in the same write.
+      function unpairUpdate() {
+        let cid = resource.data.get('coupleId', null);
+        return cid != null
+          && !('coupleId' in request.resource.data)
+          && changed().hasOnly(['coupleId'])
+          && uid() in coupleDoc(cid).members
+          && getAfter(path('couples/' + cid)).data.status == 'ended';
+      }
     }
 
     match /invites/{code} {
-      allow read, write: if false;
+      // The code itself is the secret: it can be fetched by code but never listed.
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && code.matches('^[A-HJ-NP-Z2-9]{6}$')
+        && request.resource.data.keys().hasOnly(['inviterUid', 'createdAt', 'expiresAt', 'hasLetter'])
+        && request.resource.data.inviterUid == uid()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt < request.time + duration.value(49, 'h')
+        && request.resource.data.hasLetter is bool
+        && unpaired(uid());
+      // Accepting: once, before expiry, by someone else, together with creating the couple.
+      allow update: if signedIn()
+        && resource.data.get('usedBy', null) == null
+        && resource.data.inviterUid != uid()
+        && resource.data.expiresAt > request.time
+        && changed().hasOnly(['usedBy', 'usedAt', 'coupleId'])
+        && request.resource.data.usedBy == uid()
+        && request.resource.data.usedAt == request.time
+        && getAfter(path('couples/' + request.resource.data.coupleId)).data.members
+             == [resource.data.inviterUid, uid()];
+      allow delete: if signedIn() && resource.data.inviterUid == uid() && resource.data.get('usedBy', null) == null;
+
+      match /sealed/{doc} {
+        function invite() { return get(path('invites/' + code)).data; }
+        allow read: if signedIn() && (invite().inviterUid == uid() || invite().get('usedBy', null) == uid());
+        allow create: if signedIn()
+          && doc == 'letter'
+          && getAfter(path('invites/' + code)).data.inviterUid == uid()
+          && request.resource.data.keys().hasOnly(['title', 'body'])
+          && request.resource.data.title is string && request.resource.data.title.size() <= 120
+          && request.resource.data.body is string && request.resource.data.body.size() <= 20000;
+        allow delete: if signedIn() && invite().inviterUid == uid();
+        allow update: if false;
+      }
     }
 
     match /couples/{cid} {
       allow read: if signedIn() && uid() in resource.data.members;
-      allow update: if signedIn() && uid() in resource.data.members
-        && resource.data.status == 'active'
-        && onlyChanges(['nextVisitAt', 'relationshipStart']);
-      allow create, delete: if false;
+
+      // Created by the joiner, in the same write that marks the invite used and sets both coupleIds.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['members', 'status', 'createdAt', 'inviteCode'])
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.members.size() == 2
+        && request.resource.data.members[1] == uid()
+        && joinedWithInvite(request.resource.data);
+
+      function joinedWithInvite(c) {
+        let inviter = c.members[0];
+        let inv = getAfter(path('invites/' + c.inviteCode)).data;
+        return inv.inviterUid == inviter
+          && inv.usedBy == uid()
+          && inv.coupleId == cid
+          && unpaired(inviter)
+          && unpaired(uid())
+          && getAfter(path('users/' + inviter)).data.coupleId == cid
+          && getAfter(path('users/' + uid())).data.coupleId == cid;
+      }
+
+      allow update: if signedIn() && uid() in resource.data.members && resource.data.status == 'active' && (
+        onlyChanges(['nextVisitAt', 'relationshipStart'])
+        // Unpair: data is kept for 30 days, then the Worker's daily job deletes it.
+        || (onlyChanges(['status', 'endedBy', 'endedAt', 'purgeAfter'])
+            && request.resource.data.status == 'ended'
+            && request.resource.data.endedBy == uid()
+            && request.resource.data.endedAt == request.time
+            && request.resource.data.purgeAfter is timestamp)
+      );
+      allow delete: if false;
 
       match /moments/{id} {
         allow read: if isMember(cid);
         allow create: if isActiveMember(cid)
           && request.resource.data.authorId == uid()
           && request.resource.data.type in ['photo', 'video']
-          && request.resource.data.storagePath.matches('couples/' + cid + '/moments/' + id + '/.*')
+          && request.resource.data.storagePath == 'couples/' + cid + '/moments/' + id + '/media'
+          && request.resource.data.mediaUrl.matches('https://res[.]cloudinary[.]com/.*')
           && request.resource.data.reactions is map
           && request.resource.data.reactions.size() == 0;
         allow update: if isActiveMember(cid) && (
@@ -66,56 +164,90 @@ service cloud.firestore {
         allow delete: if isMember(cid) && resource.data.authorId == uid();
       }
 
+      // The joiner copies the inviter's sealed invite message into the couple, under the invite code's id.
+      function inviteFor(id) { return get(path('invites/' + id)).data; }
+      function claimsInviteLetter(id) {
+        let inv = inviteFor(id);
+        return isActiveMember(cid)
+          && inv.get('usedBy', null) == uid()
+          && inv.coupleId == cid;
+      }
+
       match /letters/{id} {
         allow read: if isMember(cid);
-        allow create: if isActiveMember(cid)
-          && request.resource.data.authorId == uid()
-          && request.resource.data.recipientId != uid()
-          && request.resource.data.recipientId in coupleDoc(cid).members
-          && request.resource.data.status == 'sealed'
-          && request.resource.data.unlockType in ['date', 'mood']
-          && (request.resource.data.unlockType == 'mood' || request.resource.data.unlockAt is timestamp)
-          && existsAfter(/databases/$(database)/documents/couples/$(cid)/letterContents/$(id));
-        // Recipient opens: mood letters any time, date letters only after the server unlocks them.
+        allow create: if (isActiveMember(cid)
+            && request.resource.data.authorId == uid()
+            && request.resource.data.recipientId != uid()
+            && request.resource.data.recipientId in coupleDoc(cid).members
+            && request.resource.data.status == 'sealed'
+            && request.resource.data.get('fromInvite', false) == false
+            && request.resource.data.unlockType in ['date', 'mood']
+            && (request.resource.data.unlockType == 'mood' || request.resource.data.unlockAt is timestamp)
+            && existsAfter(path('couples/' + cid + '/letterContents/' + id)))
+          || (claimsInviteLetter(id)
+            && request.resource.data.authorId == inviteFor(id).inviterUid
+            && request.resource.data.recipientId == uid()
+            && request.resource.data.fromInvite == true
+            && request.resource.data.status == 'sealed'
+            && request.resource.data.unlockType == 'mood'
+            && existsAfter(path('couples/' + cid + '/letterContents/' + id)));
+        // Recipient opens: mood letters any time, date letters once their date has passed.
         allow update: if isActiveMember(cid)
           && resource.data.recipientId == uid()
           && onlyChanges(['status', 'openedAt'])
           && request.resource.data.status == 'opened'
+          && request.resource.data.openedAt == request.time
           && (resource.data.status == 'unlocked'
-              || (resource.data.status == 'sealed' && resource.data.unlockType == 'mood'));
+              || (resource.data.status == 'sealed' && resource.data.unlockType == 'mood')
+              || (resource.data.status == 'sealed' && resource.data.unlockAt <= request.time));
         allow delete: if isMember(cid) && resource.data.authorId == uid() && resource.data.status != 'opened';
       }
 
       match /letterContents/{id} {
-        function letter() { return get(/databases/$(database)/documents/couples/$(cid)/letters/$(id)).data; }
+        function letter() { return get(path('couples/' + cid + '/letters/' + id)).data; }
         allow read: if isMember(cid) && (
           resource.data.authorId == uid()
           || (letter().recipientId == uid() && letter().status == 'opened')
         );
-        allow create: if isActiveMember(cid)
-          && request.resource.data.authorId == uid()
-          && request.resource.data.body is string
-          && request.resource.data.body.size() <= 20000
-          && getAfter(/databases/$(database)/documents/couples/$(cid)/letters/$(id)).data.authorId == uid();
+        allow create: if request.resource.data.keys().hasOnly(['authorId', 'body']) && (
+          (isActiveMember(cid)
+            && request.resource.data.authorId == uid()
+            && request.resource.data.body is string
+            && request.resource.data.body.size() <= 20000
+            && getAfter(path('couples/' + cid + '/letters/' + id)).data.authorId == uid())
+          || (claimsInviteLetter(id)
+            && request.resource.data.authorId == inviteFor(id).inviterUid
+            && request.resource.data.body == get(path('invites/' + id + '/sealed/letter')).data.body)
+        );
         allow update: if false;
         allow delete: if isMember(cid) && resource.data.authorId == uid();
       }
 
       match /questions/{dateKey} {
+        function answerPath(u) { return path('couples/' + cid + '/questions/' + dateKey + '/answers/' + u); }
         allow read: if isMember(cid);
+        // Whoever answers first creates the day's question; the second answer flips `revealed`.
         allow create: if isActiveMember(cid)
-          && request.resource.data.keys().hasOnly(['text', 'revealed', 'createdAt'])
-          && request.resource.data.revealed == false;
-        allow update, delete: if false; // `revealed` / `answeredBy` are server-managed
+          && request.resource.data.keys().hasOnly(['text', 'revealed', 'answeredBy', 'createdAt'])
+          && request.resource.data.text is string
+          && request.resource.data.answeredBy == [uid()]
+          && request.resource.data.revealed == false
+          && existsAfter(answerPath(uid()));
+        allow update: if isActiveMember(cid)
+          && onlyChanges(['answeredBy', 'revealed'])
+          && !(uid() in resource.data.get('answeredBy', []))
+          && request.resource.data.answeredBy == resource.data.get('answeredBy', []).concat([uid()])
+          && request.resource.data.revealed == (request.resource.data.answeredBy.size() >= 2)
+          && !exists(answerPath(uid()))
+          && existsAfter(answerPath(uid()));
+        allow delete: if false;
 
         match /answers/{answerUid} {
-          allow read: if isMember(cid) && (
-            answerUid == uid()
-            || get(/databases/$(database)/documents/couples/$(cid)/questions/$(dateKey)).data.revealed == true
-          );
+          // Your partner's answer becomes readable once you've answered too.
+          allow read: if isMember(cid) && (answerUid == uid() || exists(answerPath(uid())));
           allow create: if isActiveMember(cid)
             && answerUid == uid()
-            && existsAfter(/databases/$(database)/documents/couples/$(cid)/questions/$(dateKey))
+            && uid() in getAfter(path('couples/' + cid + '/questions/' + dateKey)).data.answeredBy
             && request.resource.data.keys().hasOnly(['text', 'createdAt'])
             && request.resource.data.text is string
             && request.resource.data.text.size() <= 2000;

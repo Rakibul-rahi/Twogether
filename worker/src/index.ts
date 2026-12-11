@@ -1,0 +1,187 @@
+import { deletePrefix, destroy, ResourceType, signUpload } from "./cloudinary";
+import { and, Doc, encode, Firestore, where } from "./firestore";
+import { Env, HttpError, verifyIdToken } from "./google";
+import { firstName, notifyUser } from "./push";
+
+/**
+ * The couple app's only server, on Cloudflare's free plan. The app calls it with the user's
+ * Firebase ID token; it checks the caller belongs to the couple before doing anything.
+ *
+ *   POST /notify        { coupleId, event, id? }      push to the partner after an action
+ *   POST /media/sign    { coupleId, momentId, type }  signature for a direct Cloudinary upload
+ *   POST /media/delete  { coupleId, momentId }        delete a moment's media (author only)
+ *   cron every 15 min                                 unlock due letters, purge ended couples
+ */
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    try {
+      if (request.method !== "POST") throw new HttpError(405, "POST only");
+      const uid = await verifyIdToken(request, env);
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const db = new Firestore(env);
+      const route = new URL(request.url).pathname;
+
+      const coupleId = str(body.coupleId, "coupleId");
+      const couple = await requireMember(db, coupleId, uid);
+
+      let result: unknown = { ok: true };
+      if (route === "/notify") await handleNotify(env, db, couple, uid, str(body.event, "event"), body.id);
+      else if (route === "/media/sign") result = await handleSign(env, couple, str(body.momentId, "momentId"), body.type);
+      else if (route === "/media/delete") await handleDelete(env, db, coupleId, uid, str(body.momentId, "momentId"));
+      else throw new HttpError(404, "Not found");
+
+      return Response.json(result);
+    } catch (e) {
+      if (e instanceof HttpError) return Response.json({ error: e.message }, { status: e.status });
+      console.error(e);
+      return Response.json({ error: "Internal error" }, { status: 500 });
+    }
+  },
+
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    const db = new Firestore(env);
+    ctx.waitUntil(Promise.all([unlockDueLetters(env, db), purgeEndedCouples(env, db)]).then(() => undefined));
+  },
+};
+
+function str(v: unknown, name: string): string {
+  if (typeof v !== "string" || !v || v.includes("/")) throw new HttpError(400, `Bad ${name}`);
+  return v;
+}
+
+async function requireMember(db: Firestore, coupleId: string, uid: string): Promise<Doc> {
+  const couple = await db.get(`couples/${coupleId}`);
+  const members = (couple?.members as string[] | undefined) ?? [];
+  if (!couple || !members.includes(uid)) throw new HttpError(403, "Not your couple");
+  return couple;
+}
+
+function partnerOf(couple: Doc, uid: string): string {
+  return ((couple.members as string[]) ?? []).find((m) => m !== uid) ?? "";
+}
+
+/** Builds the partner's notification from the stored document, so the app can't push arbitrary text. */
+async function handleNotify(env: Env, db: Firestore, couple: Doc, uid: string, event: string, rawId: unknown) {
+  const coupleId = couple._id;
+  const partner = partnerOf(couple, uid);
+  if (!partner) return;
+  const name = await firstName(db, uid);
+  const id = event === "paired" ? "" : str(rawId, "id");
+
+  switch (event) {
+    case "paired":
+      if (couple.status !== "active") return;
+      return notifyUser(env, db, partner, { title: "You're connected 💞", body: `${name} joined your space.` }, { type: "paired" });
+
+    case "tap": {
+      const tap = await db.get(`couples/${coupleId}/taps/${id}`);
+      if (tap?.fromUid !== uid) throw new HttpError(403, "Not your tap");
+      return notifyUser(env, db, partner, { title: "💓", body: `${name} is thinking of you` }, { type: "tap" });
+    }
+
+    case "moment": {
+      const moment = await db.get(`couples/${coupleId}/moments/${id}`);
+      if (moment?.authorId !== uid) throw new HttpError(403, "Not your moment");
+      return notifyUser(env, db, partner, {
+        title: `${name} shared a moment`,
+        body: (moment.caption as string | null) ?? "Tap to see it 📸",
+      }, { type: "moment", momentId: id });
+    }
+
+    case "letter": {
+      const letter = await db.get(`couples/${coupleId}/letters/${id}`);
+      if (letter?.authorId !== uid || letter.recipientId !== partner) throw new HttpError(403, "Not your letter");
+      return notifyUser(env, db, partner, {
+        title: "You have a new letter 💌",
+        body: `${name}: "${letter.title}"`,
+      }, { type: "letter", letterId: id });
+    }
+
+    case "letter_opened": {
+      const letter = await db.get(`couples/${coupleId}/letters/${id}`);
+      if (letter?.recipientId !== uid || letter.status !== "opened") throw new HttpError(403, "Not opened by you");
+      return notifyUser(env, db, letter.authorId as string, {
+        title: "Your letter was opened 💌",
+        body: `${name} just opened "${letter.title}"`,
+      }, { type: "letter_opened", letterId: id });
+    }
+
+    case "answer": {
+      const question = await db.get(`couples/${coupleId}/questions/${id}`);
+      const answeredBy = (question?.answeredBy as string[] | undefined) ?? [];
+      if (!answeredBy.includes(uid)) throw new HttpError(403, "You haven't answered");
+      return notifyUser(env, db, partner, question!.revealed
+        ? { title: "Answers revealed ✨", body: `See what ${name} said about today's question` }
+        : { title: "Today's question 💭", body: `${name} answered. Your turn!` },
+      { type: "question", dateKey: id });
+    }
+
+    default:
+      throw new HttpError(400, "Unknown event");
+  }
+}
+
+async function handleSign(env: Env, couple: Doc, momentId: string, type: unknown) {
+  if (couple.status !== "active") throw new HttpError(403, "Couple is not active");
+  const resourceType: ResourceType = type === "video" ? "video" : "image";
+  // Must match the storagePath the Firestore rules require on the moment document.
+  return signUpload(env, `couples/${couple._id}/moments/${momentId}/media`, resourceType);
+}
+
+async function handleDelete(env: Env, db: Firestore, coupleId: string, uid: string, momentId: string) {
+  const moment = await db.get(`couples/${coupleId}/moments/${momentId}`);
+  if (!moment) return;
+  if (moment.authorId !== uid) throw new HttpError(403, "Not your moment");
+  await destroy(env, moment.storagePath as string, moment.type === "video" ? "video" : "image");
+}
+
+/** Marks date letters whose time has come as unlocked and tells the recipient. */
+async function unlockDueLetters(env: Env, db: Firestore): Promise<void> {
+  const due = await db.query("", {
+    from: [{ collectionId: "letters", allDescendants: true }],
+    where: and(
+      where("status", "EQUAL", "sealed"),
+      where("unlockType", "EQUAL", "date"),
+      where("unlockAt", "LESS_THAN_OR_EQUAL", new Date()),
+    ),
+    limit: 8, // keeps each run inside the free plan's subrequest limit; the rest go next run
+  });
+
+  for (const letter of due) {
+    await db.batchWrite([{
+      update: { name: letter._name, fields: { status: encode("unlocked") } },
+      updateMask: { fieldPaths: ["status"] },
+      updateTransforms: [{ fieldPath: "unlockedAt", setToServerValue: "REQUEST_TIME" }],
+    }]);
+    await notifyUser(env, db, letter.recipientId as string, {
+      title: "A letter just unlocked 💌",
+      body: `"${letter.title}" is ready to open`,
+    }, { type: "letter", letterId: letter._id });
+  }
+}
+
+/** Permanently deletes couples (Firestore + Cloudinary) 30 days after they unpaired. */
+async function purgeEndedCouples(env: Env, db: Firestore): Promise<void> {
+  const ended = await db.query("", {
+    from: [{ collectionId: "couples" }],
+    where: and(where("status", "EQUAL", "ended"), where("purgeAfter", "LESS_THAN_OR_EQUAL", new Date())),
+    limit: 2,
+  });
+
+  for (const couple of ended) {
+    await deletePrefix(env, `couples/${couple._id}/`);
+    // Every document below the couple, any depth, in pages of 400.
+    for (let page = 0; page < 5; page++) {
+      const descendants = await db.query(`couples/${couple._id}`, {
+        from: [{ allDescendants: true }],
+        select: { fields: [{ fieldPath: "__name__" }] },
+        limit: 400,
+      });
+      if (descendants.length === 0) {
+        await db.batchWrite([{ delete: couple._name }]);
+        break;
+      }
+      await db.batchWrite(descendants.map((d) => ({ delete: d._name })));
+    }
+  }
+}

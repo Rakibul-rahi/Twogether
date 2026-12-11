@@ -1,18 +1,26 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
+import 'package:http/http.dart' as http;
 
+import '../../../core/backend/backend_client.dart';
 import '../../../core/firebase/firestore_paths.dart';
 import '../../../core/firebase/timestamp_converter.dart';
 import '../../../core/utils/dates.dart';
 import '../domain/moment.dart';
 
+/// Cloudinary's free plan refuses larger uploads; videos above this are rejected up front.
+const maxVideoBytes = 40 * 1024 * 1024;
+const maxPhotoBytes = 10 * 1024 * 1024;
+
+/// Moments live in Firestore; their photo/video lives on Cloudinary (free plan).
+/// The Worker signs each upload for one fixed path inside the couple's folder.
 class MomentsRepository {
-  MomentsRepository(this._db, this._storage);
+  MomentsRepository(this._db, this._backend);
 
   final FirebaseFirestore _db;
-  final FirebaseStorage _storage;
+  final BackendClient _backend;
 
   CollectionReference<Map<String, dynamic>> _col(String coupleId) => _db.collection(FirestorePaths.moments(coupleId));
 
@@ -37,29 +45,39 @@ class MomentsRepository {
     required MomentType type,
     String? caption,
   }) async {
+    final size = await file.length();
+    if (size > (type == MomentType.video ? maxVideoBytes : maxPhotoBytes)) {
+      throw BackendException(type == MomentType.video
+          ? 'That video is too large. Try a shorter clip.'
+          : 'That photo is too large.');
+    }
+
     final doc = _col(coupleId).doc();
-    final ext = type == MomentType.video ? 'mp4' : 'jpg';
-    final path = FirestorePaths.momentMedia(coupleId, doc.id, ext);
-    final ref = _storage.ref(path);
-    await ref.putFile(
-      file,
-      SettableMetadata(
-        contentType: type == MomentType.video ? 'video/mp4' : 'image/jpeg',
-        customMetadata: {'authorId': authorId},
-      ),
-    );
+    final signed = await _backend.post('/media/sign', {
+      'coupleId': coupleId,
+      'momentId': doc.id,
+      'type': type.name,
+    });
+    final upload = http.MultipartRequest('POST', Uri.parse(signed['uploadUrl'] as String))
+      ..fields.addAll(Map<String, String>.from(signed['fields'] as Map))
+      ..files.add(await http.MultipartFile.fromPath('file', file.path));
+    final res = await http.Response.fromStream(await upload.send());
+    if (res.statusCode != 200) throw BackendException('Upload failed (${res.statusCode})');
+    final mediaUrl = (jsonDecode(res.body) as Map<String, dynamic>)['secure_url'] as String;
+
     final now = DateTime.now();
     await doc.set({
       'authorId': authorId,
       'type': type.name,
-      'storagePath': path,
-      'mediaUrl': await ref.getDownloadURL(),
+      'storagePath': FirestorePaths.momentMedia(coupleId, doc.id),
+      'mediaUrl': mediaUrl,
       'caption': (caption?.trim().isEmpty ?? true) ? null : caption!.trim(),
       'localDateKey': localDateKey(now),
       'localMinutes': minutesSinceMidnight(now),
       'reactions': <String, String>{},
       'createdAt': FieldValue.serverTimestamp(),
     });
+    _backend.notify(coupleId, 'moment', doc.id);
   }
 
   /// Pass null to remove your reaction.
@@ -67,8 +85,8 @@ class MomentsRepository {
       _col(coupleId).doc(momentId).update({'reactions.$uid': emoji ?? FieldValue.delete()});
 
   Future<void> delete(String coupleId, Moment moment) async {
+    // Media first: the Worker checks the moment document to confirm you're its author.
+    await _backend.post('/media/delete', {'coupleId': coupleId, 'momentId': moment.id}).catchError((_) => <String, dynamic>{});
     await _col(coupleId).doc(moment.id).delete();
-    // Best effort: the couple purge job also cleans Storage when a couple is deleted.
-    await _storage.ref(moment.storagePath).delete().catchError((_) {});
   }
 }

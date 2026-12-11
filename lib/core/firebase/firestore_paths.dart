@@ -1,4 +1,4 @@
-/// Single source of truth for Firestore / Storage paths.
+/// Single source of truth for Firestore paths and Cloudinary media ids.
 /// Everything a couple shares lives under `couples/{coupleId}`.
 abstract final class FirestorePaths {
   static String user(String uid) => 'users/$uid';
@@ -12,7 +12,9 @@ abstract final class FirestorePaths {
       'couples/$coupleId/questions/$dateKey/answers/$uid';
   static String taps(String coupleId) => 'couples/$coupleId/taps';
 
-  // Storage
-  static String momentMedia(String coupleId, String momentId, String ext) =>
-      'couples/$coupleId/moments/$momentId/media.$ext';
+  static String invite(String code) => 'invites/$code';
+  static String inviteLetter(String code) => 'invites/$code/sealed/letter';
+
+  /// Cloudinary public_id of a moment's photo/video (the Worker signs uploads only for this path).
+  static String momentMedia(String coupleId, String momentId) => 'couples/$coupleId/moments/$momentId/media';
 }

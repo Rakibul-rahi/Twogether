@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/utils/dates.dart';
+import '../../../core/widgets/access_gate.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
@@ -24,6 +25,18 @@ class OurDayScreen extends ConsumerWidget {
     final me = ref.watch(currentUserProfileProvider).value;
     final partner = ref.watch(partnerProfileProvider).value;
     final isToday = day == localDateKey();
+
+    if (ref.watch(accessProvider) != Access.paired) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Our Day')),
+        body: const LockedFeature(
+          icon: Icons.view_agenda_outlined,
+          title: 'Your days, side by side',
+          description: 'Share photos and short videos through the day. Yours and theirs line up by each person\'s local time, '
+              'and you can react to every moment.',
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(

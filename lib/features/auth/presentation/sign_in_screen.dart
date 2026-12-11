@@ -6,7 +6,9 @@ import '../../../core/widgets/async_value_view.dart';
 import '../application/auth_providers.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
-  const SignInScreen({super.key});
+  const SignInScreen({super.key, this.startWithSignUp = true});
+
+  final bool startWithSignUp;
 
   @override
   ConsumerState<SignInScreen> createState() => _SignInScreenState();
@@ -17,7 +19,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  bool _isSignUp = true;
+  late bool _isSignUp = widget.startWithSignUp;
   bool _busy = false;
 
   @override
@@ -49,6 +51,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
+      appBar: AppBar(),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(

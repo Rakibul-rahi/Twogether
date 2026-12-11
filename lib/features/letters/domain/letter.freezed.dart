@@ -16,7 +16,8 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$Letter {
 
- String get id; String get authorId; String get recipientId; String get title; UnlockType get unlockType; LetterStatus get status;@TimestampConverter() DateTime? get unlockAt;@TimestampConverter() DateTime? get createdAt;@TimestampConverter() DateTime? get openedAt;
+ String get id; String get authorId; String get recipientId; String get title; UnlockType get unlockType; LetterStatus get status;@TimestampConverter() DateTime? get unlockAt;@TimestampConverter() DateTime? get createdAt;@TimestampConverter() DateTime? get openedAt;/// The sealed message the partner left with their invite code.
+ bool get fromInvite;
 /// Create a copy of Letter
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,20 +31,20 @@ $LetterCopyWith<Letter> get copyWith => _$LetterCopyWithImpl<Letter>(this as Let
 @override
 bool operator ==(Object other) {
   final _this = this as Letter;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Letter&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.authorId, _this.authorId) || other.authorId == _this.authorId)&&(identical(other.recipientId, _this.recipientId) || other.recipientId == _this.recipientId)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.unlockType, _this.unlockType) || other.unlockType == _this.unlockType)&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.unlockAt, _this.unlockAt) || other.unlockAt == _this.unlockAt)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt)&&(identical(other.openedAt, _this.openedAt) || other.openedAt == _this.openedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Letter&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.authorId, _this.authorId) || other.authorId == _this.authorId)&&(identical(other.recipientId, _this.recipientId) || other.recipientId == _this.recipientId)&&(identical(other.title, _this.title) || other.title == _this.title)&&(identical(other.unlockType, _this.unlockType) || other.unlockType == _this.unlockType)&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.unlockAt, _this.unlockAt) || other.unlockAt == _this.unlockAt)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt)&&(identical(other.openedAt, _this.openedAt) || other.openedAt == _this.openedAt)&&(identical(other.fromInvite, _this.fromInvite) || other.fromInvite == _this.fromInvite));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as Letter;
-  return Object.hash(runtimeType,_this.id,_this.authorId,_this.recipientId,_this.title,_this.unlockType,_this.status,_this.unlockAt,_this.createdAt,_this.openedAt);
+  return Object.hash(runtimeType,_this.id,_this.authorId,_this.recipientId,_this.title,_this.unlockType,_this.status,_this.unlockAt,_this.createdAt,_this.openedAt,_this.fromInvite);
 }
 
 @override
 String toString() {
   final _this = this as Letter;
-  return 'Letter(id: ${_this.id}, authorId: ${_this.authorId}, recipientId: ${_this.recipientId}, title: ${_this.title}, unlockType: ${_this.unlockType}, status: ${_this.status}, unlockAt: ${_this.unlockAt}, createdAt: ${_this.createdAt}, openedAt: ${_this.openedAt})';
+  return 'Letter(id: ${_this.id}, authorId: ${_this.authorId}, recipientId: ${_this.recipientId}, title: ${_this.title}, unlockType: ${_this.unlockType}, status: ${_this.status}, unlockAt: ${_this.unlockAt}, createdAt: ${_this.createdAt}, openedAt: ${_this.openedAt}, fromInvite: ${_this.fromInvite})';
 }
 
 
@@ -54,7 +55,7 @@ abstract mixin class $LetterCopyWith<$Res>  {
   factory $LetterCopyWith(Letter value, $Res Function(Letter) _then) = _$LetterCopyWithImpl;
 @useResult
 $Res call({
- String id, String authorId, String recipientId, String title, UnlockType unlockType, LetterStatus status,@TimestampConverter() DateTime? unlockAt,@TimestampConverter() DateTime? createdAt,@TimestampConverter() DateTime? openedAt
+ String id, String authorId, String recipientId, String title, UnlockType unlockType, LetterStatus status,@TimestampConverter() DateTime? unlockAt,@TimestampConverter() DateTime? createdAt,@TimestampConverter() DateTime? openedAt, bool fromInvite
 });
 
 
@@ -71,7 +72,7 @@ class _$LetterCopyWithImpl<$Res>
 
 /// Create a copy of Letter
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? authorId = null,Object? recipientId = null,Object? title = null,Object? unlockType = null,Object? status = null,Object? unlockAt = freezed,Object? createdAt = freezed,Object? openedAt = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? authorId = null,Object? recipientId = null,Object? title = null,Object? unlockType = null,Object? status = null,Object? unlockAt = freezed,Object? createdAt = freezed,Object? openedAt = freezed,Object? fromInvite = null,}) {
   return _then(Letter(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,authorId: null == authorId ? _self.authorId : authorId // ignore: cast_nullable_to_non_nullable
@@ -82,7 +83,8 @@ as UnlockType,status: null == status ? _self.status : status // ignore: cast_nul
 as LetterStatus,unlockAt: freezed == unlockAt ? _self.unlockAt : unlockAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,openedAt: freezed == openedAt ? _self.openedAt : openedAt // ignore: cast_nullable_to_non_nullable
-as DateTime?,
+as DateTime?,fromInvite: null == fromInvite ? _self.fromInvite : fromInvite // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 
@@ -167,10 +169,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String authorId,  String recipientId,  String title,  UnlockType unlockType,  LetterStatus status, @TimestampConverter()  DateTime? unlockAt, @TimestampConverter()  DateTime? createdAt, @TimestampConverter()  DateTime? openedAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String authorId,  String recipientId,  String title,  UnlockType unlockType,  LetterStatus status, @TimestampConverter()  DateTime? unlockAt, @TimestampConverter()  DateTime? createdAt, @TimestampConverter()  DateTime? openedAt,  bool fromInvite)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Letter() when $default != null:
-return $default(_that.id,_that.authorId,_that.recipientId,_that.title,_that.unlockType,_that.status,_that.unlockAt,_that.createdAt,_that.openedAt);case _:
+return $default(_that.id,_that.authorId,_that.recipientId,_that.title,_that.unlockType,_that.status,_that.unlockAt,_that.createdAt,_that.openedAt,_that.fromInvite);case _:
   return orElse();
 
 }
@@ -188,10 +190,10 @@ return $default(_that.id,_that.authorId,_that.recipientId,_that.title,_that.unlo
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String authorId,  String recipientId,  String title,  UnlockType unlockType,  LetterStatus status, @TimestampConverter()  DateTime? unlockAt, @TimestampConverter()  DateTime? createdAt, @TimestampConverter()  DateTime? openedAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String authorId,  String recipientId,  String title,  UnlockType unlockType,  LetterStatus status, @TimestampConverter()  DateTime? unlockAt, @TimestampConverter()  DateTime? createdAt, @TimestampConverter()  DateTime? openedAt,  bool fromInvite)  $default,) {final _that = this;
 switch (_that) {
 case _Letter():
-return $default(_that.id,_that.authorId,_that.recipientId,_that.title,_that.unlockType,_that.status,_that.unlockAt,_that.createdAt,_that.openedAt);case _:
+return $default(_that.id,_that.authorId,_that.recipientId,_that.title,_that.unlockType,_that.status,_that.unlockAt,_that.createdAt,_that.openedAt,_that.fromInvite);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -208,10 +210,10 @@ return $default(_that.id,_that.authorId,_that.recipientId,_that.title,_that.unlo
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String authorId,  String recipientId,  String title,  UnlockType unlockType,  LetterStatus status, @TimestampConverter()  DateTime? unlockAt, @TimestampConverter()  DateTime? createdAt, @TimestampConverter()  DateTime? openedAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String authorId,  String recipientId,  String title,  UnlockType unlockType,  LetterStatus status, @TimestampConverter()  DateTime? unlockAt, @TimestampConverter()  DateTime? createdAt, @TimestampConverter()  DateTime? openedAt,  bool fromInvite)?  $default,) {final _that = this;
 switch (_that) {
 case _Letter() when $default != null:
-return $default(_that.id,_that.authorId,_that.recipientId,_that.title,_that.unlockType,_that.status,_that.unlockAt,_that.createdAt,_that.openedAt);case _:
+return $default(_that.id,_that.authorId,_that.recipientId,_that.title,_that.unlockType,_that.status,_that.unlockAt,_that.createdAt,_that.openedAt,_that.fromInvite);case _:
   return null;
 
 }
@@ -223,7 +225,7 @@ return $default(_that.id,_that.authorId,_that.recipientId,_that.title,_that.unlo
 @JsonSerializable()
 
 class _Letter implements Letter {
-  const _Letter({required this.id, required this.authorId, required this.recipientId, required this.title, required this.unlockType, this.status = LetterStatus.sealed, @TimestampConverter() this.unlockAt, @TimestampConverter() this.createdAt, @TimestampConverter() this.openedAt});
+  const _Letter({required this.id, required this.authorId, required this.recipientId, required this.title, required this.unlockType, this.status = LetterStatus.sealed, @TimestampConverter() this.unlockAt, @TimestampConverter() this.createdAt, @TimestampConverter() this.openedAt, this.fromInvite = false});
   factory _Letter.fromJson(Map<String, dynamic> json) => _$LetterFromJson(json);
 
 @override final  String id;
@@ -235,6 +237,8 @@ class _Letter implements Letter {
 @override@TimestampConverter() final  DateTime? unlockAt;
 @override@TimestampConverter() final  DateTime? createdAt;
 @override@TimestampConverter() final  DateTime? openedAt;
+/// The sealed message the partner left with their invite code.
+@override@JsonKey() final  bool fromInvite;
 
 /// Create a copy of Letter
 /// with the given fields replaced by the non-null parameter values.
@@ -249,18 +253,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Letter&&(identical(other.id, id) || other.id == id)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.recipientId, recipientId) || other.recipientId == recipientId)&&(identical(other.title, title) || other.title == title)&&(identical(other.unlockType, unlockType) || other.unlockType == unlockType)&&(identical(other.status, status) || other.status == status)&&(identical(other.unlockAt, unlockAt) || other.unlockAt == unlockAt)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.openedAt, openedAt) || other.openedAt == openedAt));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Letter&&(identical(other.id, id) || other.id == id)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.recipientId, recipientId) || other.recipientId == recipientId)&&(identical(other.title, title) || other.title == title)&&(identical(other.unlockType, unlockType) || other.unlockType == unlockType)&&(identical(other.status, status) || other.status == status)&&(identical(other.unlockAt, unlockAt) || other.unlockAt == unlockAt)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.openedAt, openedAt) || other.openedAt == openedAt)&&(identical(other.fromInvite, fromInvite) || other.fromInvite == fromInvite));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,authorId,recipientId,title,unlockType,status,unlockAt,createdAt,openedAt);
+    return Object.hash(runtimeType,id,authorId,recipientId,title,unlockType,status,unlockAt,createdAt,openedAt,fromInvite);
 }
 
 @override
 String toString() {
-    return 'Letter(id: $id, authorId: $authorId, recipientId: $recipientId, title: $title, unlockType: $unlockType, status: $status, unlockAt: $unlockAt, createdAt: $createdAt, openedAt: $openedAt)';
+    return 'Letter(id: $id, authorId: $authorId, recipientId: $recipientId, title: $title, unlockType: $unlockType, status: $status, unlockAt: $unlockAt, createdAt: $createdAt, openedAt: $openedAt, fromInvite: $fromInvite)';
 }
 
 
@@ -271,7 +275,7 @@ abstract mixin class _$LetterCopyWith<$Res> implements $LetterCopyWith<$Res> {
   factory _$LetterCopyWith(_Letter value, $Res Function(_Letter) _then) = __$LetterCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String authorId, String recipientId, String title, UnlockType unlockType, LetterStatus status,@TimestampConverter() DateTime? unlockAt,@TimestampConverter() DateTime? createdAt,@TimestampConverter() DateTime? openedAt
+ String id, String authorId, String recipientId, String title, UnlockType unlockType, LetterStatus status,@TimestampConverter() DateTime? unlockAt,@TimestampConverter() DateTime? createdAt,@TimestampConverter() DateTime? openedAt, bool fromInvite
 });
 
 
@@ -288,7 +292,7 @@ class __$LetterCopyWithImpl<$Res>
 
 /// Create a copy of Letter
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? authorId = null,Object? recipientId = null,Object? title = null,Object? unlockType = null,Object? status = null,Object? unlockAt = freezed,Object? createdAt = freezed,Object? openedAt = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? authorId = null,Object? recipientId = null,Object? title = null,Object? unlockType = null,Object? status = null,Object? unlockAt = freezed,Object? createdAt = freezed,Object? openedAt = freezed,Object? fromInvite = null,}) {
   return _then(_Letter(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,authorId: null == authorId ? _self.authorId : authorId // ignore: cast_nullable_to_non_nullable
@@ -299,7 +303,8 @@ as UnlockType,status: null == status ? _self.status : status // ignore: cast_nul
 as LetterStatus,unlockAt: freezed == unlockAt ? _self.unlockAt : unlockAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,openedAt: freezed == openedAt ? _self.openedAt : openedAt // ignore: cast_nullable_to_non_nullable
-as DateTime?,
+as DateTime?,fromInvite: null == fromInvite ? _self.fromInvite : fromInvite // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 

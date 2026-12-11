@@ -15,6 +15,9 @@ _AppUser _$AppUserFromJson(Map<String, dynamic> json) => _AppUser(
   sleepStartMinutes: (json['sleepStartMinutes'] as num?)?.toInt(),
   sleepEndMinutes: (json['sleepEndMinutes'] as num?)?.toInt(),
   lastActiveAt: const TimestampConverter().fromJson(json['lastActiveAt']),
+  inviteCode: json['inviteCode'] as String?,
+  inviteExpiresAt: const TimestampConverter().fromJson(json['inviteExpiresAt']),
+  inviteHasLetter: json['inviteHasLetter'] as bool? ?? false,
 );
 
 Map<String, dynamic> _$AppUserToJson(_AppUser instance) => <String, dynamic>{
@@ -26,4 +29,9 @@ Map<String, dynamic> _$AppUserToJson(_AppUser instance) => <String, dynamic>{
   'sleepStartMinutes': instance.sleepStartMinutes,
   'sleepEndMinutes': instance.sleepEndMinutes,
   'lastActiveAt': const TimestampConverter().toJson(instance.lastActiveAt),
+  'inviteCode': instance.inviteCode,
+  'inviteExpiresAt': const TimestampConverter().toJson(
+    instance.inviteExpiresAt,
+  ),
+  'inviteHasLetter': instance.inviteHasLetter,
 };

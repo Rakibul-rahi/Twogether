@@ -9,8 +9,8 @@ import '../../profile/application/profile_providers.dart';
 import '../application/moments_providers.dart';
 import '../domain/moment.dart';
 
-/// Pick → caption → upload. Images are downscaled on-device and videos capped at 30s
-/// to keep Storage bandwidth costs low.
+/// Pick → caption → upload. Images are downscaled on-device and videos capped at 15s
+/// to stay within Cloudinary's free plan.
 Future<void> addMoment(BuildContext context, WidgetRef ref) async {
   final choice = await showModalBottomSheet<(ImageSource, MomentType)>(
     context: context,
@@ -40,7 +40,7 @@ Future<void> addMoment(BuildContext context, WidgetRef ref) async {
   final (source, type) = choice;
   final XFile? picked = type == MomentType.photo
       ? await picker.pickImage(source: source, maxWidth: 1600, imageQuality: 80)
-      : await picker.pickVideo(source: source, maxDuration: const Duration(seconds: 30));
+      : await picker.pickVideo(source: source, maxDuration: const Duration(seconds: 15));
   if (picked == null || !context.mounted) return;
 
   final caption = await _askCaption(context);

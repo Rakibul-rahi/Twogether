@@ -8,9 +8,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/router.dart';
 import '../../../core/utils/clock.dart';
 import '../../../core/utils/dates.dart';
+import '../../../core/widgets/access_gate.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../couple/domain/couple.dart';
+import '../../letters/application/letters_providers.dart';
+import '../../letters/domain/letter.dart';
+import '../../letters/presentation/letters_screen.dart';
 import '../../moments/application/moments_providers.dart';
 import '../../moments/domain/moment.dart';
 import '../../moments/presentation/add_moment.dart';
@@ -25,21 +29,36 @@ class HomeScreen extends ConsumerWidget {
     final couple = ref.watch(currentCoupleProvider).value;
     final partner = ref.watch(partnerProfileProvider).value;
     final me = ref.watch(currentUserProfileProvider).value;
+    final access = ref.watch(accessProvider);
+    final inviteLetter = ref.watch(inviteLetterProvider);
 
     return Scaffold(
       appBar: AppBar(
         title: Text(partner == null ? 'Home' : 'You & ${partner.firstName}'),
         actions: [
-          IconButton(
-            tooltip: 'Profile & settings',
-            onPressed: () => context.push(Routes.settings),
-            icon: CircleAvatar(child: Text((me?.displayName.isNotEmpty ?? false) ? me!.displayName[0] : '?')),
-          ),
+          if (access == Access.guest)
+            TextButton(onPressed: () => context.push(Routes.signInExisting), child: const Text('Sign in'))
+          else
+            IconButton(
+              tooltip: 'Profile & settings',
+              onPressed: () => context.push(Routes.settings),
+              icon: CircleAvatar(child: Text((me?.displayName.isNotEmpty ?? false) ? me!.displayName[0] : '?')),
+            ),
         ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (access != Access.paired) ...[
+            _WelcomeCard(access: access, name: (me?.displayName.trim().isNotEmpty ?? false) ? me!.firstName : null),
+            const SizedBox(height: 12),
+            const _FeatureTour(),
+            const SizedBox(height: 12),
+          ],
+          if (inviteLetter != null) ...[
+            _InviteLetterCard(letter: inviteLetter, from: partner?.firstName ?? 'Your partner'),
+            const SizedBox(height: 12),
+          ],
           if (partner != null) _PartnerCard(partner: partner),
           const SizedBox(height: 12),
           if (couple != null) _CountdownCard(couple: couple),
@@ -196,6 +215,7 @@ class _QuickActions extends ConsumerWidget {
           child: FilledButton.icon(
             style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 20)),
             onPressed: () async {
+              if (!ensurePaired(context, ref)) return;
               final coupleId = ref.read(currentCoupleIdProvider);
               final uid = ref.read(currentUidProvider);
               if (coupleId == null || uid == null) return;
@@ -211,12 +231,133 @@ class _QuickActions extends ConsumerWidget {
         Expanded(
           child: OutlinedButton.icon(
             style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 20)),
-            onPressed: () => addMoment(context, ref),
+            onPressed: () {
+              if (ensurePaired(context, ref)) addMoment(context, ref);
+            },
             icon: const Icon(Icons.add_a_photo),
             label: const Text('Moment'),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Top of Home before pairing: a hello plus the next step (sign up / sign in, or connect).
+class _WelcomeCard extends StatelessWidget {
+  const _WelcomeCard({required this.access, this.name});
+
+  final Access access;
+  final String? name;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final signedIn = access == Access.signedIn;
+    return Card(
+      color: theme.colorScheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Icon(Icons.favorite, size: 40, color: theme.colorScheme.primary),
+            const SizedBox(height: 8),
+            Text(
+              signedIn ? 'Welcome${name == null ? '' : ', $name'}!' : 'Feel closer, every day.',
+              style: theme.textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 4),
+            Text(signedIn
+                ? 'Connect with your partner to start sharing your days, questions and letters.'
+                : 'A private space for the two of you, however far apart. Here is what you can do together.'),
+            const SizedBox(height: 16),
+            const AccessActions(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What each tab offers, so visitors can see the app before signing up.
+class _FeatureTour extends StatelessWidget {
+  const _FeatureTour();
+
+  static const _features = [
+    (Icons.favorite_border, 'Home', 'See their local time, count down to your next visit, and send a "thinking of you" buzz.'),
+    (Icons.view_agenda_outlined, 'Our Day', 'Share photo and video moments side by side, lined up by each of your local times.'),
+    (Icons.forum_outlined, 'Together', 'Answer a daily question. Answers stay hidden until you have both replied.'),
+    (Icons.mail_outline, 'Letters', 'Write "Open when..." letters that unlock on a date or whenever they are needed.'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Column(
+        children: [
+          for (final (icon, title, text) in _features)
+            ListTile(leading: Icon(icon), title: Text(title), subtitle: Text(text)),
+        ],
+      ),
+    );
+  }
+}
+
+/// The sealed message the partner left with their invite. Offered right after joining,
+/// and kept at the top of Home until it's opened.
+class _InviteLetterCard extends ConsumerStatefulWidget {
+  const _InviteLetterCard({required this.letter, required this.from});
+
+  final Letter letter;
+  final String from;
+
+  @override
+  ConsumerState<_InviteLetterCard> createState() => _InviteLetterCardState();
+}
+
+class _InviteLetterCardState extends ConsumerState<_InviteLetterCard> {
+  @override
+  void initState() {
+    super.initState();
+    if (ref.read(justJoinedLetterProvider) == widget.letter.id) {
+      ref.read(justJoinedLetterProvider.notifier).set(null);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) openIncomingLetter(context, ref, widget.letter);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      color: theme.colorScheme.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.mail_lock, size: 36),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text('${widget.from} left you a sealed message', style: theme.textTheme.titleMedium),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text('They wrote it when they made your invite code. It\'s been waiting for you.'),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => openIncomingLetter(context, ref, widget.letter),
+              icon: const Icon(Icons.drafts),
+              label: const Text('Open it'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
