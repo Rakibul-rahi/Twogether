@@ -52,3 +52,6 @@ app.*.map.json
 firebase-debug.log
 firestore-debug.log
 ui-debug.log
+
+# Local output of firebase/rules-tests/smoke/dev-smoke.mjs
+.smoke-manifest.json

@@ -35,6 +35,21 @@ Done by Claude, all on `couple-dev-j9ul6` only (production untouched):
 
 **2026-12-11, with PO approval: the hardened `firestore.rules` and the 3 indexes were deployed to dev** (`firebase deploy --only firestore --project couple-dev-j9ul6`; the dry run compiled the rules on the real service first). **Production still has the old rules; nothing was deployed there.** Not yet done: a smoke test against real dev Auth/Firestore (needs test accounts, which need PO approval), the dev Worker (needs Cloudinary + Cloudflare + service account), the Android/iOS flavors.
 
+## Smoke test against the real dev service (2026-12-11, PO approved)
+`firebase/rules-tests/smoke/dev-smoke.mjs` runs the app's real write patterns (the same transactions and batches as the repositories) with the Firebase JS SDK against the **real** dev Auth + Firestore, using two throwaway users with random passwords. It refuses to run on any project other than `couple-dev-j9ul6`. Result: **43/43 passed**: sign-up, pairing (code, sealed letter, reuse and self-join refused), profile and device registration (partner cannot read devices), moments (foreign URL refused, reactions, caption), the deployed composite indexes (Home's latest-moment query and Our Day's day query), letters (body hidden until opened, no early open, no rewrite), the daily question (hidden until both answered, empty refused), tap, dates, unpair and immediate loss of access.
+
+What this proves: the rules and indexes behave on the real service exactly as in the emulator, and Email/Password auth works. What it does **not** prove: the Flutter UI, FCM pushes, the Worker, real Cloudinary uploads (the moment used a Cloudinary-*shaped* URL), cron jobs, or the Android build against dev.
+
+Run it (creates real users; cleans up its Auth users itself, and writes the document paths it created to the file you pass):
+```powershell
+cd firebase/rules-tests; node smoke/dev-smoke.mjs ../../.smoke-manifest.json
+```
+then delete the documents it lists (rules forbid client deletes of users/couples), exact paths only:
+```powershell
+firebase firestore:delete users/<uid> --recursive --force --project couple-dev-j9ul6
+```
+(also `couples/<id>` and `invites/<code>` from the manifest; delete the manifest afterwards). Verify with `firebase auth:export out.json --project couple-dev-j9ul6` (expect 0 users).
+
 ## Setup steps for dev
 
 Who: **PO** = needs your account or console; **Claude** = I can do it with the CLI once you approve creating the project.
@@ -77,7 +92,7 @@ Rules → Worker → app.
 
 ## End-to-end checklist on dev (turns "implemented" into "verified")
 Two phones or an emulator + phone, two accounts.
-- [ ] Sign up both; pair with a code (with a sealed first letter) → both land on Home; letter opens.
+- [ ] Sign up both; pair with a code (with a sealed first letter) → both land on Home; letter opens. _(Backend part verified by the smoke test; the UI is not.)_
 - [ ] `users/{uid}/devices/{token}` exists for each signed-in device; `fcmTokens` absent on the profile.
 - [ ] Moment upload (photo + short video): Worker signs, Cloudinary stores, Firestore write passes the **mediaUrl rule** (the pattern has never been tested against a real `secure_url`).
 - [ ] "Thinking of you" tap → push + haptic on the other phone. New moment / letter / answer pushes arrive with the right text.
