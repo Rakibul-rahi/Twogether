@@ -38,7 +38,7 @@ Legend: ✅ implemented and plausible · 🟡 partial · ❌ missing · 🔴 bro
 | Crashlytics | 🟡 | Fatal errors recorded in non-debug builds only. No non-fatal logging, no user id. |
 | Analytics | ❌ | `firebase_analytics` is a dependency but is **never imported or used**. |
 | FCM | 🟡 | Token stored on `users/{uid}.fcmTokens`; foreground "tap" → haptic. No local notifications in foreground, no tap-to-open routing, deprecated `getToken()` API. |
-| Cloud Functions | ❌ (removed) | Deleted from repo; possibly still deployed (see H2). |
+| Cloud Functions | ❌ (removed) | Deleted from repo; confirmed not deployed (H2). |
 | Cloudflare Worker | 🟡 | `worker/` is complete code but **not deployed**: `wrangler.toml` vars empty, only a `--dry-run` build in `.wrangler/dry`. |
 | Cloudinary | 🟡 | Signed direct upload via Worker; app default `WORKER_URL` is a placeholder, so uploads fail unless built with `--dart-define=WORKER_URL=…`. |
 | CI / GitHub Actions | ❌ | None. |
@@ -84,7 +84,7 @@ Legend: ✅ implemented and plausible · 🟡 partial · ❌ missing · 🔴 bro
 | # | Finding | Where | Impact |
 |---|---|---|---|
 | H1 | **Backend not live.** Worker undeployed; `workerUrl` default is `https://couple-worker.YOUR-SUBDOMAIN.workers.dev`. | `lib/core/backend/backend_client.dart`, `worker/wrangler.toml` | Photo/video upload fails; no push notifications; date-letter unlock pushes and 30-day purge never run. |
-| H2 | **Legacy Cloud Functions may still be deployed** in `us-east1` (`onTapCreated`, `onMomentCreated`, `onLetterCreated/Updated`, `onAnswerCreated`, `unlockDueLetters`, `purgeEndedCouples`, callables). | commit `bd7b56a` | If the project is still on Blaze: duplicate pushes, an admin transaction racing the client reveal, Storage-based purge. If downgraded to Spark they are dormant. **Needs checking (`firebase functions:list`) — production, so not done without your OK.** |
+| H2 | ✅ **Resolved 2026-12-11:** `firebase functions:list` reports no functions in `couple-a988a`. (Was: legacy Cloud Functions may still be deployed) in `us-east1` (`onTapCreated`, `onMomentCreated`, `onLetterCreated/Updated`, `onAnswerCreated`, `unlockDueLetters`, `purgeEndedCouples`, callables). | commit `bd7b56a` | If the project is still on Blaze: duplicate pushes, an admin transaction racing the client reveal, Storage-based purge. If downgraded to Spark they are dormant. Checked read-only with PO approval; nothing to delete. |
 | H3 | **Sign-out keeps the FCM token** on the user doc. | `settings_screen.dart`, `push_service.dart` | A signed-out (or handed-over) phone keeps receiving the partner's notifications, including captions and letter titles. Privacy. |
 | H4 | **Media is publicly reachable.** Cloudinary `upload` delivery type; anyone with the URL can view; URLs survive unpair. | `worker/src/cloudinary.ts` | Intimate photos accessible outside the app if a URL leaks. Consider `authenticated` delivery + short-lived signed URLs from the Worker. |
 | H5 | **Invite data never purged.** `invites/{code}` and `invites/{code}/sealed/letter` (full letter body) remain forever; purge only deletes `couples/{id}/**` and Cloudinary. | `worker/src/index.ts` `purgeEndedCouples` | Data-retention/privacy gap; contradicts "deleted after 30 days". |

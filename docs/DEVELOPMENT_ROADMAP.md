@@ -4,7 +4,7 @@ Status: **Approved 2026-12-11** — the product owner accepted every recommendat
 
 ### Decisions (approved 2026-12-11)
 - D1 Spark plan, no Cloud Functions; Worker owns server work.
-- D2 Check legacy Functions read-only; delete only after PO confirms.
+- D2 Check legacy Functions read-only; delete only after PO confirms. **Done: none deployed.**
 - D3 App name / ids: **open** — PO to choose before M1.
 - D4 Open When letters move under Memories.
 - D5 Chat v1 = text + photos + read receipts; voice later.
