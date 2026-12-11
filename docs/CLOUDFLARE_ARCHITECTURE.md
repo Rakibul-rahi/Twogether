@@ -1,0 +1,53 @@
+# Cloudflare Worker Architecture
+
+Code: `worker/` (TypeScript, `jose` only runtime dependency). Name `couple-worker`. Status: **code complete for current features, not deployed** (`wrangler.toml` vars empty; only a dry-run build exists).
+
+## 1. Responsibilities today
+| Endpoint / trigger | Purpose | Auth & validation |
+|---|---|---|
+| `POST /notify {coupleId, event, id?}` | Push to partner for `paired`, `tap`, `moment`, `letter`, `letter_opened`, `answer` | Firebase ID token verified against Google JWKS (issuer/audience = project). Caller must be in `couples/{coupleId}.members`. Worker re-reads the referenced doc and checks the caller authored it, then builds the text server-side. |
+| `POST /media/sign {coupleId, momentId, type}` | Cloudinary signed-upload params for public_id `couples/{cid}/moments/{mid}/media`, `overwrite=false` | Member + couple `active` |
+| `POST /media/delete {coupleId, momentId}` | Destroy a moment's asset | Member + moment author |
+| cron `*/15 * * * *` | `unlockDueLetters` (8/run) and `purgeEndedCouples` (2/run: Cloudinary prefix delete + all Firestore descendants) | — |
+
+Modules: `index.ts` (routing, handlers, jobs) · `google.ts` (Env, service-account OAuth token cached per isolate, ID-token verification, `HttpError`) · `firestore.ts` (minimal REST client) · `push.ts` (FCM v1 send, dead-token pruning) · `cloudinary.ts` (sign, destroy, delete-by-prefix).
+
+Config: vars `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`; secrets `FIREBASE_PRIVATE_KEY`, `CLOUDINARY_API_SECRET` (via `wrangler secret put`; local `.dev.vars`, git-ignored).
+
+## 2. Ownership boundary: Cloudflare Worker vs Firebase Cloud Functions
+
+Overlap: both could send pushes, run schedules, react to data, and hold the Firebase admin credential.
+
+**Rule: one owner per capability. The Worker owns everything server-side today.**
+
+| Capability | Owner | Why |
+|---|---|---|
+| Push notification sending (FCM v1) | **Worker** | Specified in brief; works on Spark |
+| Cloudinary signing / deletion / purge | **Worker** | Cloudinary secret must live in one place |
+| Scheduled jobs (letter unlock, purge, cleanup of invites/taps) | **Worker** (Cron Triggers) | Specified in brief; Functions schedules need Blaze |
+| Short-lived signed media URLs (if authenticated delivery adopted) | **Worker** | Cloudinary secret |
+| Authorization of client writes | **Firestore rules** | Not a server job |
+| Firebase-event reactions (Auth user deleted, Firestore onWrite integrity, counters) | **Cloud Functions — only if Blaze is approved** (TD-1) | Requires Eventarc triggers the Worker can't receive |
+| Server-authoritative callables (e.g. pairing, account deletion) | Worker by default; Functions only if Blaze is approved and we move pairing server-side | Keep one HTTP API surface |
+
+If Functions are adopted: they **must not** send pushes or touch Cloudinary directly — they call the Worker (internal shared-secret endpoint) or write a doc the Worker processes. Legacy Functions in `us-east1` must be confirmed deleted to avoid double pushes (audit H2).
+
+## 3. Known gaps
+| # | Gap | Fix |
+|---|---|---|
+| W1 | Not deployed; app has placeholder `WORKER_URL` | Create `dev` + `production` envs in `wrangler.toml`; pass URL via `--dart-define` per flavor |
+| W2 | Media delivered as public `upload` type | Switch to `type=authenticated` + Worker-issued signed delivery URLs (or token-based auth); decide with PO |
+| W3 | Upload signature does not restrict formats/size | Sign `allowed_formats` and use an upload preset with max file size / eager transforms |
+| W4 | No rate limiting | Cloudflare Rate Limiting binding or Durable Object/KV counter per uid on `/notify` & `/media/sign` |
+| W5 | Purge misses `invites/*` and `sealed/letter` for the couple's code; taps never cleaned | Extend cron |
+| W6 | Cron throughput (8 letters / 2 couples per run) | Batch writes, paginate until the subrequest budget is used; Paid plan if needed |
+| W7 | Free-plan CPU limit vs RS256 signing on cold isolate | Measure with `wrangler tail`; cache token in KV if needed |
+| W8 | No tests | `vitest` + `@cloudflare/vitest-pool-workers`; mock Google/Cloudinary fetches |
+| W9 | `scheduled` swallows per-job failures silently | `Promise.allSettled` + structured `console.error` |
+| W10 | Ended couples can still trigger `/notify` | Require `status == active` except for system events |
+
+## 4. Deploy (approval required)
+```powershell
+cd worker; npm install; npx wrangler deploy --env dev
+```
+Production deploy only after PO approval. Logs: `npx wrangler tail`.

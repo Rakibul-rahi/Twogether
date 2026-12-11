@@ -1,0 +1,74 @@
+# Development Roadmap (proposal)
+
+Status: **Approved 2026-12-11** — the product owner accepted every recommendation below (D3 app name/ids still to be chosen before Milestone 1).
+
+### Decisions (approved 2026-12-11)
+- D1 Spark plan, no Cloud Functions; Worker owns server work.
+- D2 Check legacy Functions read-only; delete only after PO confirms.
+- D3 App name / ids: **open** — PO to choose before M1.
+- D4 Open When letters move under Memories.
+- D5 Chat v1 = text + photos + read receipts; voice later.
+- D6 Media becomes private (authenticated Cloudinary delivery).
+- D7 Invite link domain: none yet → "Copy invite link" hidden; codes typed by hand.
+- D8 Unpair ends access immediately; data kept 30 days only for undo/purge.
+- D9 Google + Apple sign-in in M6.
+- D10 Separate dev Firebase project + dev Worker env.
+
+Original decision table (kept for context): Each feature follows the workflow in `CLAUDE.md` (requirements → inspect → plan → implement → codegen → format/analyze → test → review → docs).
+
+## Decisions needed before Milestone 1
+
+| # | Question | My recommendation |
+|---|---|---|
+| D1 | Stay on Firebase **Spark** (no Cloud Functions) or move to **Blaze**? | Stay on Spark for now; Worker owns server work (see CLOUDFLARE_ARCHITECTURE §2). Revisit when we need Auth-delete triggers. |
+| D2 | Are the legacy Cloud Functions in `us-east1` still deployed? May I run `firebase functions:list` (read-only) and, if present, delete them? | Yes — check, then delete with your approval. |
+| D3 | Final app name, Android `applicationId` / iOS bundle id (today `com.couple.couple`, label "Couple"). | Decide now; it can't change after the first store upload. |
+| D4 | Tab mapping: "Our Day" → Moments; where do "Open When" letters live? | Letters under **Memories**. |
+| D5 | Chat v1 scope (text + photos + read receipts? voice? unsend?). | Text + photo + read state; voice later. |
+| D6 | Media privacy: keep public Cloudinary URLs or move to authenticated delivery? | Authenticated delivery (privacy is the product). |
+| D7 | Invite link domain (App Links / Universal Links). | Buy/assign a domain we control; until then hide "Copy invite link". |
+| D8 | After unpair: lose access immediately, or 30-day read-only grace? | Lose access immediately; keep data 30 days only for "undo unpair". |
+| D9 | Social sign-in (Google/Apple)? | Add both in M6 (Apple required on iOS if Google added). |
+| D10 | Separate dev/staging Firebase project + Worker env? | Yes. |
+
+## Milestone 0 — Stabilise the foundation (no new features)
+1. Commit the current Spark/Worker migration on branch `chore/spark-worker-migration`, PR to `main`.
+2. Dev environment: `couple-dev` Firebase project, `wrangler.toml [env.dev]`, Flutter flavors / `--dart-define` for `WORKER_URL`. Deploy Worker to dev (approval).
+3. Firestore rules test suite (emulator) covering current behaviour; then rules hardening S1–S5, S11 (approval to deploy).
+4. Fix H3 sign-out token removal (move to `users/{uid}/devices/{id}`), H7 app-lock gaps, M5 stale daily-question key, M13 friendly errors.
+5. CI (GitHub Actions): `flutter analyze`, `dart format --set-exit-if-changed`, `flutter test`, Worker `tsc` + tests, rules tests.
+6. Crashlytics non-fatals + basic Analytics events.
+**Exit:** CI green; rules tests ≥ the case list in FIRESTORE_SECURITY §4; Worker running in dev; app works end-to-end on a real Android device against dev.
+
+## Milestone 1 — Information architecture & identity
+- Five-tab shell: Home · Moments · Chat (placeholder) · Memories · Together; route renames with redirects.
+- App name / ids (D3), launcher icon, splash.
+- Onboarding flow (name, time zone, sleep window, notification permission with context, pairing).
+- Notification tap → deep route.
+
+## Milestone 2 — Chat
+- `messages` + `chatState` schema, rules + tests.
+- Real-time list with pagination, composer, send states, read receipts.
+- Photo messages via Worker signing (generalise `/media/sign` to `kind: moment|message`).
+- `/notify event: message` with collapse key; mute.
+
+## Milestone 3 — Moments polish
+- Video playback (`video_player` — new dependency, will ask), full-screen viewer, delete own moment, remove reaction, pagination.
+- Authenticated media delivery (D6).
+
+## Milestone 4 — Memories
+- Timeline by month, "on this day", milestones (anniversary, visits), Open When letters moved here.
+- Letter body immutability (S4) already in M0.
+
+## Milestone 5 — Together
+- Couple-local day boundary for the daily question, question history, Firestore-hosted question bank.
+- Visit planner; quizzes.
+
+## Milestone 6 — Account, privacy, settings
+- Account deletion (store requirement), email verification, Google/Apple sign-in (D9), profile photo, notification preferences, data export, App Check.
+
+## Milestone 7 — Release readiness
+- Release signing, iOS setup (Push, Associated Domains, widget extension), store listings, privacy labels, accessibility & performance pass, production deploy plan.
+
+## Suggested order
+M0 → M1 → M2 → M3 → M6 (account deletion can't wait for the end if we ship early) → M4 → M5 → M7.

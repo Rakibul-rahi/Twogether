@@ -1,0 +1,149 @@
+# Project Audit: Together (repo `Twogether`, Flutter package `couple`)
+
+Audit date: 2026-12-11. Read-only audit of the working tree on `main`, including uncommitted changes.
+Auditor: Claude Code (technical owner). Product owner: Rakibul Islam.
+
+## 0. Verification performed
+
+| Check | Command | Result |
+|---|---|---|
+| Static analysis | `flutter analyze` (Flutter 3.50.2) | **No issues found** |
+| Unit tests | `flutter test` | **4/4 passed** (`test/dates_test.dart` only) |
+| Worker typecheck | `worker/node_modules/.bin/tsc --noEmit` (Node 22 via fnm) | **Passes** |
+| Firestore rules tests | none exist | **Not verifiable** |
+| Device / emulator run | not performed in this audit | Not verified |
+| Deployed state (rules, Worker, legacy Functions) | not inspected (would touch production) | **Unknown — see §3 H2/H6** |
+
+Everything below was read from source, not inferred from file names.
+
+## 1. Repository state (important)
+
+- `HEAD` (`fba67cc "first commit"`) **deletes** `functions/` and `firebase/storage.rules`, but the committed app code at HEAD still imports `cloud_functions` / `firebase_storage`. **HEAD does not build on its own.**
+- The working tree carries the actual migration, **uncommitted**: 32 modified files (+1025/−379), plus untracked `worker/`, `lib/core/backend/`, `lib/core/widgets/access_gate.dart`.
+- Migration intent (from README diff): move from Firebase Blaze (Cloud Functions + Storage) to the free Spark plan + Cloudflare Worker + Cloudinary. Pairing, answer reveal and letter opening moved **into the client**, with Firestore rules as the only enforcement.
+- Commit `bd7b56a` says Cloud Functions were **deployed to `us-east1`**. Nothing in the repo shows they were removed from the Firebase project.
+- Remote: `github.com/Rakibul-rahi/Twogether`, single branch `main`. No CI, no PR history.
+
+## 2. Inventory: what exists
+
+Legend: ✅ implemented and plausible · 🟡 partial · ❌ missing · 🔴 broken / risky
+
+### Platform & infrastructure
+| Area | State | Notes |
+|---|---|---|
+| Flutter root project (Android + iOS) | ✅ | Package `couple`, Dart SDK ^3.14.2, Flutter 3.50.2. Uses `material_ui` (decoupled Material package) instead of `package:flutter/material.dart`. |
+| Firebase init | ✅ | `lib/bootstrap.dart`: `Firebase.initializeApp(DefaultFirebaseOptions.currentPlatform)`; falls back to a "Firebase is not configured" screen on failure. Project `couple-a988a`. |
+| Android Firebase config | ✅ | `android/app/google-services.json`, google-services + Crashlytics Gradle plugins. |
+| iOS Firebase config | 🟡 | iOS options only in `lib/firebase_options.dart`; no `GoogleService-Info.plist`, no push/associated-domains entitlements, no widget extension. |
+| Crashlytics | 🟡 | Fatal errors recorded in non-debug builds only. No non-fatal logging, no user id. |
+| Analytics | ❌ | `firebase_analytics` is a dependency but is **never imported or used**. |
+| FCM | 🟡 | Token stored on `users/{uid}.fcmTokens`; foreground "tap" → haptic. No local notifications in foreground, no tap-to-open routing, deprecated `getToken()` API. |
+| Cloud Functions | ❌ (removed) | Deleted from repo; possibly still deployed (see H2). |
+| Cloudflare Worker | 🟡 | `worker/` is complete code but **not deployed**: `wrangler.toml` vars empty, only a `--dry-run` build in `.wrangler/dry`. |
+| Cloudinary | 🟡 | Signed direct upload via Worker; app default `WORKER_URL` is a placeholder, so uploads fail unless built with `--dart-define=WORKER_URL=…`. |
+| CI / GitHub Actions | ❌ | None. |
+
+### Features
+| Feature | State | Notes |
+|---|---|---|
+| Email/password auth (sign up, sign in, reset) | ✅ | `features/auth`. Creates `users/{uid}` on sign-up. |
+| Email verification | ❌ | |
+| Social sign-in (Google/Apple) | ❌ | Apple sign-in becomes mandatory on iOS if any other social login is added. |
+| Account deletion | ❌ | **Required by App Store & Google Play** for apps with account creation. |
+| Guest browsing | ✅ | Tabs open to guests with `LockedFeature` explainer cards (`core/widgets/access_gate.dart`). |
+| Onboarding | ❌ | Only a welcome card + feature tour on Home. |
+| Pairing (invite code, sealed first letter, deep link) | 🟡 | Client-side transactions validated by rules. Deep links not wired natively; link domain is a placeholder (`couple.app`). |
+| Unpairing (30-day grace, then purge) | 🟡 | Works client-side; purge depends on undeployed Worker cron. |
+| Home (partner time, sleep, countdown, days together, tap, latest moment) | ✅ | |
+| Moments ("Our Day" split view, photo/video, reactions) | 🟡 | No video playback, no delete UI, no remove-reaction UI, no pagination. |
+| **Chat** | ❌ | Not started. Spec tab #3. |
+| **Memories** | ❌ | Not started. Spec tab #4. |
+| Together: daily question with hidden answers | ✅ | Reveal enforced by rules. UTC day boundary. "Quizzes" and "Plan our next visit" are "Coming soon" placeholders. |
+| "Open When" letters (mood / date) | ✅ | Currently its own tab; spec has no Letters tab. |
+| Profile (name, sleep window) | 🟡 | No photo, no timezone/city, no partner nickname. |
+| Settings & privacy (app lock, sign out, unpair) | 🟡 | App lock has gaps (H7). No notification preferences, no data export. |
+| Notifications (in-app centre) | ❌ | Only OS pushes. |
+| Android home-screen widget | 🟡 | Text only (`CoupleWidgetProvider.kt`). iOS widget not built. |
+
+### Architecture & code quality
+| Area | Assessment |
+|---|---|
+| Structure | Feature-first: `features/<f>/{domain,data,application,presentation}` + `core/` + `app/`. Sound; keep it. |
+| Riverpod | Riverpod 3, hand-written providers (no `riverpod_generator`). Repositories injected via `Provider`; streams via `StreamProvider`; small `Notifier`s for UI state. Side effects (`pushSetupProvider`, `presenceHeartbeatProvider`, `homeWidgetSyncProvider`) are `Provider<void>` watched from `AppShell` — works but unconventional and runs only when deps change, not on each app resume. |
+| go_router | `routerProvider` with `refreshListenable` driven by auth + profile streams; `StatefulShellRoute.indexedStack` for tabs. Redirects are reasonable. |
+| Freezed / json_serializable | Freezed 3 `abstract class … with _$X` style; `TimestampConverter` handles Firestore timestamps; `dataWithId()` merges doc id. Generated files are committed and current. Writes are hand-built maps (models are read-only DTOs) — acceptable but untyped on the write side. |
+| Repository pattern | Present for every feature; repos take `FirebaseFirestore` + `BackendClient` — testable with fakes. |
+| Error/loading/empty states | `AsyncValueView` gives loading/error; error text shows raw exception (`'Something went wrong\n$e'`). Several snackbars print raw exceptions. Empty states exist for letters & moments. |
+| Tests | 4 unit tests for date helpers. No widget, repository, rules, or Worker tests. |
+| Secrets | No secrets in the app. `google-services.json` / `firebase_options.dart` are public config (fine, but restrict the API key in Google Cloud). Worker secrets via `wrangler secret`. ✅ |
+
+## 3. Findings by severity
+
+### Critical / High
+
+| # | Finding | Where | Impact |
+|---|---|---|---|
+| H1 | **Backend not live.** Worker undeployed; `workerUrl` default is `https://couple-worker.YOUR-SUBDOMAIN.workers.dev`. | `lib/core/backend/backend_client.dart`, `worker/wrangler.toml` | Photo/video upload fails; no push notifications; date-letter unlock pushes and 30-day purge never run. |
+| H2 | **Legacy Cloud Functions may still be deployed** in `us-east1` (`onTapCreated`, `onMomentCreated`, `onLetterCreated/Updated`, `onAnswerCreated`, `unlockDueLetters`, `purgeEndedCouples`, callables). | commit `bd7b56a` | If the project is still on Blaze: duplicate pushes, an admin transaction racing the client reveal, Storage-based purge. If downgraded to Spark they are dormant. **Needs checking (`firebase functions:list`) — production, so not done without your OK.** |
+| H3 | **Sign-out keeps the FCM token** on the user doc. | `settings_screen.dart`, `push_service.dart` | A signed-out (or handed-over) phone keeps receiving the partner's notifications, including captions and letter titles. Privacy. |
+| H4 | **Media is publicly reachable.** Cloudinary `upload` delivery type; anyone with the URL can view; URLs survive unpair. | `worker/src/cloudinary.ts` | Intimate photos accessible outside the app if a URL leaks. Consider `authenticated` delivery + short-lived signed URLs from the Worker. |
+| H5 | **Invite data never purged.** `invites/{code}` and `invites/{code}/sealed/letter` (full letter body) remain forever; purge only deletes `couples/{id}/**` and Cloudinary. | `worker/src/index.ts` `purgeEndedCouples` | Data-retention/privacy gap; contradicts "deleted after 30 days". |
+| H6 | **Authorization lives only in Firestore rules, and the rules have zero tests.** Pairing, answer reveal and letter opening are client-driven. The 212-line rules change is uncommitted; deployed rules may differ. | `firebase/firestore.rules` | Any rules regression silently breaks privacy. |
+| H7 | **App lock leaks content.** Lock state loads asynchronously and defaults to "off", so the app renders private content before locking on cold start; lock only re-arms on `paused` (not `inactive`), and there is no app-switcher privacy cover / `FLAG_SECURE`. | `features/settings/presentation/app_lock_gate.dart` | Content visible in recents screenshot and briefly on launch. |
+| H8 | **No account deletion.** | — | Store rejection (Apple 5.1.1(v), Google Play account deletion policy). |
+| H9 | **Repo HEAD is inconsistent** and the whole migration is uncommitted. | git | Risk of losing work; HEAD cannot build. |
+
+### Medium
+
+| # | Finding | Where |
+|---|---|---|
+| M1 | Rules lack schema validation on most writes: no `keys().hasOnly()` on users/moments/letters/taps/couple updates; unbounded `caption`, `title`, `displayName`; `nextVisitAt`/`relationshipStart` types unchecked; `mediaUrl` accepts **any** Cloudinary account's URL. | `firestore.rules` |
+| M2 | Rules allow an **empty answer** (`text.size() <= 2000`, no minimum) — a partner can "answer" blank to read the other's answer. UI blocks it, rules don't. | `questions/answers` rule |
+| M3 | A letter's author can delete and recreate `letterContents/{id}` at any time, i.e. **rewrite a letter after delivery/opening**. | `letterContents` create/delete rules |
+| M4 | Invite codes are 6 chars × 32 symbols (~1.07e9) and any signed-in user may `get` any code; no App Check or rate limit → enumeration is possible in principle. | `invites` rule |
+| M5 | `todayKeyProvider` is computed once, so the daily question goes stale across UTC midnight while the app is open; UTC boundary is a poor experience for most couples. | `together_providers.dart`, `dates.dart` |
+| M6 | Worker cron unlocks at most 8 letters per 15 min (~768/day globally) and purges 2 couples per run. Fine now, won't scale. | `worker/src/index.ts` |
+| M7 | Worker free plan CPU limit (10 ms) vs RS256 JWT signing on a cold isolate — may hit "CPU exceeded". Verify after first deploy. | `worker/src/google.ts` |
+| M8 | No rate limiting on `/notify` (tap spam) or `/media/sign` (Cloudinary quota burn). Upload signature doesn't restrict format/size. | Worker |
+| M9 | Upload-then-write is not atomic: a failed Firestore write leaves orphaned media. Moment delete exists in the repo but has no UI and swallows media-delete errors. | `moments_repository.dart` |
+| M10 | Invite deep links: no Android `intent-filter`/App Links, no iOS Associated Domains; placeholder domain `couple.app` is a real domain we don't control — "Copy invite link" hands users a third-party URL. | `pairing_repository.dart`, manifests |
+| M11 | Release builds are signed with the **debug key**; `applicationId`/bundle id is `com.couple.couple`; app label "Couple". Must be finalized before first store upload (cannot change afterwards). | `android/app/build.gradle.kts` |
+| M12 | Presence (`utcOffsetMinutes`, `lastActiveAt`) only refreshes when the provider rebuilds, not on every resume; partner's "local time" drifts after DST/travel until a cold start. | `profile_providers.dart` |
+| M13 | Raw exceptions shown to users in several places. | `async_value_view.dart`, screens |
+| M14 | Letter body has no UI length limit (rules cap 20 000) → opaque permission error; title unlimited. | `write_letter_screen.dart` |
+| M15 | Notification permission requested immediately after sign-in with no context (hurts opt-in rate, esp. iOS). | `push_service.dart` |
+| M16 | `taps` collection grows forever. | Worker / rules |
+| M17 | Naming mismatch: product "Together", repo "Twogether", app/package "Couple". | — |
+| M18 | Navigation mismatch with spec: today 4 tabs (Home · Our Day · Together · Letters); spec is 5 (Home · Moments · Chat · Memories · Together). | `app_shell.dart`, `router.dart` |
+
+### Low
+- `Unpair` tile shown when not paired. Settings sign-out pops before signing out.
+- Ended couples: rules still let ex-members read/delete shared content for 30 days (`isMember` ignores `status`). The app can't navigate there, but the UI text says "you will both lose access". Decide intended behaviour.
+- `users` docs readable by the partner include `fcmTokens` and `inviteCode`.
+- Home widget stores `latest_media_url` but never shows an image.
+- `pubspec.yaml` description is still "A new Flutter project."
+- `.idea/` files present locally (ignored, fine).
+
+## 4. Existing architectural decisions (inferred from code + README history)
+
+1. **Free-tier first**: Firebase Spark + Cloudflare Workers free + Cloudinary free. This is why Cloud Functions and Firebase Storage were removed.
+2. **Rules as the authorization layer** for client-driven multi-document writes (pairing transaction, answer reveal, letter open) — each step is a single transaction/batch the rules can validate with `getAfter`.
+3. **Worker as the only privileged server**, authenticated by Firebase ID token, re-reading Firestore to build push content (so clients can't push arbitrary text).
+4. **Everything shared lives under `couples/{coupleId}`**; letter body split from envelope so rules can hide it.
+5. **Cloudinary public_id is deterministic** (`couples/{cid}/moments/{mid}/media`) so rules can tie the doc to the upload and purge can delete by prefix.
+
+## 5. Technical debt summary
+- Uncommitted migration; no CI; rules untested.
+- No tests beyond date helpers.
+- Write-side models are untyped maps.
+- Side-effect providers instead of a lifecycle-aware controller.
+- Deprecated FCM token API in use.
+- Placeholder domain, placeholder Worker URL, debug signing.
+
+## 6. Recommended next steps (before any feature work)
+1. Commit the current migration on a branch (`chore/spark-worker-migration`) so nothing is lost; open a PR rather than pushing to `main`.
+2. Check whether legacy Cloud Functions are still deployed and which rules are live (needs your approval — production).
+3. Add a Firestore-rules test suite against the emulator and fix M1–M3 (rules changes need your approval).
+4. Fix H3 (token removal on sign-out) and H7 (app lock) — app-only, low risk.
+5. Stand up a **dev/staging** Worker + Cloudinary + Firebase project and deploy there first.
+6. Decide the open product questions in `DEVELOPMENT_ROADMAP.md` §Decisions, then start Milestone 1.
