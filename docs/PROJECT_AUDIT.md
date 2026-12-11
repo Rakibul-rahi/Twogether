@@ -35,7 +35,7 @@ Legend: ✅ implemented and plausible · 🟡 partial · ❌ missing · 🔴 bro
 | Firebase init | ✅ | `lib/bootstrap.dart`: `Firebase.initializeApp(DefaultFirebaseOptions.currentPlatform)`; falls back to a "Firebase is not configured" screen on failure. Project `couple-a988a`. |
 | Android Firebase config | ✅ | `android/app/google-services.json`, google-services + Crashlytics Gradle plugins. |
 | iOS Firebase config | 🟡 | iOS options only in `lib/firebase_options.dart`; no `GoogleService-Info.plist`, no push/associated-domains entitlements, no widget extension. |
-| Crashlytics | 🟡 | Fatal errors recorded in non-debug builds only. No non-fatal logging, no user id. |
+| Crashlytics | 🟡 | Fatal errors in non-debug builds; since 2026-12-11 also unexpected handled errors as sanitized non-fatals (`logHandledError`, `ErrorLogObserver`). No user id set (deliberate). Not yet verified in the Firebase console: needs a release build on the dev project. |
 | Analytics | ❌ | `firebase_analytics` is a dependency but is **never imported or used**. |
 | FCM | 🟡 | Token stored on `users/{uid}.fcmTokens`; foreground "tap" → haptic. No local notifications in foreground, no tap-to-open routing, deprecated `getToken()` API. |
 | Cloud Functions | ❌ (removed) | Deleted from repo; confirmed not deployed (H2). |
@@ -106,7 +106,7 @@ Legend: ✅ implemented and plausible · 🟡 partial · ❌ missing · 🔴 bro
 | M7 | Worker free plan CPU limit (10 ms) vs RS256 JWT signing on a cold isolate — may hit "CPU exceeded". Verify after first deploy. | `worker/src/google.ts` |
 | M8 | No rate limiting on `/notify` (tap spam) or `/media/sign` (Cloudinary quota burn). Upload signature doesn't restrict format/size. | Worker |
 | M9 | Upload-then-write is not atomic: a failed Firestore write leaves orphaned media. Moment delete exists in the repo but has no UI and swallows media-delete errors. | `moments_repository.dart` |
-| M10 | Invite deep links: no Android `intent-filter`/App Links, no iOS Associated Domains; placeholder domain `couple.app` is a real domain we don't control — "Copy invite link" hands users a third-party URL. | `pairing_repository.dart`, manifests |
+| M10 | 🟡 Mitigated 2026-12-11 (decision D7): the "Copy invite link" button is removed, so users are no longer handed a link on a domain we do not own; codes are typed by hand. Still open: a real domain plus App Links / Universal Links, and the deep-link listener in `app.dart` stays dormant. Was: Invite deep links: no Android `intent-filter`/App Links, no iOS Associated Domains; placeholder domain `couple.app` is a real domain we don't control — "Copy invite link" hands users a third-party URL. | `pairing_repository.dart`, manifests |
 | M11 | Release builds are signed with the **debug key**; `applicationId`/bundle id is `com.couple.couple`; app label "Couple". Must be finalized before first store upload (cannot change afterwards). | `android/app/build.gradle.kts` |
 | M12 | Presence (`utcOffsetMinutes`, `lastActiveAt`) only refreshes when the provider rebuilds, not on every resume; partner's "local time" drifts after DST/travel until a cold start. | `profile_providers.dart` |
 | M13 | ✅ Fixed 2026-12-11 (`friendlyError`/`guarded` in `lib/core/errors`; unit + widget tested; not checked on a device). Was: Raw exceptions shown to users in several places. | `async_value_view.dart`, screens |

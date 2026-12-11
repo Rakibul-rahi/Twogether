@@ -84,5 +84,5 @@ Only one Firebase project exists (`couple-a988a`), used for everything. **Recomm
 
 ## 5. Cross-cutting
 - **Errors**: `BackendException`, `PairingException`, Firebase exceptions surfaced via snackbars (needs friendly mapping).
-- **Logging**: `debugPrint` for failed pushes; Crashlytics fatals in release.
+- **Logging and crash reporting**: `logHandledError` (`lib/core/errors/friendly_error.dart`) is the one entry point for handled errors: debug console always; in release, **unexpected** errors (not offline / wrong password / expired session) go to Crashlytics as non-fatals, sanitized to type + code for Firebase and Worker errors (no document paths, server text or user content) and throttled to one per distinct error per minute. `ErrorLogObserver` feeds it every failing Riverpod provider. Uncaught errors are recorded as fatals. No user identifier is attached.
 - **Time**: users store `utcOffsetMinutes`; moments store author-local `localDateKey` + `localMinutes`; questions keyed by UTC date.

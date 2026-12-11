@@ -11,6 +11,8 @@ import 'app/app.dart';
 import 'app/theme.dart';
 import 'core/notifications/push_service.dart';
 import 'core/config/firebase_env.dart';
+import 'core/errors/error_observer.dart';
+import 'core/errors/friendly_error.dart';
 
 Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,11 +30,14 @@ Future<void> bootstrap() async {
       FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
       return true;
     };
+    // Handled but unexpected errors (see friendly_error.dart) become non-fatals.
+    handledErrorReporter = (error, stack, reason) =>
+        unawaited(FirebaseCrashlytics.instance.recordError(error, stack, reason: reason, fatal: false));
   }
 
   registerBackgroundMessageHandler();
 
-  runApp(const ProviderScope(child: CoupleApp()));
+  runApp(const ProviderScope(observers: [ErrorLogObserver()], child: CoupleApp()));
 }
 
 class _FirebaseMissingApp extends StatelessWidget {

@@ -16,7 +16,8 @@ class Invite {
   bool get isLive => expiresAt.isAfter(DateTime.now());
 }
 
-/// TODO: replace with your own domain and configure Android App Links / iOS Universal Links.
+/// Not offered in the UI yet (decision D7): the domain is a placeholder we don't own. Re-add a "Copy invite link"
+/// button only after replacing it with our own domain and configuring Android App Links / iOS Universal Links.
 String inviteLink(String code) => 'https://couple.app/invite/$code';
 
 /// A pairing problem with a message written for the user (shown as is).

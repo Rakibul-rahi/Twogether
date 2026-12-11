@@ -202,15 +202,6 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
               icon: const Icon(Icons.copy),
               label: const Text('Copy code'),
             ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: inviteLink(invite.code)));
-                showSnack(context, 'Invite link copied');
-              },
-              icon: const Icon(Icons.link),
-              label: const Text('Copy invite link'),
-            ),
             TextButton(
               onPressed: _busy
                   ? null

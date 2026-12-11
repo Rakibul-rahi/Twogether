@@ -89,7 +89,7 @@ dart run build_runner build
 - Home-screen widget: add a **Widget Extension** target named `CoupleWidget`, plus an App Group `group.com.couple.couple` on both the app and the extension (see the `home_widget` package docs). The Dart side already writes `partner_name`, `visit_countdown` and `latest_caption`.
 
 ### Invite links
-`Invite.link` uses a placeholder domain (`couple.app`). Point it at your domain and set up Android App Links (`assetlinks.json`) and iOS Universal Links (`apple-app-site-association`). Until then, codes can be typed in by hand.
+The app no longer offers a "Copy invite link" button (decision D7); `inviteLink()` still uses a placeholder domain (`couple.app`). Point it at your domain and set up Android App Links (`assetlinks.json`) and iOS Universal Links (`apple-app-site-association`). Until then, codes can be typed in by hand.
 
 ## TODO / next
 - Video playback (`video_player`) and voice notes

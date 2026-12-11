@@ -77,9 +77,80 @@ String _backend(int? status) => switch (status) {
       _ => _generic,
     };
 
-/// Where handled errors are recorded for developers. Debug console for now.
-// TODO: send unexpected errors to Crashlytics as non-fatals (roadmap M0).
-void logHandledError(Object error, [StackTrace? stack]) => debugPrint('Handled error: $error\n${stack ?? ''}');
+/// Receives errors worth a developer's attention (set in `bootstrap` to Crashlytics non-fatals in release).
+typedef ErrorReporter = void Function(Object error, StackTrace? stack, String reason);
+
+ErrorReporter? handledErrorReporter;
+
+/// A sanitized stand-in for an error, so reports carry what went wrong but not user content or server text.
+class ReportedError implements Exception {
+  const ReportedError(this.type, [this.detail]);
+
+  final String type;
+  final String? detail;
+
+  @override
+  String toString() => detail == null ? type : '$type: $detail';
+}
+
+/// Errors that are a normal part of using the app (offline, wrong password, taken email, expired
+/// session) and not worth a developer's attention. Anything else is reported.
+bool isExpectedError(Object error) {
+  if (error is FriendlyException || error is SocketException || error is TimeoutException || error is http.ClientException) {
+    return true;
+  }
+  if (error is FirebaseAuthException) {
+    return switch (error.code) {
+      'invalid-email' || 'user-disabled' || 'user-not-found' || 'wrong-password' || 'invalid-credential' ||
+      'invalid-login-credentials' || 'email-already-in-use' || 'weak-password' || 'too-many-requests' ||
+      'network-request-failed' || 'requires-recent-login' || 'user-token-expired' => true,
+      _ => false,
+    };
+  }
+  if (error is FirebaseException) {
+    return switch (error.code) { 'unavailable' || 'deadline-exceeded' || 'network-error' || 'cancelled' => true, _ => false };
+  }
+  if (error is BackendException) return error.statusCode == 401 || error.statusCode == 429;
+  return false;
+}
+
+/// What actually gets reported: type and code only for Firebase and Worker errors (their messages can
+/// carry document paths or server text), nothing from decoding errors (they quote the data).
+Object _reportable(Object error) {
+  if (error is FirebaseAuthException) return ReportedError('FirebaseAuthException', error.code);
+  if (error is FirebaseException) return ReportedError('FirebaseException', '${error.plugin}/${error.code}');
+  if (error is BackendException) return ReportedError('BackendException', 'HTTP ${error.statusCode ?? '?'}');
+  if (error is FormatException) return const ReportedError('FormatException');
+  return error;
+}
+
+final _recentlyReported = <String, DateTime>{};
+const _reportThrottle = Duration(minutes: 1);
+
+@visibleForTesting
+void resetErrorReportThrottle() => _recentlyReported.clear();
+
+/// Records a handled error: always to the debug console, and, if it is unexpected, to the reporter
+/// (sanitized, and at most once a minute per distinct error, so one failure that hits many screens at
+/// once is a single report).
+void logHandledError(Object error, [StackTrace? stack, String? action]) {
+  debugPrint('Handled error: $error\n${stack ?? ''}');
+  final reporter = handledErrorReporter;
+  if (reporter == null || isExpectedError(error)) return;
+  final report = _reportable(error);
+  final reason = action == null ? 'handled' : 'handled: $action';
+  final key = '$report|$reason';
+  final now = DateTime.now();
+  final last = _recentlyReported[key];
+  if (last != null && now.difference(last) < _reportThrottle) return;
+  if (_recentlyReported.length >= 50) _recentlyReported.clear();
+  _recentlyReported[key] = now;
+  try {
+    reporter(report, stack, reason);
+  } catch (_) {
+    // Reporting must never break the app.
+  }
+}
 
 /// Runs [task]. On failure it logs the error, shows a friendly snackbar ("Couldn't [action]. …")
 /// and returns false, so a failed write never ends as an unhandled exception.
@@ -88,7 +159,7 @@ Future<bool> guarded(BuildContext context, Future<void> Function() task, {requir
     await task();
     return true;
   } catch (e, st) {
-    logHandledError(e, st);
+    logHandledError(e, st, action);
     if (context.mounted) showSnack(context, friendlyError(e, action: action));
     return false;
   }
