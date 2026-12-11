@@ -38,7 +38,7 @@ Tabs show `LockedFeature` explainers; pairing is offered, not forced. Keep unles
 Users publish `utcOffsetMinutes`; moments store author-local day/minute; daily question keyed by **UTC** date. Proposal: per-couple question day boundary (M5).
 
 ## TD-12 · Per-device push registration · **Implemented 2026-12-11** (token as document id instead of an installation id: no new dependency)
-Replace `users.fcmTokens[]` with `users/{uid}/devices/{installationId}` so sign-out removes only this device and partners can't read tokens. Requires rules change (approval).
+`users.fcmTokens[]` is replaced by `users/{uid}/devices/{token}` (owner-only) so sign-out removes only this device and partners can't read tokens. The legacy field is deleted by the app on start and still read by the Worker until every install has migrated; remove both fallbacks later. The Worker's ordered query uses a single-field index, which Firestore creates automatically (the emulator doesn't enforce indexes, so confirm on the dev project).
 
 ## TD-13 · Proposed: dev and prod environments
 Second Firebase project + Worker env + Cloudinary folder, selected by flavor / `--dart-define`.
