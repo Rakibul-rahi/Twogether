@@ -175,6 +175,21 @@ describe("POST /media/sign", () => {
     expect(out.fields.signature).toBe(expected);
   });
 
+  it("adds a signed tag when MEDIA_TAG is set (dev sharing a cloud with prod), and none otherwise", async () => {
+    const untagged = await json(await sign({ momentId: "m1", type: "photo" }));
+    expect(untagged.fields.tags).toBeUndefined();
+
+    const devEnv = { ...env, MEDIA_TAG: "couple-dev" };
+    const res = await worker.fetch!((await post("/media/sign", { coupleId: "c1", momentId: "m1", type: "photo" })) as any, devEnv, {} as ExecutionContext);
+    const out = await json(res);
+    expect(out.fields.tags).toBe("couple-dev");
+    expect(out.fields.public_id).toBe("couples/c1/moments/m1/media"); // public ids, and so the security rules, are unchanged
+    // The tag is covered by the signature (parameters sorted alphabetically), so it can't be removed or changed client-side.
+    expect(out.fields.signature).toBe(
+      await sha1Hex(`overwrite=false&public_id=couples/c1/moments/m1/media&tags=couple-dev&timestamp=${out.fields.timestamp}super-secret`),
+    );
+  });
+
   it("never returns the API secret", async () => {
     const text = await (await sign({ momentId: "m1", type: "photo" })).text();
     expect(text).not.toContain("super-secret");

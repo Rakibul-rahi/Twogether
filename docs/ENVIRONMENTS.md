@@ -4,7 +4,7 @@
 |---|---|---|
 | Firebase project | `couple-a988a` (alias `prod` in `.firebaserc`) | `couple-dev-j9ul6` (alias `dev`), created 2026-12-11 on the free Spark plan |
 | Cloudflare Worker | `couple-worker` (`wrangler deploy --env ""`) | `couple-worker-dev` (`wrangler deploy --env dev`) |
-| Cloudinary | production cloud | **separate free cloud** (public ids carry no environment prefix, so never share a cloud) |
+| Cloudinary | production cloud, untagged | the **same cloud** (PO decision 2026-12-11); the dev Worker signs every upload with the tag `couple-dev` (`MEDIA_TAG`), so dev test media is identifiable and can be deleted by tag |
 | App build (Android) | `flutter run` / `flutter build apk` (default flavor `prod`) | `--flavor dev` (shows a DEV banner; app name "Couple Dev"; installs next to prod) |
 | Android package / iOS bundle | `com.couple.couple` (final id: decision D3) | `com.couple.couple.dev` (Android flavor done; iOS scheme still to do on a Mac) |
 
@@ -12,7 +12,7 @@
 - Everything is tried on dev first. Nothing goes to prod without the product owner's explicit OK.
 - **Always pass `--project dev` or `--project prod`** to Firebase CLI commands. `.firebaserc` defines both aliases and no default, so `firebase use` reports "No active project" and a bare `firebase deploy` has no target and refuses to run. (Correction: until the dev alias was added, the CLI used the single `prod` alias as its default, so a bare deploy would have targeted production. That is no longer the case. Do not run `firebase use <alias>`, it would make that alias the default again.)
 - Secrets (`FIREBASE_PRIVATE_KEY`, `CLOUDINARY_API_SECRET`) are set per environment with `wrangler secret put … --env dev`. Never commit a service-account JSON or `.dev.vars`.
-- Dev and prod must never share a Firebase project, Cloudinary cloud or Worker.
+- Dev and prod must never share a Firebase project or Worker. They **do** share the Cloudinary cloud (and its quota); dev uploads carry the signed tag `couple-dev`. Public ids (`couples/{cid}/moments/{id}/media`) are identical in form, which is safe because couple ids are random Firestore ids; never delete media in the shared cloud except by that tag or by a specific `couples/{cid}/` prefix of a dev couple.
 
 ## What is already in the repo (2026-12-11)
 - `worker/wrangler.toml`: `[env.dev]` (name, cron, empty vars). Verified with `wrangler deploy --dry-run` for both environments; nothing deployed.
@@ -91,7 +91,7 @@ Who: **PO** = needs your account or console; **Claude** = I can do it with the C
    ```powershell
    firebase deploy --only firestore --project dev
    ```
-5. **Cloudinary dev cloud** (PO): free signup; note Cloud name, API Key, API Secret.
+5. **Cloudinary** (PO): the existing cloud is reused. Needed: Cloud name, API Key (both go in `[env.dev.vars]`), and the API Secret (only via `wrangler secret put CLOUDINARY_API_SECRET --env dev`). To clean up dev test media later: Media Library → filter by tag `couple-dev` → delete (or the Admin API's delete-by-tag).
 6. **Dev service account** (PO): Firebase console (dev project) → Project settings → Service accounts → Generate new private key. Keep the JSON private.
 7. **Cloudflare dev Worker** (PO account, Claude can run the commands): fill the `[env.dev.vars]` in `worker/wrangler.toml` (`FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`), then:
    ```powershell

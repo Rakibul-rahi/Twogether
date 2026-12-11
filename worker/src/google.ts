@@ -7,6 +7,8 @@ export interface Env {
   CLOUDINARY_CLOUD_NAME: string;
   CLOUDINARY_API_KEY: string;
   CLOUDINARY_API_SECRET: string;
+  /** Optional. Added as a signed Cloudinary tag on every upload, so one cloud can be shared by dev and prod. */
+  MEDIA_TAG?: string;
 }
 
 const SCOPES = [

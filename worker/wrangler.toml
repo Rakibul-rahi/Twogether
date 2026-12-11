@@ -40,3 +40,4 @@ FIREBASE_PROJECT_ID = "couple-dev-j9ul6"   # the DEV Firebase project (must neve
 FIREBASE_CLIENT_EMAIL = ""     # client_email from the DEV project's service-account JSON
 CLOUDINARY_CLOUD_NAME = ""     # dev Cloudinary cloud name
 CLOUDINARY_API_KEY = ""        # dev Cloudinary API key
+MEDIA_TAG = "couple-dev"       # dev uploads are tagged, so they can share the production cloud and be found/deleted by tag

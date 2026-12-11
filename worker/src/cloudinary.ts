@@ -13,10 +13,15 @@ async function sign(params: Record<string, string>, secret: string): Promise<str
 
 export type ResourceType = "image" | "video";
 
-/** Everything the app needs for one signed, direct upload to a fixed public_id. */
+/**
+ * Everything the app needs for one signed, direct upload to a fixed public_id.
+ * If `MEDIA_TAG` is set (the dev Worker), every upload is tagged with it as part of the signed request, so
+ * test media sharing a cloud with production is easy to find and delete in the Media Library.
+ */
 export async function signUpload(env: Env, publicId: string, resourceType: ResourceType) {
   const timestamp = String(Math.floor(Date.now() / 1000));
-  const params = { public_id: publicId, timestamp, overwrite: "false" };
+  const params: Record<string, string> = { public_id: publicId, timestamp, overwrite: "false" };
+  if (env.MEDIA_TAG) params.tags = env.MEDIA_TAG;
   return {
     uploadUrl: `https://api.cloudinary.com/v1_1/${env.CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`,
     fields: { ...params, api_key: env.CLOUDINARY_API_KEY, signature: await sign(params, env.CLOUDINARY_API_SECRET) },

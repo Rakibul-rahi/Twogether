@@ -14,7 +14,7 @@ Push targets: `notifyUser` reads `users/{uid}/devices` (5 most recently updated,
 
 Modules: `index.ts` (routing, handlers, jobs) · `google.ts` (Env, service-account OAuth token cached per isolate, ID-token verification, `HttpError`) · `firestore.ts` (minimal REST client) · `push.ts` (FCM v1 send, dead-token pruning) · `cloudinary.ts` (sign, destroy, delete-by-prefix).
 
-Config: vars `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`; secrets `FIREBASE_PRIVATE_KEY`, `CLOUDINARY_API_SECRET` (via `wrangler secret put`; local `.dev.vars`, git-ignored).
+Config: optional var `MEDIA_TAG` (dev only: added to every signed upload, covered by the signature; see ENVIRONMENTS.md); vars `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`; secrets `FIREBASE_PRIVATE_KEY`, `CLOUDINARY_API_SECRET` (via `wrangler secret put`; local `.dev.vars`, git-ignored).
 
 ## 2. Ownership boundary: Cloudflare Worker vs Firebase Cloud Functions
 
