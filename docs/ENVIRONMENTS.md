@@ -28,11 +28,12 @@ Done by Claude, all on `couple-dev-j9ul6` only (production untouched):
 - Dev client configs stored for the future flavors: `android/app/src/dev/google-services.json`, `ios/config/dev/GoogleService-Info.plist` (not used by any build yet).
 - `worker/wrangler.toml` `[env.dev.vars]` has the dev project id.
 
-**Blocked on you (console, ~2 minutes):** the CLI cannot enable Google APIs.
+**Done by you in the console:** Firestore database (`(default)`, Standard, native, `us-east1`) and Email/Password sign-in (the latter not yet confirmed from the CLI; the first sign-up will show). The steps were:
 1. Open https://console.firebase.google.com/project/couple-dev-j9ul6 → **Build → Firestore Database → Create database**: **Standard**, database id `(default)`, location **`us-east1`**, **production mode**. (This also enables the Firestore API.)
 2. **Build → Authentication → Get started → Sign-in method → Email/Password → Enable.**
 3. Stay on the **Spark** plan.
-Then tell me, and I will deploy the rules and indexes to dev (`firebase deploy --only firestore --project dev`), which needs your OK as it is a security-policy deploy (dev only).
+
+**2026-12-11, with PO approval: the hardened `firestore.rules` and the 3 indexes were deployed to dev** (`firebase deploy --only firestore --project couple-dev-j9ul6`; the dry run compiled the rules on the real service first). **Production still has the old rules; nothing was deployed there.** Not yet done: a smoke test against real dev Auth/Firestore (needs test accounts, which need PO approval), the dev Worker (needs Cloudinary + Cloudflare + service account), the Android/iOS flavors.
 
 ## Setup steps for dev
 
