@@ -3,7 +3,8 @@
 ## Current state (2026-12-11)
 - Flutter: 8 tests pass (`dates_test`, `application/today_key_test`, `presentation/app_lock_gate_test`). `flutter analyze` is clean.
 - Firestore rules: `firebase/rules-tests/rules.test.js`, 56 tests on the emulator, all passing. Mutation-checked: weakening the media-URL, empty-answer, letter-body and ended-couple rules each makes tests fail. `RULES_PATH=<file>` tests an alternative rules file.
-- Not covered yet: repositories (e.g. `AuthRepository.signOut` token removal), integration, Worker unit tests. CI is configured (see below) but has not run on GitHub yet.
+- Worker: `worker/test/`, 37 vitest tests (plus 1 `todo` for the known purge gap W5), run with `npm test` in `worker/`. They run the Worker's real code against a fake of Firestore REST, FCM, Cloudinary and Google's token/key endpoints (`test/helpers.ts`) with real RSA keys, so ID-token verification and Cloudinary signatures are genuinely exercised. Mutation-checked: removing the tap-ownership, letter-opened, ended-couple, audience, slash-in-id, delete-author, device-cap or dead-device-pruning logic each fails a test.
+- Not covered yet: repositories (e.g. `AuthRepository.signOut` token removal), integration. CI is configured (see below) but has not run on GitHub yet.
 
 Run the rules tests (needs Java 21+; Android Studio's `jbr` works; the first run downloads the emulator):
 ```
@@ -34,10 +35,10 @@ cd ../.. && firebase emulators:exec --only firestore --project rules-test "npm -
 ## CI (GitHub Actions: `.github/workflows/ci.yml`)
 Runs on every PR and on pushes to `main`; three parallel jobs, no secrets or real Firebase project needed:
 1. **flutter**: `flutter pub get` → `build_runner build` and fail if any committed generated file changes → `flutter analyze` → `flutter test` (Flutter 3.50.2).
-2. **worker**: `npm ci` → `tsc --noEmit` (Node 22).
+2. **worker**: `npm ci` → `tsc --noEmit` (src and tests) → `npm test` (Node 22).
 3. **rules**: `npm ci` in `firebase/rules-tests` → Firestore emulator (`firebase-tools@15.38.1`, Java 21, emulator jar cached) → rules tests.
 
-Not in CI yet: `dart format` (the repo isn't format-clean; do a dedicated formatting commit first), Worker unit tests (none exist), coverage, integration tests. Status: each command was run locally; the workflow itself has not run on GitHub yet (it needs a push), and action versions (`@v4`/`@v2`) were not checked against the current releases. To make it a merge gate, enable branch protection on `main` with the three jobs as required checks.
+Not in CI yet: `dart format` (the repo isn't format-clean; do a dedicated formatting commit first), coverage, integration tests. Status: each command was run locally; the workflow itself has not run on GitHub yet (it needs a push), and action versions (`@v4`/`@v2`) were not checked against the current releases. To make it a merge gate, enable branch protection on `main` with the three jobs as required checks.
 
 ## Coverage targets
 Domain/data/application ≥ 80 %; rules: 100 % of rule branches listed in FIRESTORE_SECURITY §4; presentation: key screens' states.
