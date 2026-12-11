@@ -32,6 +32,8 @@ Original decision table (kept for context): Each feature follows the workflow in
 | D10 | Separate dev/staging Firebase project + Worker env? | Yes. |
 
 ## Milestone 0 — Stabilise the foundation (no new features)
+_Progress 2026-12-11:_ done: migration committed on `milestone-0/stabilise`; legacy Functions confirmed absent; rules test suite (40 tests); H3 sign-out token, H7 app lock, M5 stale daily key. **Next, needs PO approval:** rules fix S0 plus hardening S1–S5/S11, and deploy. **Needs PO:** dev Firebase project ID, Cloudinary and Cloudflare accounts for the dev Worker. Remaining: CI, friendly-error pass (M13), Crashlytics non-fatals/Analytics.
+
 1. Commit the current Spark/Worker migration on branch `chore/spark-worker-migration`, PR to `main`.
 2. Dev environment: `couple-dev` Firebase project, `wrangler.toml [env.dev]`, Flutter flavors / `--dart-define` for `WORKER_URL`. Deploy Worker to dev (approval).
 3. Firestore rules test suite (emulator) covering current behaviour; then rules hardening S1–S5, S11 (approval to deploy).

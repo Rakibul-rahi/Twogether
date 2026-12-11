@@ -1,9 +1,16 @@
 # Testing Strategy
 
 ## Current state (2026-12-11)
-- `test/dates_test.dart`: 4 unit tests (sleep window, partner local time, question rotation). All pass.
-- `flutter analyze`: clean.
-- No widget, repository, integration, Firestore-rules or Worker tests. No CI.
+- Flutter: 8 tests pass (`dates_test`, `application/today_key_test`, `presentation/app_lock_gate_test`). `flutter analyze` is clean.
+- Firestore rules: `firebase/rules-tests/rules.test.js`, 40 tests on the emulator. **16 fail against the current `firestore.rules`** (the `path()` bug, FIRESTORE_SECURITY S0); all 40 pass against a fixed copy (`RULES_PATH=<file>`).
+- Not covered yet: repositories (e.g. `AuthRepository.signOut` token removal), integration, Worker. No CI.
+
+Run the rules tests (needs Java 21+; Android Studio's `jbr` works; the first run downloads the emulator):
+```
+export PATH="/e/Softwares/Android Studio/jbr/bin:$PATH"
+cd firebase/rules-tests && npm install   # once
+cd ../.. && firebase emulators:exec --only firestore --project rules-test "npm --prefix firebase/rules-tests test"
+```
 
 ## Test pyramid
 

@@ -33,10 +33,11 @@ Never claim a feature is complete without running analysis + tests and saying wh
 ```
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs
-dart format lib test
 flutter analyze
 flutter test
 ```
+Do **not** run `dart format` over the whole tree: the repo isn't format-clean and it rewrites ~38 files. Format only files you changed (`dart format <file>`), or do a dedicated formatting commit.
+Rules tests: see `docs/TESTING_STRATEGY.md` (the emulator needs Java; use Android Studio's `jbr`).
 Worker (Node 22 via fnm; in Git Bash run `eval "$(fnm env --shell bash)"` first):
 ```
 cd worker && npm install && ./node_modules/.bin/tsc --noEmit
@@ -45,7 +46,7 @@ Worker URL is injected with `--dart-define=WORKER_URL=https://...` (default is a
 Firebase emulators: `firebase emulators:start` (auth 9099, firestore 8080).
 
 ## Feature workflow
-1. Read requirements (`docs/PRODUCT_REQUIREMENTS.md`) 2. Inspect related code 3. Plan 4. Identify dependencies/approvals 5. Implement 6. Codegen 7. `dart format` + `flutter analyze` 8. Tests (unit/widget; rules tests for rules changes; Worker tests for Worker changes) 9. Review the diff 10. Update docs (schema, security, architecture, roadmap status).
+1. Read requirements (`docs/PRODUCT_REQUIREMENTS.md`) 2. Inspect related code 3. Plan 4. Identify dependencies/approvals 5. Implement 6. Codegen 7. `flutter analyze` (format only your own files) 8. Tests (unit/widget; rules tests for rules changes; Worker tests for Worker changes) 9. Review the diff 10. Update docs (schema, security, architecture, roadmap status).
 
 ## Known high-priority issues (see audit for full list)
-Worker not deployed; legacy Cloud Functions possibly still deployed; sign-out keeps FCM token; app lock flashes content; rules untested and missing schema validation; no account deletion; HEAD commit is inconsistent and the migration is uncommitted.
+Worker not deployed; **`firestore.rules` has a bug (S0: `path()` helper): do not deploy it until fixed with PO approval**; rules lack schema validation; no account deletion; HEAD commit is inconsistent and the migration is uncommitted.

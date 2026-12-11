@@ -38,6 +38,12 @@ File: `firebase/firestore.rules` (rules_version 2). **Rules are the authorizatio
 
 ## 3. Known gaps (from the audit) and proposed fixes
 
+**S0 · BUG (found by the new tests, 2026-12-11): the `path(p)` helper is broken.** `function path(p) { return /databases/$(database)/documents/$(p); }` turns `p = 'couples/c1'` into one segment named `couples/c1`, so every `get()`, `getAfter()`, `exists()` and `existsAfter()` that uses it errors and the request is denied. The original rules (`91de3ab`) used direct paths and worked. Proposed fix, no policy change (every call site renamed `path(` to `docPath(`):
+```
+function docPath(p) { return path('/databases/' + database + '/documents/' + p); }
+```
+A patched copy passes all 40 tests. **`firestore.rules` is not changed yet: awaiting product-owner approval.** Do not deploy the current file.
+
 | # | Gap | Proposed fix |
 |---|---|---|
 | S1 | No `keys().hasOnly()` on `users` create/update, `moments` create, `letters` create, `taps` create; couple date fields untyped | Add per-collection `validX()` functions with exact key sets and types |

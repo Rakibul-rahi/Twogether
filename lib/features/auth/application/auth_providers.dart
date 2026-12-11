@@ -5,7 +5,11 @@ import '../../../core/firebase/firebase_providers.dart';
 import '../data/auth_repository.dart';
 
 final authRepositoryProvider = Provider<AuthRepository>(
-  (ref) => AuthRepository(ref.watch(firebaseAuthProvider), ref.watch(firestoreProvider)),
+  (ref) => AuthRepository(
+    ref.watch(firebaseAuthProvider),
+    ref.watch(firestoreProvider),
+    ref.watch(messagingProvider),
+  ),
 );
 
 final authStateProvider = StreamProvider<User?>(

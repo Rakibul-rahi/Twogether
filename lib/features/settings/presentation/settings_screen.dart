@@ -90,8 +90,9 @@ class SettingsScreen extends ConsumerWidget {
             leading: const Icon(Icons.logout),
             title: const Text('Sign out'),
             onTap: () async {
+              final auth = ref.read(authRepositoryProvider);
               Navigator.of(context).pop();
-              await ref.read(authRepositoryProvider).signOut();
+              await auth.signOut();
             },
           ),
           ListTile(

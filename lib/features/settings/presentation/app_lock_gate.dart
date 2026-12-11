@@ -39,6 +39,9 @@ class AppLockGate extends ConsumerStatefulWidget {
 class _AppLockGateState extends ConsumerState<AppLockGate> with WidgetsBindingObserver {
   bool _unlocked = false;
 
+  /// True while the app is not in the foreground, so the app switcher never shows private content.
+  bool _covered = false;
+
   @override
   void initState() {
     super.initState();
@@ -53,7 +56,10 @@ class _AppLockGateState extends ConsumerState<AppLockGate> with WidgetsBindingOb
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused) setState(() => _unlocked = false);
+    setState(() {
+      _covered = state != AppLifecycleState.resumed;
+      if (state == AppLifecycleState.paused) _unlocked = false;
+    });
   }
 
   Future<void> _unlock() async {
@@ -62,19 +68,39 @@ class _AppLockGateState extends ConsumerState<AppLockGate> with WidgetsBindingOb
 
   @override
   Widget build(BuildContext context) {
-    final enabled = ref.watch(appLockEnabledProvider).value ?? false;
-    if (!enabled || _unlocked) return widget.child;
-    return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.lock_outline, size: 56),
-            const SizedBox(height: 16),
-            FilledButton.icon(onPressed: _unlock, icon: const Icon(Icons.fingerprint), label: const Text('Unlock')),
-          ],
-        ),
-      ),
+    final lock = ref.watch(appLockEnabledProvider);
+    final enabled = lock.value ?? false;
+    // Until the saved setting has loaded it may turn out to be on, so cover the app meanwhile.
+    final covered = lock.isLoading || (enabled && (_covered || !_unlocked));
+    final showUnlock = enabled && !_covered && !_unlocked;
+    // The app stays mounted underneath so navigation state survives a brief cover.
+    return Stack(
+      children: [
+        widget.child,
+        if (covered)
+          Positioned.fill(
+            child: Scaffold(
+              body: Center(
+                child: lock.isLoading
+                    ? null
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.lock_outline, size: 56),
+                          if (showUnlock) ...[
+                            const SizedBox(height: 16),
+                            FilledButton.icon(
+                              onPressed: _unlock,
+                              icon: const Icon(Icons.fingerprint),
+                              label: const Text('Unlock'),
+                            ),
+                          ],
+                        ],
+                      ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

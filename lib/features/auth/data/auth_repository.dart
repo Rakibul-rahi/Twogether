@@ -1,13 +1,15 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 
 import '../../../core/firebase/firestore_paths.dart';
 
 class AuthRepository {
-  AuthRepository(this._auth, this._db);
+  AuthRepository(this._auth, this._db, this._messaging);
 
   final FirebaseAuth _auth;
   final FirebaseFirestore _db;
+  final FirebaseMessaging _messaging;
 
   Stream<User?> authStateChanges() => _auth.authStateChanges();
 
@@ -28,5 +30,23 @@ class AuthRepository {
 
   Future<void> sendPasswordReset(String email) => _auth.sendPasswordResetEmail(email: email);
 
-  Future<void> signOut() => _auth.signOut();
+  /// Removes this device's push token first, so a signed-out phone stops receiving
+  /// the partner's notifications. Best effort: signing out never fails because of it.
+  Future<void> signOut() async {
+    final uid = _auth.currentUser?.uid;
+    try {
+      // ignore: deprecated_member_use
+      final token = await _messaging.getToken();
+      if (uid != null && token != null) {
+        await _db.doc(FirestorePaths.user(uid)).update({
+          'fcmTokens': FieldValue.arrayRemove([token]),
+        });
+      }
+      // ignore: deprecated_member_use
+      await _messaging.deleteToken();
+    } catch (_) {
+      // Offline or no token: carry on and sign out.
+    }
+    await _auth.signOut();
+  }
 }
