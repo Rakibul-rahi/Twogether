@@ -2,15 +2,15 @@
 
 | | **prod** | **dev** |
 |---|---|---|
-| Firebase project | `couple-a988a` (alias `prod` in `.firebaserc`) | _to be created_ (alias `dev`) |
+| Firebase project | `couple-a988a` (alias `prod` in `.firebaserc`) | `couple-dev-j9ul6` (alias `dev`), created 2026-12-11 on the free Spark plan |
 | Cloudflare Worker | `couple-worker` (`wrangler deploy --env ""`) | `couple-worker-dev` (`wrangler deploy --env dev`) |
 | Cloudinary | production cloud | **separate free cloud** (public ids carry no environment prefix, so never share a cloud) |
 | App build | default (`APP_ENV=prod`) | `--dart-define=APP_ENV=dev` (shows a DEV banner) |
-| Android package | `com.couple.couple` (final id: decision D3) | `<prod id>.dev` via a Gradle flavor (phase 2) |
+| Android package / iOS bundle | `com.couple.couple` (final id: decision D3) | `com.couple.couple.dev` (registered in the dev project; needs the Gradle flavor / Xcode scheme, phase 2) |
 
 **Rules of the road**
 - Everything is tried on dev first. Nothing goes to prod without the product owner's explicit OK.
-- **Always pass `--project dev` or `--project prod`** to Firebase CLI commands. `.firebaserc` only defines the `prod` alias; the CLI also remembers an "active project" per machine, and on this machine it is currently **prod** (`firebase use` prints `couple-a988a`), so a bare `firebase deploy` would hit production. To remove that footgun run `firebase use --clear` (undo: `firebase use prod`); it only changes local tool config.
+- **Always pass `--project dev` or `--project prod`** to Firebase CLI commands. `.firebaserc` defines both aliases and no default, so `firebase use` reports "No active project" and a bare `firebase deploy` has no target and refuses to run. (Correction: until the dev alias was added, the CLI used the single `prod` alias as its default, so a bare deploy would have targeted production. That is no longer the case. Do not run `firebase use <alias>`, it would make that alias the default again.)
 - Secrets (`FIREBASE_PRIVATE_KEY`, `CLOUDINARY_API_SECRET`) are set per environment with `wrangler secret put … --env dev`. Never commit a service-account JSON or `.dev.vars`.
 - Dev and prod must never share a Firebase project, Cloudinary cloud or Worker.
 
@@ -20,21 +20,31 @@
 - `lib/firebase_options_dev.dart`: **placeholder** that throws until step 2 below overwrites it. A dev build shows "Firebase is not configured" until then.
 - `.firebaserc`: alias `prod` only (no dev alias until the dev project exists).
 
+## Status of the dev project (2026-12-11)
+Done by Claude, all on `couple-dev-j9ul6` only (production untouched):
+- Project created; `dev` alias in `.firebaserc`.
+- Android app `com.couple.couple.dev` (`1:203397299488:android:e3c39d59dcebd451346b45`) and iOS app `com.couple.couple.dev` (`1:203397299488:ios:0bfccf31969fc1d5346b45`) registered.
+- `lib/firebase_options_dev.dart` generated from the apps' public client config (not with `flutterfire configure`, which would overwrite the prod `android/app/google-services.json` and edit `firebase.json`). A test guards that dev and prod never share a project.
+- Dev client configs stored for the future flavors: `android/app/src/dev/google-services.json`, `ios/config/dev/GoogleService-Info.plist` (not used by any build yet).
+- `worker/wrangler.toml` `[env.dev.vars]` has the dev project id.
+
+**Blocked on you (console, ~2 minutes):** the CLI cannot enable Google APIs.
+1. Open https://console.firebase.google.com/project/couple-dev-j9ul6 → **Build → Firestore Database → Create database**: **Standard**, database id `(default)`, location **`us-east1`**, **production mode**. (This also enables the Firestore API.)
+2. **Build → Authentication → Get started → Sign-in method → Email/Password → Enable.**
+3. Stay on the **Spark** plan.
+Then tell me, and I will deploy the rules and indexes to dev (`firebase deploy --only firestore --project dev`), which needs your OK as it is a security-policy deploy (dev only).
+
 ## Setup steps for dev
 
 Who: **PO** = needs your account or console; **Claude** = I can do it with the CLI once you approve creating the project.
 
-1. **Create the Firebase dev project** (PO or Claude via CLI). Suggested id `couple-dev-<random suffix>` (ids are global). Console steps CLI can't do:
+1. ~~Create the Firebase dev project~~ **done** (see status above). Console steps the CLI can't do:
    - Authentication → Sign-in method → **Email/Password** on.
    - Firestore → create database: **Standard**, `(default)`, location **`us-east1`**, **production mode**.
    - Cloud Messaging is on by default. Crashlytics: enable in the console, then it activates after the first crash report.
    - Stay on the **Spark** plan.
    Then add the alias: `firebase use --add` (alias `dev`).
-2. **Register apps and generate options** (Claude):
-   ```powershell
-   flutterfire configure --project=<dev-project-id> --out=lib/firebase_options_dev.dart --platforms=android,ios --android-package-name=com.couple.couple.dev --ios-bundle-id=<dev bundle id> --yes
-   ```
-   This overwrites the placeholder and writes a dev `google-services.json` (moved into the Android dev flavor in step 3).
+2. ~~Register apps and generate options~~ **done** (see status above).
 3. **Android flavors** (Claude, after step 2): `dev` and `prod` product flavors with `applicationIdSuffix ".dev"` for dev, each with its own `google-services.json` (`android/app/src/<flavor>/`). Needed so FCM and Crashlytics report to the right project; Dart-level options alone are not enough. iOS equivalents (schemes + `GoogleService-Info.plist` per config) need a Mac.
 4. **Deploy rules and indexes to dev** (Claude; dev only):
    ```powershell

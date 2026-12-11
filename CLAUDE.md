@@ -44,7 +44,7 @@ Worker (Node 22 via fnm; in Git Bash run `eval "$(fnm env --shell bash)"` first)
 ```
 cd worker && npm install && ./node_modules/.bin/tsc --noEmit
 ```
-Always pass `--project dev|prod` to Firebase CLI commands (the CLI's remembered active project on this machine is prod). Environments: `docs/ENVIRONMENTS.md`; dev builds use `--dart-define=APP_ENV=dev`.
+Always pass `--project dev|prod` to Firebase CLI commands (`.firebaserc` has no default; never run `firebase use <alias>`). Never run `flutterfire configure` without `--android-out`/`--ios-out` pointing away from the prod files. Environments: `docs/ENVIRONMENTS.md`; dev builds use `--dart-define=APP_ENV=dev`.
 Worker URL is injected with `--dart-define=WORKER_URL=https://...` (default is a placeholder).
 Firebase emulators: `firebase emulators:start` (auth 9099, firestore 8080).
 

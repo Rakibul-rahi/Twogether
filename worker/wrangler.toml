@@ -36,7 +36,7 @@ name = "couple-worker-dev"
 crons = ["*/15 * * * *"]
 
 [env.dev.vars]
-FIREBASE_PROJECT_ID = ""       # the DEV Firebase project id (must differ from couple-a988a)
+FIREBASE_PROJECT_ID = "couple-dev-j9ul6"   # the DEV Firebase project (must never be couple-a988a)
 FIREBASE_CLIENT_EMAIL = ""     # client_email from the DEV project's service-account JSON
 CLOUDINARY_CLOUD_NAME = ""     # dev Cloudinary cloud name
 CLOUDINARY_API_KEY = ""        # dev Cloudinary API key
