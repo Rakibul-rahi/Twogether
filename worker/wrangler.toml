@@ -1,5 +1,9 @@
 # Free Cloudflare Worker that replaces the Firebase Cloud Functions (which need the paid Blaze plan).
-# Setup: see README.md in this folder.
+# Setup: see README.md in this folder and docs/ENVIRONMENTS.md.
+#
+# Two environments. The top level is PRODUCTION (`wrangler deploy`). DEV is `[env.dev]` below
+# (`wrangler deploy --env dev`): a separate Worker, `couple-worker-dev`, with its own vars and secrets.
+# Wrangler does NOT inherit vars or triggers into an environment, so dev repeats them.
 name = "couple-worker"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
@@ -18,3 +22,21 @@ CLOUDINARY_API_KEY = ""      # Cloudinary dashboard → API Key
 # Secrets (set with `npx wrangler secret put NAME`, never commit them):
 #   FIREBASE_PRIVATE_KEY   private_key from the service-account JSON
 #   CLOUDINARY_API_SECRET  Cloudinary dashboard → API Secret
+
+# ---------------------------------------------------------------------------------------------
+# DEV: own Firebase project, own Cloudinary folder/account, own secrets. Never point it at prod.
+#   npx wrangler deploy --env dev
+#   npx wrangler secret put FIREBASE_PRIVATE_KEY --env dev
+#   npx wrangler secret put CLOUDINARY_API_SECRET --env dev
+# ---------------------------------------------------------------------------------------------
+[env.dev]
+name = "couple-worker-dev"
+
+[env.dev.triggers]
+crons = ["*/15 * * * *"]
+
+[env.dev.vars]
+FIREBASE_PROJECT_ID = ""       # the DEV Firebase project id (must differ from couple-a988a)
+FIREBASE_CLIENT_EMAIL = ""     # client_email from the DEV project's service-account JSON
+CLOUDINARY_CLOUD_NAME = ""     # dev Cloudinary cloud name
+CLOUDINARY_API_KEY = ""        # dev Cloudinary API key

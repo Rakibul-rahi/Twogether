@@ -10,13 +10,13 @@ import 'package:material_ui/material_ui.dart';
 import 'app/app.dart';
 import 'app/theme.dart';
 import 'core/notifications/push_service.dart';
-import 'firebase_options.dart';
+import 'core/config/firebase_env.dart';
 
 Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   try {
-    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    await Firebase.initializeApp(options: firebaseOptionsForEnv);
   } catch (e) {
     runApp(_FirebaseMissingApp(error: e));
     return;
@@ -55,7 +55,7 @@ class _FirebaseMissingApp extends StatelessWidget {
                 const SizedBox(height: 16),
                 const Text('Firebase is not configured yet', style: TextStyle(fontSize: 20)),
                 const SizedBox(height: 8),
-                const Text('Run `flutterfire configure` in the project root, then restart the app.',
+                const Text('Run `flutterfire configure` for this environment (see docs/ENVIRONMENTS.md), then restart the app.',
                     textAlign: TextAlign.center),
                 const SizedBox(height: 16),
                 Text('$error', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),

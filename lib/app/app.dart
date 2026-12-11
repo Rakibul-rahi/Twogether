@@ -4,6 +4,7 @@ import 'package:app_links/app_links.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/config/app_env.dart';
 import '../features/pairing/application/pending_invite.dart';
 import '../features/settings/presentation/app_lock_gate.dart';
 import 'router.dart';
@@ -46,7 +47,11 @@ class _CoupleAppState extends ConsumerState<CoupleApp> {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       routerConfig: router,
-      builder: (context, child) => AppLockGate(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) {
+        final app = AppLockGate(child: child ?? const SizedBox.shrink());
+        // Make a non-production build unmistakable.
+        return appEnv.isProd ? app : Banner(message: 'DEV', location: BannerLocation.topEnd, child: app);
+      },
     );
   }
 }

@@ -40,5 +40,5 @@ Users publish `utcOffsetMinutes`; moments store author-local day/minute; daily q
 ## TD-12 · Per-device push registration · **Implemented 2026-12-11** (token as document id instead of an installation id: no new dependency)
 `users.fcmTokens[]` is replaced by `users/{uid}/devices/{token}` (owner-only) so sign-out removes only this device and partners can't read tokens. The legacy field is deleted by the app on start and still read by the Worker until every install has migrated; remove both fallbacks later. The Worker's ordered query uses a single-field index, which Firestore creates automatically (the emulator doesn't enforce indexes, so confirm on the dev project).
 
-## TD-13 · Proposed: dev and prod environments
-Second Firebase project + Worker env + Cloudinary folder, selected by flavor / `--dart-define`.
+## TD-13 · Dev and prod environments · **Partly implemented 2026-12-11**
+Separate Firebase project, Worker (`--env dev`) and Cloudinary cloud, selected in the app by `--dart-define=APP_ENV` (plus Android flavors for native config). Code and runbook are in place (`docs/ENVIRONMENTS.md`); the dev project and accounts do not exist yet.
