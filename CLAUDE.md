@@ -49,4 +49,4 @@ Firebase emulators: `firebase emulators:start` (auth 9099, firestore 8080).
 1. Read requirements (`docs/PRODUCT_REQUIREMENTS.md`) 2. Inspect related code 3. Plan 4. Identify dependencies/approvals 5. Implement 6. Codegen 7. `flutter analyze` (format only your own files) 8. Tests (unit/widget; rules tests for rules changes; Worker tests for Worker changes) 9. Review the diff 10. Update docs (schema, security, architecture, roadmap status).
 
 ## Known high-priority issues (see audit for full list)
-Worker not deployed; **`firestore.rules` has a bug (S0: `path()` helper): do not deploy it until fixed with PO approval**; rules lack schema validation; no account deletion; HEAD commit is inconsistent and the migration is uncommitted.
+Worker not deployed; **`firestore.rules` has a bug (S0: `path()` helper): do not deploy it until fixed with PO approval**; rules lack schema validation; no account deletion. Work is on branch `milestone-0/stabilise` (unpushed).
