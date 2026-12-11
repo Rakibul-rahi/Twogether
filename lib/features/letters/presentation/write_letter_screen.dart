@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
@@ -59,8 +60,9 @@ class _WriteLetterScreenState extends ConsumerState<WriteLetterScreen> {
             unlockAt: _unlockAt,
           );
       if (mounted) context.pop();
-    } catch (e) {
-      if (mounted) showSnack(context, 'Could not send: $e');
+    } catch (e, st) {
+      logHandledError(e, st);
+      if (mounted) showSnack(context, friendlyError(e, action: 'send your letter'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

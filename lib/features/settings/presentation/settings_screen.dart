@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/friendly_error.dart';
 import '../../../core/utils/dates.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../auth/application/auth_providers.dart';
@@ -31,7 +32,12 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () async {
               final name = await _prompt(context, 'Your name', me?.displayName ?? '');
               if (name != null && name.trim().isNotEmpty && uid != null) {
-                await ref.read(userRepositoryProvider).updateProfile(uid, displayName: name.trim());
+                if (!context.mounted) return;
+                await guarded(
+                  context,
+                  () => ref.read(userRepositoryProvider).updateProfile(uid, displayName: name.trim()),
+                  action: 'save your name',
+                );
               }
             },
           ),
@@ -54,11 +60,16 @@ class SettingsScreen extends ConsumerWidget {
                 helpText: 'Usually awake at',
               );
               if (end == null || uid == null) return;
-              await ref.read(userRepositoryProvider).updateProfile(
-                    uid,
-                    sleepStart: start.hour * 60 + start.minute,
-                    sleepEnd: end.hour * 60 + end.minute,
-                  );
+              if (!context.mounted) return;
+              await guarded(
+                context,
+                () => ref.read(userRepositoryProvider).updateProfile(
+                      uid,
+                      sleepStart: start.hour * 60 + start.minute,
+                      sleepEnd: end.hour * 60 + end.minute,
+                    ),
+                action: 'save your sleep schedule',
+              );
             },
           ),
           ListTile(
@@ -75,7 +86,12 @@ class SettingsScreen extends ConsumerWidget {
                 lastDate: DateTime.now(),
                 initialDate: couple.relationshipStart ?? DateTime.now(),
               );
-              if (d != null) await ref.read(coupleRepositoryProvider).setRelationshipStart(couple.id, d);
+              if (d == null || !context.mounted) return;
+              await guarded(
+                context,
+                () => ref.read(coupleRepositoryProvider).setRelationshipStart(couple.id, d),
+                action: 'save the date',
+              );
             },
           ),
           SwitchListTile(
@@ -123,8 +139,9 @@ class SettingsScreen extends ConsumerWidget {
     try {
       await ref.read(pairingRepositoryProvider).unpair();
       if (context.mounted) Navigator.of(context).pop();
-    } catch (e) {
-      if (context.mounted) showSnack(context, 'Could not unpair: $e');
+    } catch (e, st) {
+      logHandledError(e, st);
+      if (context.mounted) showSnack(context, friendlyError(e, action: 'unpair'));
     }
   }
 

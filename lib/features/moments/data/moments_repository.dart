@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../core/backend/backend_client.dart';
+import '../../../core/errors/friendly_error.dart';
 import '../../../core/firebase/firestore_paths.dart';
 import '../../../core/firebase/timestamp_converter.dart';
 import '../../../core/utils/dates.dart';
@@ -47,7 +48,7 @@ class MomentsRepository {
   }) async {
     final size = await file.length();
     if (size > (type == MomentType.video ? maxVideoBytes : maxPhotoBytes)) {
-      throw BackendException(type == MomentType.video
+      throw FriendlyException(type == MomentType.video
           ? 'That video is too large. Try a shorter clip.'
           : 'That photo is too large.');
     }
@@ -62,7 +63,10 @@ class MomentsRepository {
       ..fields.addAll(Map<String, String>.from(signed['fields'] as Map))
       ..files.add(await http.MultipartFile.fromPath('file', file.path));
     final res = await http.Response.fromStream(await upload.send());
-    if (res.statusCode != 200) throw BackendException('Upload failed (${res.statusCode})');
+    if (res.statusCode != 200) {
+      // Only server-side failures say "server problem"; a 4xx from Cloudinary is not the user's connection or login.
+      throw BackendException('Upload failed (${res.statusCode})', statusCode: res.statusCode >= 500 ? res.statusCode : null);
+    }
     final mediaUrl = (jsonDecode(res.body) as Map<String, dynamic>)['secure_url'] as String;
 
     final now = DateTime.now();

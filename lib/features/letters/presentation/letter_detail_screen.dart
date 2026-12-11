@@ -24,6 +24,7 @@ class LetterDetailScreen extends ConsumerWidget {
       appBar: AppBar(title: Text(letter?.title ?? 'Letter')),
       body: AsyncValueView(
         value: ref.watch(_letterContentProvider(letterId)),
+        onRetry: () => ref.invalidate(_letterContentProvider(letterId)),
         data: (content) => SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Text(

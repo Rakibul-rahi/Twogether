@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
+import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/access_gate.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../profile/application/profile_providers.dart';
@@ -41,6 +42,7 @@ class LettersScreen extends ConsumerWidget {
         ),
         body: AsyncValueView(
           value: ref.watch(lettersProvider),
+          onRetry: () => ref.invalidate(lettersProvider),
           data: (letters) => TabBarView(children: [
             _LetterList(letters: letters.where((l) => l.recipientId == uid).toList(), incoming: true),
             _LetterList(letters: letters.where((l) => l.authorId == uid).toList(), incoming: false),
@@ -110,7 +112,13 @@ Future<void> openIncomingLetter(BuildContext context, WidgetRef ref, Letter l) a
     if (ok != true) return;
     final coupleId = ref.read(currentCoupleIdProvider);
     if (coupleId == null) return;
-    await ref.read(lettersRepositoryProvider).open(coupleId, l.id);
+    if (!context.mounted) return;
+    final opened = await guarded(
+      context,
+      () => ref.read(lettersRepositoryProvider).open(coupleId, l.id),
+      action: 'open this letter',
+    );
+    if (!opened) return;
   }
   if (context.mounted) context.push(Routes.letter(l.id));
 }

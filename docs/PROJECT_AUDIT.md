@@ -109,7 +109,7 @@ Legend: ✅ implemented and plausible · 🟡 partial · ❌ missing · 🔴 bro
 | M10 | Invite deep links: no Android `intent-filter`/App Links, no iOS Associated Domains; placeholder domain `couple.app` is a real domain we don't control — "Copy invite link" hands users a third-party URL. | `pairing_repository.dart`, manifests |
 | M11 | Release builds are signed with the **debug key**; `applicationId`/bundle id is `com.couple.couple`; app label "Couple". Must be finalized before first store upload (cannot change afterwards). | `android/app/build.gradle.kts` |
 | M12 | Presence (`utcOffsetMinutes`, `lastActiveAt`) only refreshes when the provider rebuilds, not on every resume; partner's "local time" drifts after DST/travel until a cold start. | `profile_providers.dart` |
-| M13 | Raw exceptions shown to users in several places. | `async_value_view.dart`, screens |
+| M13 | ✅ Fixed 2026-12-11 (`friendlyError`/`guarded` in `lib/core/errors`; unit + widget tested; not checked on a device). Was: Raw exceptions shown to users in several places. | `async_value_view.dart`, screens |
 | M14 | Letter body has no UI length limit (rules cap 20 000) → opaque permission error; title unlimited. | `write_letter_screen.dart` |
 | M15 | Notification permission requested immediately after sign-in with no context (hurts opt-in rate, esp. iOS). | `push_service.dart` |
 | M16 | `taps` collection grows forever. | Worker / rules |

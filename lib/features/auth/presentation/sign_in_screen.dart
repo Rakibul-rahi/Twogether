@@ -1,7 +1,7 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../application/auth_providers.dart';
 
@@ -40,8 +40,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       } else {
         await repo.signIn(email: _email.text.trim(), password: _password.text);
       }
-    } on FirebaseAuthException catch (e) {
-      if (mounted) showSnack(context, e.message ?? 'Sign-in failed');
+    } catch (e, st) {
+      logHandledError(e, st);
+      if (mounted) showSnack(context, friendlyError(e, action: _isSignUp ? 'create your account' : 'sign in'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -104,8 +105,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     TextButton(
                       onPressed: () async {
                         if (!_email.text.contains('@')) return showSnack(context, 'Enter your email first');
-                        await ref.read(authRepositoryProvider).sendPasswordReset(_email.text.trim());
-                        if (context.mounted) showSnack(context, 'Password reset email sent');
+                        final sent = await guarded(
+                          context,
+                          () => ref.read(authRepositoryProvider).sendPasswordReset(_email.text.trim()),
+                          action: 'send the reset email',
+                        );
+                        if (sent && context.mounted) showSnack(context, 'Password reset email sent');
                       },
                       child: const Text('Forgot password?'),
                     ),

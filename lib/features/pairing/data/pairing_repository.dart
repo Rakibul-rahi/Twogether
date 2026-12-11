@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../core/backend/backend_client.dart';
+import '../../../core/errors/friendly_error.dart';
 import '../../../core/firebase/firestore_paths.dart';
 
 class Invite {
@@ -18,13 +19,9 @@ class Invite {
 /// TODO: replace with your own domain and configure Android App Links / iOS Universal Links.
 String inviteLink(String code) => 'https://couple.app/invite/$code';
 
-class PairingException implements Exception {
-  const PairingException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
+/// A pairing problem with a message written for the user (shown as is).
+class PairingException extends FriendlyException {
+  const PairingException(super.message);
 }
 
 // No 0/O/1/I so a code can be read aloud. Must match the pattern in firestore.rules.

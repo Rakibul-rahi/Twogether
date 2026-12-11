@@ -1,9 +1,9 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../letters/application/letters_providers.dart';
 import '../../profile/application/profile_providers.dart';
@@ -45,20 +45,19 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     super.dispose();
   }
 
-  Future<void> _run(Future<void> Function() action) async {
+  Future<void> _run(Future<void> Function() task, {required String action}) async {
     setState(() => _busy = true);
     try {
-      await action();
-    } on PairingException catch (e) {
-      if (mounted) showSnack(context, e.message);
-    } on FirebaseException catch (e) {
-      if (mounted) showSnack(context, e.message ?? 'Something went wrong');
+      await task();
+    } catch (e, st) {
+      logHandledError(e, st);
+      if (mounted) showSnack(context, friendlyError(e, action: action));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _generate() => _run(() async {
+  Future<void> _generate() => _run(action: 'create your code', () async {
         final invite = await ref.read(pairingRepositoryProvider).createInvite(
               firstLetterTitle: 'Open when you join',
               firstLetterBody: _message.text,
@@ -73,7 +72,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
 
   // On success the user's coupleId changes and the router moves to Home, which offers
   // to open the partner's sealed message straight away.
-  Future<void> _join() => _run(() async {
+  Future<void> _join() => _run(action: 'connect', () async {
         final letterId = await ref.read(pairingRepositoryProvider).acceptInvite(_code.text);
         ref.read(justJoinedLetterProvider.notifier).set(letterId);
         ref.read(pendingInviteCodeProvider.notifier).set(null);

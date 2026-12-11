@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/friendly_error.dart';
 import '../../../core/utils/dates.dart';
 import '../../../core/widgets/access_gate.dart';
 import '../../../core/widgets/async_value_view.dart';
@@ -56,6 +57,7 @@ class OurDayScreen extends ConsumerWidget {
       ),
       body: AsyncValueView(
         value: ref.watch(dayMomentsProvider),
+        onRetry: () => ref.invalidate(dayMomentsProvider),
         data: (moments) {
           final mine = moments.where((m) => m.authorId == uid).toList();
           final theirs = moments.where((m) => m.authorId != uid).toList();
@@ -164,6 +166,11 @@ class _MomentCard extends ConsumerWidget {
     final coupleId = ref.read(currentCoupleIdProvider);
     final uid = ref.read(currentUidProvider);
     if (emoji == null || coupleId == null || uid == null) return;
-    await ref.read(momentsRepositoryProvider).react(coupleId, moment.id, uid, emoji);
+    if (!context.mounted) return;
+    await guarded(
+      context,
+      () => ref.read(momentsRepositoryProvider).react(coupleId, moment.id, uid, emoji),
+      action: 'send your reaction',
+    );
   }
 }

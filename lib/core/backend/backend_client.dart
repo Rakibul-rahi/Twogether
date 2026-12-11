@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
+import '../errors/friendly_error.dart';
 import '../firebase/firebase_providers.dart';
 
 /// Address of the Cloudflare Worker in /worker (shown by `npx wrangler deploy`).
@@ -15,10 +16,13 @@ const workerUrl = String.fromEnvironment(
   defaultValue: 'https://couple-worker.YOUR-SUBDOMAIN.workers.dev',
 );
 
+/// A failed Worker call. [message] is for developers (logs); show people `friendlyError(e)`, which
+/// goes by [statusCode].
 class BackendException implements Exception {
-  const BackendException(this.message);
+  const BackendException(this.message, {this.statusCode});
 
   final String message;
+  final int? statusCode;
 
   @override
   String toString() => message;
@@ -34,7 +38,7 @@ class BackendClient {
 
   Future<Map<String, dynamic>> post(String path, Map<String, Object?> body) async {
     final user = _auth.currentUser;
-    if (user == null) throw const BackendException('Sign in first.');
+    if (user == null) throw const FriendlyException('Please sign in again.');
     final token = await user.getIdToken();
     final res = await _http
         .post(
@@ -44,7 +48,7 @@ class BackendClient {
         )
         .timeout(const Duration(seconds: 30));
     final json = res.body.isEmpty ? <String, dynamic>{} : jsonDecode(res.body) as Map<String, dynamic>;
-    if (res.statusCode != 200) throw BackendException(json['error'] as String? ?? 'Server error ${res.statusCode}');
+    if (res.statusCode != 200) throw BackendException(json['error'] as String? ?? 'Server error ${res.statusCode}', statusCode: res.statusCode);
     return json;
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/access_gate.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../couple/application/couple_providers.dart';
@@ -69,8 +70,9 @@ class _DailyQuestionCardState extends ConsumerState<_DailyQuestionCard> {
             uid: uid,
             text: _answer.text.trim(),
           );
-    } catch (e) {
-      if (mounted) showSnack(context, 'Could not send: $e');
+    } catch (e, st) {
+      logHandledError(e, st);
+      if (mounted) showSnack(context, friendlyError(e, action: 'send your answer'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

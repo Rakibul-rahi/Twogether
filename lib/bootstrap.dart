@@ -53,12 +53,19 @@ class _FirebaseMissingApp extends StatelessWidget {
               children: [
                 const Icon(Icons.cloud_off, size: 48),
                 const SizedBox(height: 16),
-                const Text('Firebase is not configured yet', style: TextStyle(fontSize: 20)),
-                const SizedBox(height: 8),
-                const Text('Run `flutterfire configure` for this environment (see docs/ENVIRONMENTS.md), then restart the app.',
-                    textAlign: TextAlign.center),
-                const SizedBox(height: 16),
-                Text('$error', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
+                if (kDebugMode) ...[
+                  // Developer help: only in debug builds.
+                  const Text('Firebase is not configured yet', style: TextStyle(fontSize: 20)),
+                  const SizedBox(height: 8),
+                  const Text('Run `flutterfire configure` for this environment (see docs/ENVIRONMENTS.md), then restart the app.',
+                      textAlign: TextAlign.center),
+                  const SizedBox(height: 16),
+                  Text('$error', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
+                ] else ...[
+                  const Text("Couldn't start the app", style: TextStyle(fontSize: 20)),
+                  const SizedBox(height: 8),
+                  const Text('Please check your connection, then close and reopen the app.', textAlign: TextAlign.center),
+                ],
               ],
             ),
           ),

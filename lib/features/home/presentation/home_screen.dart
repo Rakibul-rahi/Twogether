@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
+import '../../../core/errors/friendly_error.dart';
 import '../../../core/utils/clock.dart';
 import '../../../core/utils/dates.dart';
 import '../../../core/widgets/access_gate.dart';
@@ -174,7 +175,12 @@ class _CountdownCard extends ConsumerWidget {
       helpText: 'When do you see each other next?',
     );
     if (picked == null) return;
-    await ref.read(coupleRepositoryProvider).setNextVisit(couple.id, picked);
+    if (!context.mounted) return;
+    await guarded(
+      context,
+      () => ref.read(coupleRepositoryProvider).setNextVisit(couple.id, picked),
+      action: 'save the date',
+    );
   }
 }
 
@@ -220,8 +226,12 @@ class _QuickActions extends ConsumerWidget {
               final uid = ref.read(currentUidProvider);
               if (coupleId == null || uid == null) return;
               HapticFeedback.mediumImpact();
-              await ref.read(coupleRepositoryProvider).sendTap(coupleId, uid);
-              if (context.mounted) showSnack(context, '$partnerName will feel that 💓');
+              final sent = await guarded(
+                context,
+                () => ref.read(coupleRepositoryProvider).sendTap(coupleId, uid),
+                action: 'send your tap',
+              );
+              if (sent && context.mounted) showSnack(context, '$partnerName will feel that 💓');
             },
             icon: const Icon(Icons.favorite),
             label: const Text('Thinking of you'),

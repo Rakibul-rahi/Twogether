@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/moments_providers.dart';
@@ -60,8 +61,9 @@ Future<void> addMoment(BuildContext context, WidgetRef ref) async {
           caption: caption,
         );
     if (context.mounted) showSnack(context, 'Moment shared 💛');
-  } catch (e) {
-    if (context.mounted) showSnack(context, 'Upload failed: $e');
+  } catch (e, st) {
+    logHandledError(e, st);
+    if (context.mounted) showSnack(context, friendlyError(e, action: 'share your moment'));
   }
 }
 
