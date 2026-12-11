@@ -19,7 +19,10 @@ Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   try {
-    await Firebase.initializeApp(options: firebaseOptionsForEnv);
+    final options = firebaseOptionsForEnv;
+    await Firebase.initializeApp(options: options);
+    // Refuse to run against the wrong project (e.g. a dev flavor with production native config).
+    checkFirebaseProject(expected: options.projectId, actual: Firebase.app().options.projectId);
   } catch (e) {
     runApp(_FirebaseMissingApp(error: e));
     return;

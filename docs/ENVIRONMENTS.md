@@ -5,8 +5,8 @@
 | Firebase project | `couple-a988a` (alias `prod` in `.firebaserc`) | `couple-dev-j9ul6` (alias `dev`), created 2026-12-11 on the free Spark plan |
 | Cloudflare Worker | `couple-worker` (`wrangler deploy --env ""`) | `couple-worker-dev` (`wrangler deploy --env dev`) |
 | Cloudinary | production cloud | **separate free cloud** (public ids carry no environment prefix, so never share a cloud) |
-| App build | default (`APP_ENV=prod`) | `--dart-define=APP_ENV=dev` (shows a DEV banner) |
-| Android package / iOS bundle | `com.couple.couple` (final id: decision D3) | `com.couple.couple.dev` (registered in the dev project; needs the Gradle flavor / Xcode scheme, phase 2) |
+| App build (Android) | `flutter run` / `flutter build apk` (default flavor `prod`) | `--flavor dev` (shows a DEV banner; app name "Couple Dev"; installs next to prod) |
+| Android package / iOS bundle | `com.couple.couple` (final id: decision D3) | `com.couple.couple.dev` (Android flavor done; iOS scheme still to do on a Mac) |
 
 **Rules of the road**
 - Everything is tried on dev first. Nothing goes to prod without the product owner's explicit OK.
@@ -35,6 +35,31 @@ Done by Claude, all on `couple-dev-j9ul6` only (production untouched):
 
 **2026-12-11, with PO approval: the hardened `firestore.rules` and the 3 indexes were deployed to dev** (`firebase deploy --only firestore --project couple-dev-j9ul6`; the dry run compiled the rules on the real service first). **Production still has the old rules; nothing was deployed there.** Not yet done: a smoke test against real dev Auth/Firestore (needs test accounts, which need PO approval), the dev Worker (needs Cloudinary + Cloudflare + service account), the Android/iOS flavors.
 
+## Android flavors (done 2026-12-11)
+`dev` and `prod` product flavors in `android/app/build.gradle.kts`:
+- `dev`: application id `com.couple.couple.dev`, version suffix `-dev`, app name "Couple Dev", DEV banner; native Firebase config `android/app/src/dev/google-services.json` (project `couple-dev-j9ul6`).
+- `prod`: `com.couple.couple`, "Couple"; `android/app/src/prod/google-services.json` (`couple-a988a`).
+- There is **no** `android/app/google-services.json`: a flavor without its own file fails the build (verified: "File google-services.json is missing"). `flutterfire configure` would recreate the root file (the prod config): do not run it without `--android-out`.
+- `pubspec.yaml` has `default-flavor: prod`, so plain `flutter run` / `flutter build apk` are production. Dev:
+  ```powershell
+  flutter run --flavor dev --dart-define=WORKER_URL=https://couple-worker-dev.<you>.workers.dev
+  ```
+  ```powershell
+  flutter build apk --debug --flavor dev
+  ```
+- Verified by building both and inspecting them: application id, app name, no ad permissions, and the Firebase project merged into each (`couple-dev-j9ul6` vs `couple-a988a`). Not yet run on a device.
+- Guards in the app: the flavor decides the environment (`resolveAppEnv`; a contradicting `--dart-define=APP_ENV` is refused), and at startup `checkFirebaseProject` stops the app if the initialised Firebase project is not the expected one. Unit tested.
+- Android Studio: pick the `dev` or `prod` build variant, or add `--flavor dev` to the run configuration's build flags. A run configuration without a flavor now uses `prod` (via `default-flavor`).
+
+## iOS flavors (TODO, needs a Mac with Xcode)
+Not done: it means editing the Xcode project and I can't build or test it here. Until it is done, do **not** run iOS builds as dev. Steps:
+1. Xcode → Runner target → Info → Configurations: duplicate Debug/Release/Profile into `Debug-dev`, `Release-dev`, `Profile-dev` (and `-prod`, or keep the originals as prod).
+2. Product → Scheme: create schemes named exactly **`dev`** and **`prod`** (Flutter matches the scheme name to `--flavor`), using those configurations.
+3. Build settings per configuration: `PRODUCT_BUNDLE_IDENTIFIER` = `com.couple.couple.dev` for the dev ones; `PRODUCT_NAME`/display name "Couple Dev".
+4. Add a Run Script phase (before "Compile Sources") that copies `ios/config/<flavor>/GoogleService-Info.plist` into the app bundle. The dev file is already in `ios/config/dev/`; add `ios/config/prod/` from the Firebase console. Right now iOS initialises Firebase from the Dart options only.
+5. Push needs an APNs key on **both** Firebase projects, the Push Notifications and Background Modes capabilities, and the App Group `group.com.couple.couple` (+ `.dev`) for the widget.
+6. Then `flutter run --flavor dev`; the startup project check will refuse a wrong pairing.
+
 ## Smoke test against the real dev service (2026-12-11, PO approved)
 `firebase/rules-tests/smoke/dev-smoke.mjs` runs the app's real write patterns (the same transactions and batches as the repositories) with the Firebase JS SDK against the **real** dev Auth + Firestore, using two throwaway users with random passwords. It refuses to run on any project other than `couple-dev-j9ul6`. Result: **43/43 passed**: sign-up, pairing (code, sealed letter, reuse and self-join refused), profile and device registration (partner cannot read devices), moments (foreign URL refused, reactions, caption), the deployed composite indexes (Home's latest-moment query and Our Day's day query), letters (body hidden until opened, no early open, no rewrite), the daily question (hidden until both answered, empty refused), tap, dates, unpair and immediate loss of access.
 
@@ -54,7 +79,7 @@ firebase firestore:delete users/<uid> --recursive --force --project couple-dev-j
 
 Who: **PO** = needs your account or console; **Claude** = I can do it with the CLI once you approve creating the project.
 
-1. ~~Create the Firebase dev project~~ **done** (see status above). Console steps the CLI can't do:
+1. ~~Create the Firebase dev project~~ **done** (see status above). Console steps the CLI couldn't do (also done):
    - Authentication → Sign-in method → **Email/Password** on.
    - Firestore → create database: **Standard**, `(default)`, location **`us-east1`**, **production mode**.
    - Cloud Messaging is on by default. Crashlytics: enable in the console, then it activates after the first crash report.

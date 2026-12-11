@@ -73,6 +73,8 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
+  # Plain `flutter run` / `flutter build` use production. Use `--flavor dev` for the dev environment.
+  default-flavor: prod
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

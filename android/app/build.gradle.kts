@@ -33,6 +33,24 @@ android {
         versionName = flutter.versionName
     }
 
+    // Two environments, each with its own Firebase project (see docs/ENVIRONMENTS.md).
+    // The Google Services plugin picks android/app/src/<flavor>/google-services.json, and there is
+    // deliberately NO file at android/app/google-services.json, so a flavor without its own file fails the
+    // build instead of silently using another project's.
+    flavorDimensions += "env"
+    productFlavors {
+        create("prod") {
+            dimension = "env"
+            manifestPlaceholders["appName"] = "Couple"
+        }
+        create("dev") {
+            dimension = "env"
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            manifestPlaceholders["appName"] = "Couple Dev"
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
