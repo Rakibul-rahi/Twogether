@@ -1,6 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Firestore } from "../src/firestore";
-import { notifyUser } from "../src/push";
 import { FakeBackend, ROOT, env } from "./helpers";
 
 let backend: FakeBackend;
@@ -12,7 +10,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const msg = { title: "Hi", body: "There" };
-const send = () => notifyUser(env, new Firestore(env), "bob", msg, { type: "tap" });
+// Imported fresh per test (see beforeEach) so the module-level token cache starts empty.
+const send = async () => {
+  const { Firestore } = await import("../src/firestore");
+  const { notifyUser } = await import("../src/push");
+  return notifyUser(env, new Firestore(env), "bob", msg, { type: "tap" });
+};
 const device = (token: string, day: number) => backend.set(`users/bob/devices/${token}`, { token, updatedAt: new Date(2026, 11, day) });
 
 describe("notifyUser: choosing devices", () => {
@@ -21,16 +24,13 @@ describe("notifyUser: choosing devices", () => {
     expect(backend.pushes()).toHaveLength(0);
   });
 
-  it("reuses the service-account access token between calls", async () => {
+  it("exchanges the service-account token once, even on a cold start with parallel reads, and reuses it", async () => {
     device("tok1", 1);
-    await send();
     const exchanges = () => backend.find((c) => c.url.includes("oauth2.googleapis.com")).length;
-    const afterFirst = exchanges();
+    await send(); // reads the user and its devices in parallel, then sends
+    expect(exchanges()).toBe(1);
     await send();
-    expect(exchanges()).toBe(afterFirst);
-    // Known inefficiency (CLOUDFLARE_ARCHITECTURE W7): the first call reads the user and the devices in
-    // parallel, so a cold start signs the token request twice. Tighten this to 1 once that is fixed.
-    expect(afterFirst).toBeLessThanOrEqual(2);
+    expect(exchanges()).toBe(1);
   });
 
   it("sends the message payload to a device with an access token for the service account", async () => {
@@ -113,5 +113,39 @@ describe("notifyUser: pruning dead tokens", () => {
     backend.fcm.set("c", { status: 400, body: '{"error":"INVALID_ARGUMENT: message too big"}' });
     await send();
     expect(backend.writes()).toHaveLength(0);
+  });
+});
+
+describe("googleAccessToken", () => {
+  const exchanges = () => backend.find((c) => c.url.includes("oauth2.googleapis.com")).length;
+
+  it("shares one exchange between callers that arrive together", async () => {
+    const { googleAccessToken } = await import("../src/google");
+    const tokens = await Promise.all(Array.from({ length: 6 }, () => googleAccessToken(env)));
+    expect(new Set(tokens)).toEqual(new Set(["access-token"]));
+    expect(exchanges()).toBe(1);
+  });
+
+  it("does not cache a failure: every waiter sees it once, and the next call retries", async () => {
+    const { googleAccessToken } = await import("../src/google");
+    backend.oauthFailures = 1;
+    const results = await Promise.allSettled([googleAccessToken(env), googleAccessToken(env)]);
+    expect(results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+    expect(exchanges()).toBe(1);
+    expect(await googleAccessToken(env)).toBe("access-token");
+    expect(exchanges()).toBe(2);
+  });
+
+  it("fetches a new token once the cached one is about to expire", async () => {
+    const { googleAccessToken } = await import("../src/google");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await googleAccessToken(env);
+      vi.setSystemTime(Date.now() + 3600_000 - 30_000); // inside the 60 s safety margin
+      await googleAccessToken(env);
+      expect(exchanges()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

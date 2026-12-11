@@ -16,12 +16,23 @@ const SCOPES = [
 
 // Kept between requests while the Worker instance stays warm.
 let cachedToken: { value: string; expiresAt: number } | null = null;
+// The exchange in progress, if any. Callers that arrive while it runs share it instead of each signing
+// their own request (a cold start reads Firestore twice in parallel, and signing is the costly part).
+let inFlight: Promise<string> | null = null;
 
 /** OAuth access token for the service account (Firestore + FCM), via a signed JWT grant. */
-export async function googleAccessToken(env: Env): Promise<string> {
+export function googleAccessToken(env: Env): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  if (cachedToken && cachedToken.expiresAt - 60 > now) return cachedToken.value;
+  if (cachedToken && cachedToken.expiresAt - 60 > now) return Promise.resolve(cachedToken.value);
+  // Cleared on success and on failure, so a failed exchange is retried by the next caller.
+  inFlight ??= exchangeToken(env).finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
+}
 
+async function exchangeToken(env: Env): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
   // Secrets pasted from the JSON file often keep literal "\n" sequences.
   const pem = env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n");
   const key = await importPKCS8(pem, "RS256");

@@ -69,6 +69,8 @@ export class FakeBackend {
   queryRows: ((parent: string, query: any) => Row[]) | null = null;
   /** Make every Firestore document read fail with this status. */
   firestoreError: number | null = null;
+  /** The next N token exchanges fail with a 500. */
+  oauthFailures = 0;
 
   set(path: string, fields: Fields): this {
     this.docs.set(path, fields);
@@ -115,7 +117,13 @@ export class FakeBackend {
     this.calls.push({ url, method, body });
 
     if (url === JWKS_URL) return this.json({ keys: [idJwk] });
-    if (url === "https://oauth2.googleapis.com/token") return this.json({ access_token: "access-token", expires_in: 3600 });
+    if (url === "https://oauth2.googleapis.com/token") {
+      if (this.oauthFailures > 0) {
+        this.oauthFailures--;
+        return new Response("token endpoint down", { status: 500 });
+      }
+      return this.json({ access_token: "access-token", expires_in: 3600 });
+    }
 
     if (url.startsWith("https://fcm.googleapis.com/")) {
       const token = (body as any).message.token as string;

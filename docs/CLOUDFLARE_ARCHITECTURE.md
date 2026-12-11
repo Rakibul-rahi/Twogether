@@ -43,7 +43,7 @@ If Functions are adopted: they **must not** send pushes or touch Cloudinary dire
 | W4 | No rate limiting | Cloudflare Rate Limiting binding or Durable Object/KV counter per uid on `/notify` & `/media/sign` |
 | W5 | Purge misses `invites/*` and `sealed/letter` for the couple's code; taps never cleaned | Extend cron |
 | W6 | Cron throughput (8 letters / 2 couples per run) | Batch writes, paginate until the subrequest budget is used; Paid plan if needed |
-| W7 | Free-plan CPU limit vs RS256 signing on cold isolate. Found by the tests: `notifyUser` reads the user and devices in parallel, so a cold start signs the token request **twice** | Share one in-flight token promise in `googleAccessToken`; measure with `wrangler tail`; cache in KV if needed |
+| W7 | Free-plan CPU limit vs RS256 signing on a cold isolate | ✅ Double signing fixed 2026-12-11: concurrent callers now share one in-flight token exchange, and a failed exchange is retried by the next caller (tested). Still unmeasured on the real runtime: check `wrangler tail --env dev` for "exceeded CPU"; cache in KV if needed |
 | W8 | ✅ Unit tests added 2026-12-11 (`worker/test`, vitest in plain Node with a fake Google/FCM/Cloudinary backend; 37 tests). Not covered: behaviour inside the real Workers runtime (CPU limits, `wrangler dev`); consider `@cloudflare/vitest-pool-workers` later | |
 | W9 | `scheduled` swallows per-job failures silently | `Promise.allSettled` + structured `console.error` |
 | W10 | Ended couples can still trigger `/notify` | Require `status == active` except for system events |
