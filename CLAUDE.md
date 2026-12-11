@@ -37,6 +37,7 @@ flutter analyze
 flutter test
 ```
 Do **not** run `dart format` over the whole tree: the repo isn't format-clean and it rewrites ~38 files. Format only files you changed (`dart format <file>`), or do a dedicated formatting commit.
+CI (`.github/workflows/ci.yml`) runs codegen-freshness, analyze, tests, Worker typecheck and the rules tests on every PR: run the same locally before pushing, and regenerate + commit generated files after model changes.
 Rules tests: see `docs/TESTING_STRATEGY.md` (the emulator needs Java; use Android Studio's `jbr`).
 Worker (Node 22 via fnm; in Git Bash run `eval "$(fnm env --shell bash)"` first):
 ```
