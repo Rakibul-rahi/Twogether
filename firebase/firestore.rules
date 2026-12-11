@@ -49,11 +49,14 @@ service cloud.firestore {
       );
       allow create: if signedIn() && uid() == userId
         && !('coupleId' in request.resource.data)
+        && !('fcmTokens' in request.resource.data)
         && userFieldsOk(request.resource.data)
         && (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time)
         && (!('lastActiveAt' in request.resource.data) || request.resource.data.lastActiveAt == request.time);
       allow update: if signedIn() && (
         (uid() == userId && !changed().hasAny(['coupleId'])
+          // Legacy `fcmTokens` (partner-readable) may be deleted but never written again: tokens live in /devices.
+          && (!changed().hasAny(['fcmTokens']) || !('fcmTokens' in request.resource.data))
           && userFieldsOk(request.resource.data)
           && (!changed().hasAny(['createdAt']) || request.resource.data.createdAt == request.time)
           && (!changed().hasAny(['lastActiveAt']) || request.resource.data.lastActiveAt == request.time))
@@ -61,6 +64,18 @@ service cloud.firestore {
         || unpairUpdate()
       );
       allow delete: if false;
+
+      // One document per signed-in device, id = its FCM token. Owner-only: the partner can't read it,
+      // and the Worker (admin) reads it to send pushes. Sign-out deletes exactly this device's document.
+      match /devices/{deviceId} {
+        allow read: if signedIn() && uid() == userId;
+        allow create, update: if signedIn() && uid() == userId
+          && request.resource.data.keys().hasOnly(['token', 'platform', 'updatedAt'])
+          && request.resource.data.token == deviceId
+          && request.resource.data.platform in ['android', 'ios']
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if signedIn() && uid() == userId;
+      }
 
       // Every field a user document may ever hold, with its type and bounds.
       function userFieldsOk(d) {

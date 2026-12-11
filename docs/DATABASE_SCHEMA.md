@@ -11,11 +11,14 @@ Source of truth for paths: `lib/core/firebase/firestore_paths.dart`. Rules: `fir
 | utcOffsetMinutes | int | C | refreshed by presence heartbeat |
 | sleepStartMinutes / sleepEndMinutes | int? | C | minutes since local midnight |
 | createdAt / lastActiveAt | timestamp | C | server timestamps |
-| fcmTokens | string[] | C add, W prune | never removed on sign-out (bug) |
+| fcmTokens | string[] | legacy | **Deprecated.** Rules no longer accept writes (delete only); the app deletes it on start. Worker still reads it until all installs migrate. Moved to `devices` (S8). |
 | coupleId | string? | C (pair/unpair only) | rules forbid other changes |
 | inviteCode / inviteExpiresAt / inviteHasLetter | string / ts / bool | C | the user's live invite |
 
 Model: `AppUser` (`features/profile/domain/app_user.dart`).
+
+### `users/{uid}/devices/{token}` (S8)
+One document per signed-in device; **id = the FCM token**. Owner-only: the partner cannot read it. Fields: `token` (== id), `platform` (`android`|`ios`), `updatedAt` (server time). The app writes it on start and on token refresh and deletes it on sign-out; the Worker reads the 5 most recently updated (admin access) and deletes ones FCM reports as unregistered. Stale tokens from refreshes linger until FCM rejects them.
 
 ## `invites/{code}` — code matches `^[A-HJ-NP-Z2-9]{6}$`
 | Field | Type | Notes |
@@ -70,5 +73,4 @@ Model: `Couple`.
 ## Planned additions _(proposals, not implemented)_
 - `couples/{cid}/messages/{messageId}`: `authorId`, `type` (`text`|`image`), `text?`, `mediaPublicId?`, `createdAt`, `replyTo?`, `reactions`, `deletedAt?`. Read state in `couples/{cid}/chatState/{uid}` { `lastReadAt` } to avoid per-message writes.
 - `couples/{cid}/milestones/{id}` for Memories.
-- `users/{uid}/devices/{installationId}` { `token`, `platform`, `updatedAt` } replacing the `fcmTokens` array, so sign-out can delete exactly this device.
 - Firestore TTL policy on `invites.expiresAt` + `taps.createdAt` (verify availability on the Spark plan before relying on it; otherwise the Worker cron deletes them).

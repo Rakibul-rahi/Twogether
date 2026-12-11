@@ -38,9 +38,7 @@ class AuthRepository {
       // ignore: deprecated_member_use
       final token = await _messaging.getToken();
       if (uid != null && token != null) {
-        await _db.doc(FirestorePaths.user(uid)).update({
-          'fcmTokens': FieldValue.arrayRemove([token]),
-        });
+        await _db.doc(FirestorePaths.device(uid, token)).delete();
       }
       // ignore: deprecated_member_use
       await _messaging.deleteToken();

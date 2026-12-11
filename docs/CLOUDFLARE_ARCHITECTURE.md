@@ -10,6 +10,8 @@ Code: `worker/` (TypeScript, `jose` only runtime dependency). Name `couple-worke
 | `POST /media/delete {coupleId, momentId}` | Destroy a moment's asset | Member + moment author |
 | cron `*/15 * * * *` | `unlockDueLetters` (8/run) and `purgeEndedCouples` (2/run: Cloudinary prefix delete + all Firestore descendants) | — |
 
+Push targets: `notifyUser` reads `users/{uid}/devices` (5 most recently updated, via Firestore REST `runQuery`, shape verified against the emulator) plus the legacy `fcmTokens` array until migrated, and deletes devices FCM reports as unregistered.
+
 Modules: `index.ts` (routing, handlers, jobs) · `google.ts` (Env, service-account OAuth token cached per isolate, ID-token verification, `HttpError`) · `firestore.ts` (minimal REST client) · `push.ts` (FCM v1 send, dead-token pruning) · `cloudinary.ts` (sign, destroy, delete-by-prefix).
 
 Config: vars `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`; secrets `FIREBASE_PRIVATE_KEY`, `CLOUDINARY_API_SECRET` (via `wrangler secret put`; local `.dev.vars`, git-ignored).

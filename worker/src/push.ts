@@ -1,7 +1,7 @@
 import { Env, googleAccessToken } from "./google";
 import { encode, Firestore } from "./firestore";
 
-/** Sends a push to every device of `uid` and prunes tokens FCM reports as dead. */
+/** Sends a push to the user's most recently used devices and prunes tokens FCM reports as dead. */
 export async function notifyUser(
   env: Env,
   db: Firestore,
@@ -9,14 +9,27 @@ export async function notifyUser(
   notification: { title: string; body: string },
   data: Record<string, string> = {},
 ): Promise<void> {
-  const user = await db.get(`users/${uid}`);
-  const tokens = (user?.fcmTokens as string[] | undefined) ?? [];
+  // Devices live in users/{uid}/devices/{token}, private to the user. The legacy `fcmTokens`
+  // array on the user document is still read until every install has migrated.
+  const [devices, user] = await Promise.all([
+    db.query(`users/${uid}`, {
+      from: [{ collectionId: "devices" }],
+      orderBy: [{ field: { fieldPath: "updatedAt" }, direction: "DESCENDING" }],
+      limit: 5,
+    }),
+    db.get(`users/${uid}`),
+  ]);
+
+  const deviceDocs = new Map<string, string>(); // token -> document name
+  for (const d of devices) deviceDocs.set(d._id, d._name);
+  const legacy = new Set<string>(((user?.fcmTokens as string[] | undefined) ?? []).filter((t) => !deviceDocs.has(t)));
+  // At most a few devices per person; capped to stay well inside the Worker's subrequest limit.
+  const tokens = [...deviceDocs.keys(), ...legacy].slice(0, 5);
   if (tokens.length === 0) return;
 
   const accessToken = await googleAccessToken(env);
   const dead: string[] = [];
-  // At most a few devices per person; capped to stay well inside the Worker's subrequest limit.
-  for (const token of tokens.slice(0, 5)) {
+  for (const token of tokens) {
     const res = await fetch(`https://fcm.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/messages:send`, {
       method: "POST",
       headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
@@ -37,14 +50,21 @@ export async function notifyUser(
     }
   }
 
-  if (dead.length > 0) {
-    await db.batchWrite([{
+  const writes: unknown[] = [];
+  const deadLegacy = dead.filter((t) => !deviceDocs.has(t));
+  for (const token of dead) {
+    const name = deviceDocs.get(token);
+    if (name) writes.push({ delete: name });
+  }
+  if (deadLegacy.length > 0) {
+    writes.push({
       transform: {
         document: db.name(`users/${uid}`),
-        fieldTransforms: [{ fieldPath: "fcmTokens", removeAllFromArray: encode(dead) }],
+        fieldTransforms: [{ fieldPath: "fcmTokens", removeAllFromArray: encode(deadLegacy) }],
       },
-    }]);
+    });
   }
+  await db.batchWrite(writes);
 }
 
 export async function firstName(db: Firestore, uid: string): Promise<string> {

@@ -418,7 +418,7 @@ describe('hardening', () => {
   it('users: everything the app writes is still accepted', async () => {
     const me = doc(db('alice'), 'users/alice');
     await assertSucceeds(updateDoc(me, { utcOffsetMinutes: 330, lastActiveAt: serverTimestamp() }));
-    await assertSucceeds(setDoc(me, { fcmTokens: ['tok2'] }, { merge: true }));
+    await assertFails(setDoc(me, { fcmTokens: ['tok2'] }, { merge: true })); // tokens live in /devices now
     await assertSucceeds(updateDoc(me, { displayName: 'Ali', sleepStartMinutes: 1380, sleepEndMinutes: 420 }));
     await assertSucceeds(updateDoc(me, { fcmTokens: deleteField() }));
     await assertSucceeds(setDoc(doc(db('erin'), 'users/erin'), {
@@ -516,12 +516,46 @@ describe('hardening', () => {
   });
 });
 
-// KNOWN GAPS still open (docs/FIRESTORE_SECURITY.md S8). This asserts today's behaviour; flip it
-// when tokens move out of the partner-readable user document.
-describe('known gaps (current behaviour, should be tightened)', () => {
+// S8: push tokens live in users/{uid}/devices/{token}, private to the owner (the Worker reads them as admin).
+describe('device tokens (S8)', () => {
   beforeEach(() => seed());
-  it("S8: a partner can read the other's fcmTokens", async () => {
+  // The exact shape UserRepository.registerDevice writes.
+  const device = (token = 'tokA', over = {}) => ({ token, platform: 'android', updatedAt: serverTimestamp(), ...over });
+
+  it('owner registers, refreshes, reads and removes their own devices', async () => {
+    const d = db('alice');
+    await assertSucceeds(setDoc(doc(d, 'users/alice/devices/tokA'), device('tokA')));
+    await assertSucceeds(setDoc(doc(d, 'users/alice/devices/tokA'), device('tokA', { platform: 'ios' })));
+    await assertSucceeds(getDoc(doc(d, 'users/alice/devices/tokA')));
+    await assertSucceeds(getDocs(collection(d, 'users/alice/devices')));
+    await assertSucceeds(deleteDoc(doc(d, 'users/alice/devices/tokA')));
+  });
+  it("the partner, strangers and guests can neither read nor write someone's devices", async () => {
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'users/alice/devices/tokA'), { token: 'tokA', platform: 'android', updatedAt: Timestamp.now() }));
+    for (const who of [db('bob'), db('carol'), anon()]) {
+      await assertFails(getDoc(doc(who, 'users/alice/devices/tokA')));
+      await assertFails(getDocs(collection(who, 'users/alice/devices')));
+      await assertFails(deleteDoc(doc(who, 'users/alice/devices/tokA')));
+    }
+    await assertFails(setDoc(doc(db('bob'), 'users/alice/devices/tokB'), device('tokB')));
+  });
+  it('rejects a token that does not match its id, bad platforms, extra fields and client timestamps', async () => {
+    const d = db('alice');
+    await assertFails(setDoc(doc(d, 'users/alice/devices/tokA'), device('other')));
+    await assertFails(setDoc(doc(d, 'users/alice/devices/tokA'), device('tokA', { platform: 'windows' })));
+    await assertFails(setDoc(doc(d, 'users/alice/devices/tokA'), device('tokA', { extra: 1 })));
+    await assertFails(setDoc(doc(d, 'users/alice/devices/tokA'), device('tokA', { updatedAt: Timestamp.now() })));
+  });
+  it('the partner reads a user profile but it no longer carries tokens once migrated', async () => {
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), 'users/alice'), { fcmTokens: deleteField() }));
     const snap = await assertSucceeds(getDoc(doc(db('bob'), 'users/alice')));
-    if (!snap.data().fcmTokens) throw new Error('expected tokens to be visible today');
+    if ('fcmTokens' in snap.data()) throw new Error('tokens still on the profile');
+  });
+  it('a legacy fcmTokens array can be deleted by its owner but never added back', async () => {
+    const me = doc(db('alice'), 'users/alice');
+    await assertFails(updateDoc(me, { fcmTokens: ['x'] }));
+    await assertSucceeds(updateDoc(me, { displayName: 'Ali' })); // legacy field present but untouched: other edits still work
+    await assertSucceeds(updateDoc(me, { fcmTokens: deleteField() }));
+    await assertFails(setDoc(doc(db('erin'), 'users/erin'), { displayName: 'Erin', fcmTokens: ['x'] }));
   });
 });

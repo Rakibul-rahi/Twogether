@@ -2,7 +2,7 @@
 
 ## Current state (2026-12-11)
 - Flutter: 8 tests pass (`dates_test`, `application/today_key_test`, `presentation/app_lock_gate_test`). `flutter analyze` is clean.
-- Firestore rules: `firebase/rules-tests/rules.test.js`, 52 tests on the emulator, all passing. Mutation-checked: weakening the media-URL, empty-answer, letter-body and ended-couple rules each makes tests fail. `RULES_PATH=<file>` tests an alternative rules file.
+- Firestore rules: `firebase/rules-tests/rules.test.js`, 56 tests on the emulator, all passing. Mutation-checked: weakening the media-URL, empty-answer, letter-body and ended-couple rules each makes tests fail. `RULES_PATH=<file>` tests an alternative rules file.
 - Not covered yet: repositories (e.g. `AuthRepository.signOut` token removal), integration, Worker. No CI.
 
 Run the rules tests (needs Java 21+; Android Studio's `jbr` works; the first run downloads the emulator):

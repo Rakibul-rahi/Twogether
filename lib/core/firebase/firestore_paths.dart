@@ -2,6 +2,9 @@
 /// Everything a couple shares lives under `couples/{coupleId}`.
 abstract final class FirestorePaths {
   static String user(String uid) => 'users/$uid';
+  /// One document per signed-in device, id = its FCM token. Owner-only (partners can't read it).
+  static String devices(String uid) => 'users/$uid/devices';
+  static String device(String uid, String token) => 'users/$uid/devices/$token';
   static String couple(String coupleId) => 'couples/$coupleId';
   static String moments(String coupleId) => 'couples/$coupleId/moments';
   static String letters(String coupleId) => 'couples/$coupleId/letters';

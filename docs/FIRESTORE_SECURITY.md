@@ -2,7 +2,7 @@
 
 File: `firebase/firestore.rules` (rules_version 2). **Rules are the authorization layer**: pairing, answer reveal and letter opening are performed by clients and validated here. The Worker uses a service account and bypasses rules, so it re-checks membership itself.
 
-> Hardened and tested 2026-12-11 (52 emulator tests); **not yet deployed**. Open: S8, S9, rate-limit part of S6, pinning the Cloudinary cloud name (S5).
+> Hardened and tested 2026-12-11 (56 emulator tests); **not yet deployed**. Open: S9, rate-limit part of S6, pinning the Cloudinary cloud name (S5).
 >
 > Changing rules requires product-owner approval (CLAUDE.md). Every change must ship with emulator tests.
 
@@ -55,7 +55,7 @@ function docPath(p) { return path('/databases/' + database + '/documents/' + p);
 | S5 | `mediaUrl` matches any Cloudinary account | 🟡 Done except the cloud name: URL must be `https://res.cloudinary.com/<any>/(image|video)/upload/[v123/]couples/<cid>/moments/<id>/media[.ext]`. Pin `<any>` once the Cloudinary cloud name is known (dev vs prod differ) |
 | S6 | `taps` unthrottled | 🟡 `createdAt == request.time` and key set done; a rate throttle is still open (needs a `lastTapAt` write) |
 | S7 | Ended couples still readable/deletable by members for 30 days | ✅ Done per decision D8: reads/writes of everything under an ended couple are denied immediately |
-| S8 | Partner can read `fcmTokens`, `inviteCode` | Move tokens to `users/{uid}/devices/*` (owner-only); move invite state to `users/{uid}/private/*` |
+| S8 | Partner can read `fcmTokens`, `inviteCode` | ✅ Done 2026-12-11: tokens moved to owner-only `users/{uid}/devices/{token}`; `fcmTokens` can only be deleted, never written. `inviteCode` stays on the user doc but is deleted at pairing, so a partner never sees one |
 | S9 | Invite brute force | Enable **Firebase App Check** (Play Integrity / App Attest) on Firestore; consider 8-char codes |
 | S10 | `moments.create` doesn't verify `localDateKey`/`localMinutes` shape | ✅ Done: `localDateKey` regex, `localMinutes` 0-1439 |
 | S11 | `createdAt` client-controlled on answers, letters | ✅ Done: `createdAt == request.time` on answers, questions, taps, moments, letters, users |

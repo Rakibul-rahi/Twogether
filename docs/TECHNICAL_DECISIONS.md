@@ -37,7 +37,7 @@ Tabs show `LockedFeature` explainers; pairing is offered, not forced. Keep unles
 ## TD-11 · Time model · Inherited
 Users publish `utcOffsetMinutes`; moments store author-local day/minute; daily question keyed by **UTC** date. Proposal: per-couple question day boundary (M5).
 
-## TD-12 · Proposed: per-device push registration
+## TD-12 · Per-device push registration · **Implemented 2026-12-11** (token as document id instead of an installation id: no new dependency)
 Replace `users.fcmTokens[]` with `users/{uid}/devices/{installationId}` so sign-out removes only this device and partners can't read tokens. Requires rules change (approval).
 
 ## TD-13 · Proposed: dev and prod environments
