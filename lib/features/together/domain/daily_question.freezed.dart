@@ -17,7 +17,7 @@ T _$identity<T>(T value) => value;
 mixin _$DailyQuestion {
 
 /// The UTC date key, e.g. 2026-12-08.
- String get id; String get text;/// Set by a Cloud Function once both partners have answered.
+ String get id; String get text;/// True once both partners have answered (set by the second answer).
  bool get revealed; List<String> get answeredBy;
 /// Create a copy of DailyQuestion
 /// with the given fields replaced by the non-null parameter values.
@@ -226,7 +226,7 @@ class _DailyQuestion implements DailyQuestion {
 /// The UTC date key, e.g. 2026-12-08.
 @override final  String id;
 @override final  String text;
-/// Set by a Cloud Function once both partners have answered.
+/// True once both partners have answered (set by the second answer).
 @override@JsonKey() final  bool revealed;
  final  List<String> _answeredBy;
 @override@JsonKey() List<String> get answeredBy {
