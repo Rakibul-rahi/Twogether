@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/utils/dates.dart';
 import '../../../core/widgets/async_value_view.dart';
@@ -101,6 +102,13 @@ class SettingsScreen extends ConsumerWidget {
             value: lock,
             onChanged: (v) => ref.read(appLockEnabledProvider.notifier).setEnabled(v),
           ),
+          SwitchListTile(
+            secondary: const Icon(Icons.insights_outlined),
+            title: const Text('Share anonymous usage data'),
+            subtitle: const Text('Which features get used. Never your messages, photos or names.'),
+            value: ref.watch(analyticsEnabledProvider).value ?? true,
+            onChanged: (v) => ref.read(analyticsEnabledProvider.notifier).setEnabled(v),
+          ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.logout),
@@ -136,8 +144,10 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
     if (ok != true) return;
+    final analytics = ref.read(analyticsProvider); // read before the await: this screen closes itself
     try {
       await ref.read(pairingRepositoryProvider).unpair();
+      analytics.unpaired();
       if (context.mounted) Navigator.of(context).pop();
     } catch (e, st) {
       logHandledError(e, st);

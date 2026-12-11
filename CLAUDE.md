@@ -25,6 +25,7 @@ Never claim a feature is complete without running analysis + tests and saying wh
 - Repositories take SDK instances / `BackendClient` through constructors; expose them with `Provider`. Streams → `StreamProvider`; UI state → `Notifier`.
 - Models: Freezed `abstract class X with _$X`. After changing a model run codegen (below). Generated `*.g.dart` / `*.freezed.dart` are committed.
 - Authorization lives in Firestore rules / Worker. UI gating (`accessProvider`, `ensurePaired`, `LockedFeature`) is UX only.
+- Analytics: only the typed methods of `AppAnalytics` (`lib/core/analytics`), after the action succeeded; never pass user content, ids or free text. New events go in `docs/ANALYTICS.md` and `analytics_test.dart`.
 - Worker calls go through `BackendClient` (`lib/core/backend/backend_client.dart`) with the Firebase ID token. Push text is built server-side from stored docs.
 - Every screen handles loading / error / empty. Never show raw exception text: use `friendlyError(e, action: '…')` for messages, `guarded(context, task, action: '…')` around writes (logs via `logHandledError`, which reports unexpected errors to Crashlytics in release; shows a snackbar; returns false), and `AsyncValueView(onRetry: …)` for streams. Throw `FriendlyException` only for messages written for people; `BackendException` carries a status code for the mapper.
 - Keep it simple: no new abstraction layers unless a feature needs them.

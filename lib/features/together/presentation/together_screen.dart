@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/access_gate.dart';
 import '../../../core/widgets/async_value_view.dart';
@@ -70,6 +71,7 @@ class _DailyQuestionCardState extends ConsumerState<_DailyQuestionCard> {
             uid: uid,
             text: _answer.text.trim(),
           );
+      ref.read(analyticsProvider).answerSubmitted();
     } catch (e, st) {
       logHandledError(e, st);
       if (mounted) showSnack(context, friendlyError(e, action: 'send your answer'));

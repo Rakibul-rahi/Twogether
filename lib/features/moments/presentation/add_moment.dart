@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../profile/application/profile_providers.dart';
@@ -60,6 +61,7 @@ Future<void> addMoment(BuildContext context, WidgetRef ref) async {
           type: type,
           caption: caption,
         );
+    ref.read(analyticsProvider).momentShared(type: type.name, hasCaption: caption.trim().isNotEmpty);
     if (context.mounted) showSnack(context, 'Moment shared 💛');
   } catch (e, st) {
     logHandledError(e, st);

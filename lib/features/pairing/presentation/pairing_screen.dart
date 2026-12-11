@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../letters/application/letters_providers.dart';
@@ -62,6 +63,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
               firstLetterTitle: 'Open when you join',
               firstLetterBody: _message.text,
             );
+        ref.read(analyticsProvider).pairCodeCreated(hasMessage: _message.text.trim().isNotEmpty);
         setState(() {
           _createdHasLetter = _message.text.trim().isNotEmpty;
           _created = invite;
@@ -73,7 +75,10 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   // On success the user's coupleId changes and the router moves to Home, which offers
   // to open the partner's sealed message straight away.
   Future<void> _join() => _run(action: 'connect', () async {
+        // Read before the await: joining changes the user's couple, which can replace this screen.
+        final analytics = ref.read(analyticsProvider);
         final letterId = await ref.read(pairingRepositoryProvider).acceptInvite(_code.text);
+        analytics.pairingCompleted(hadMessage: letterId != null);
         ref.read(justJoinedLetterProvider.notifier).set(letterId);
         ref.read(pendingInviteCodeProvider.notifier).set(null);
       });

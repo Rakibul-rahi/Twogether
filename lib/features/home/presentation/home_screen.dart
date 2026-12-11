@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
+import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/utils/clock.dart';
 import '../../../core/utils/dates.dart';
@@ -231,6 +232,7 @@ class _QuickActions extends ConsumerWidget {
                 () => ref.read(coupleRepositoryProvider).sendTap(coupleId, uid),
                 action: 'send your tap',
               );
+              if (sent) ref.read(analyticsProvider).tapSent();
               if (sent && context.mounted) showSnack(context, '$partnerName will feel that 💓');
             },
             icon: const Icon(Icons.favorite),

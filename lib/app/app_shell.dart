@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/analytics/analytics.dart';
 import '../core/notifications/push_service.dart';
 import '../features/home_widget/home_widget_sync.dart';
 import '../features/profile/application/profile_providers.dart';
@@ -11,6 +12,9 @@ class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.shell});
 
   final StatefulNavigationShell shell;
+
+  /// Fixed names for analytics, in tab order. Never user content.
+  static const _screenNames = ['home', 'our_day', 'together', 'letters'];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -23,7 +27,10 @@ class AppShell extends ConsumerWidget {
       body: shell,
       bottomNavigationBar: NavigationBar(
         selectedIndex: shell.currentIndex,
-        onDestinationSelected: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
+        onDestinationSelected: (i) {
+          if (i != shell.currentIndex) ref.read(analyticsProvider).screen(_screenNames[i]);
+          shell.goBranch(i, initialLocation: i == shell.currentIndex);
+        },
         destinations: const [
           NavigationDestination(icon: Icon(Icons.favorite_border), selectedIcon: Icon(Icons.favorite), label: 'Home'),
           NavigationDestination(icon: Icon(Icons.view_agenda_outlined), selectedIcon: Icon(Icons.view_agenda), label: 'Our Day'),

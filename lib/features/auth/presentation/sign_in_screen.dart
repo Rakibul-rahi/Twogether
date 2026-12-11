@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../application/auth_providers.dart';
@@ -37,8 +38,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     try {
       if (_isSignUp) {
         await repo.signUp(name: _name.text.trim(), email: _email.text.trim(), password: _password.text);
+        ref.read(analyticsProvider).signUp();
       } else {
         await repo.signIn(email: _email.text.trim(), password: _password.text);
+        ref.read(analyticsProvider).logIn();
       }
     } catch (e, st) {
       logHandledError(e, st);

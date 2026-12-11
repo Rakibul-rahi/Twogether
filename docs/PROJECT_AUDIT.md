@@ -36,7 +36,7 @@ Legend: ✅ implemented and plausible · 🟡 partial · ❌ missing · 🔴 bro
 | Android Firebase config | ✅ | `android/app/google-services.json`, google-services + Crashlytics Gradle plugins. |
 | iOS Firebase config | 🟡 | iOS options only in `lib/firebase_options.dart`; no `GoogleService-Info.plist`, no push/associated-domains entitlements, no widget extension. |
 | Crashlytics | 🟡 | Fatal errors in non-debug builds; since 2026-12-11 also unexpected handled errors as sanitized non-fatals (`logHandledError`, `ErrorLogObserver`). No user id set (deliberate). Not yet verified in the Firebase console: needs a release build on the dev project. |
-| Analytics | ❌ | `firebase_analytics` is a dependency but is **never imported or used**. |
+| Analytics | ✅ 2026-12-11 | Typed, privacy-first events with an opt-out setting; see `docs/ANALYTICS.md`. Not yet seen in the Firebase console (needs a release build on dev; DebugView can be used earlier). |
 | FCM | 🟡 | Token stored on `users/{uid}.fcmTokens`; foreground "tap" → haptic. No local notifications in foreground, no tap-to-open routing, deprecated `getToken()` API. |
 | Cloud Functions | ❌ (removed) | Deleted from repo; confirmed not deployed (H2). |
 | Cloudflare Worker | 🟡 | `worker/` is complete code but **not deployed**: `wrangler.toml` vars empty, only a `--dry-run` build in `.wrangler/dry`. |

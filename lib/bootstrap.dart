@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app/app.dart';
 import 'app/theme.dart';
 import 'core/notifications/push_service.dart';
+import 'core/analytics/analytics.dart';
 import 'core/config/firebase_env.dart';
 import 'core/errors/error_observer.dart';
 import 'core/errors/friendly_error.dart';
@@ -34,6 +35,9 @@ Future<void> bootstrap() async {
     handledErrorReporter = (error, stack, reason) =>
         unawaited(FirebaseCrashlytics.instance.recordError(error, stack, reason: reason, fatal: false));
   }
+
+  // Collection is off in the manifests; turn it on only if the person allows it (and not in debug).
+  await applyStoredAnalyticsPreference();
 
   registerBackgroundMessageHandler();
 

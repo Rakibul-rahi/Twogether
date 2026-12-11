@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
+import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/access_gate.dart';
 import '../../../core/widgets/async_value_view.dart';
@@ -119,6 +120,7 @@ Future<void> openIncomingLetter(BuildContext context, WidgetRef ref, Letter l) a
       action: 'open this letter',
     );
     if (!opened) return;
+    ref.read(analyticsProvider).letterOpened();
   }
   if (context.mounted) context.push(Routes.letter(l.id));
 }

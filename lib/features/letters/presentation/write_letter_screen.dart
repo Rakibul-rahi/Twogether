@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../couple/application/couple_providers.dart';
@@ -59,6 +60,7 @@ class _WriteLetterScreenState extends ConsumerState<WriteLetterScreen> {
             unlockType: _unlockType,
             unlockAt: _unlockAt,
           );
+      ref.read(analyticsProvider).letterSent(unlockType: _unlockType.name);
       if (mounted) context.pop();
     } catch (e, st) {
       logHandledError(e, st);
