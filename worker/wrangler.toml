@@ -38,6 +38,6 @@ crons = ["*/15 * * * *"]
 [env.dev.vars]
 FIREBASE_PROJECT_ID = "couple-dev-j9ul6"   # the DEV Firebase project (must never be couple-a988a)
 FIREBASE_CLIENT_EMAIL = ""     # client_email from the DEV project's service-account JSON
-CLOUDINARY_CLOUD_NAME = ""     # dev Cloudinary cloud name
-CLOUDINARY_API_KEY = ""        # dev Cloudinary API key
+CLOUDINARY_CLOUD_NAME = "ddb4m0rqx"   # shared with prod (PO decision); dev uploads are tagged via MEDIA_TAG below
+CLOUDINARY_API_KEY = "567395168416598"   # API key (not secret); the API secret is a wrangler secret
 MEDIA_TAG = "couple-dev"       # dev uploads are tagged, so they can share the production cloud and be found/deleted by tag
