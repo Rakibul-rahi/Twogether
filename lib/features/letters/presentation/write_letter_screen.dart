@@ -43,6 +43,7 @@ class _WriteLetterScreenState extends ConsumerState<WriteLetterScreen> {
     final uid = ref.read(currentUidProvider);
     final partnerId = ref.read(partnerIdProvider);
     if (coupleId == null || uid == null || partnerId == null) return;
+    if (_title.text.trim().isEmpty) return showSnack(context, 'Give the envelope a title');
     if (_body.text.trim().isEmpty) return showSnack(context, 'Write something first');
     if (_unlockType == UnlockType.date && _unlockAt == null) return showSnack(context, 'Pick an unlock date');
 
@@ -103,12 +104,18 @@ class _WriteLetterScreenState extends ConsumerState<WriteLetterScreen> {
               },
             ),
           const SizedBox(height: 16),
-          TextField(controller: _title, decoration: const InputDecoration(labelText: 'Envelope title')),
+          TextField(
+            controller: _title,
+            maxLength: 120, // matches firestore.rules
+            decoration: const InputDecoration(labelText: 'Envelope title'),
+          ),
           const SizedBox(height: 16),
           TextField(
             controller: _body,
             minLines: 10,
             maxLines: null,
+            maxLength: 20000, // matches firestore.rules
+            buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
             decoration: const InputDecoration(hintText: 'Dear…', alignLabelWithHint: true),
           ),
         ],

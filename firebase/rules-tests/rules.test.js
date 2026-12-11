@@ -333,34 +333,195 @@ describe('taps', () => {
   });
 });
 
-// KNOWN GAPS (docs/FIRESTORE_SECURITY.md S1–S4, S8). These assert today's permissive behaviour.
-// When a rules fix lands, flip the assertion and rename the test.
-describe('known gaps (current behaviour, should be tightened)', () => {
+describe('hardening', () => {
+  const Q = 'couples/c1/questions/2026-12-11';
   beforeEach(() => seed((a) => Promise.all([
-    setDoc(doc(a, 'couples/c1/questions/2026-12-11'), { text: 'Q?', answeredBy: ['alice'], revealed: false, createdAt: Timestamp.now() }),
-    setDoc(doc(a, 'couples/c1/questions/2026-12-11/answers/alice'), { text: 'secret', createdAt: Timestamp.now() }),
+    setDoc(doc(a, Q), { text: 'Q?', answeredBy: ['alice'], revealed: false, createdAt: Timestamp.now() }),
+    setDoc(doc(a, `${Q}/answers/alice`), { text: 'secret', createdAt: Timestamp.now() }),
     setDoc(doc(a, 'couples/c1/letters/L1'), { authorId: 'alice', recipientId: 'bob', title: 't', unlockType: 'mood', status: 'opened', createdAt: Timestamp.now() }),
+    setDoc(doc(a, 'couples/c1/letters/L2'), { authorId: 'alice', recipientId: 'bob', title: 't', unlockType: 'mood', status: 'sealed', createdAt: Timestamp.now() }),
     setDoc(doc(a, 'couples/c1/letterContents/L1'), { authorId: 'alice', body: 'original' }),
+    setDoc(doc(a, 'couples/c1/letterContents/L2'), { authorId: 'alice', body: 'original' }),
+    // An envelope whose body doc is missing: a body must not be attachable to it later.
+    setDoc(doc(a, 'couples/c1/letters/L3'), { authorId: 'alice', recipientId: 'bob', title: 't', unlockType: 'mood', status: 'opened', createdAt: Timestamp.now() }),
   ])));
 
-  it('S3: an empty answer is accepted, letting a partner peek', async () => {
+  it('S3: an empty answer is refused', async () => {
     const d = db('bob');
     const b = writeBatch(d);
-    b.update(doc(d, 'couples/c1/questions/2026-12-11'), { answeredBy: ['alice', 'bob'], revealed: true });
-    b.set(doc(d, 'couples/c1/questions/2026-12-11/answers/bob'), { text: '', createdAt: serverTimestamp() });
-    await assertSucceeds(b.commit());
+    b.update(doc(d, Q), { answeredBy: ['alice', 'bob'], revealed: true });
+    b.set(doc(d, `${Q}/answers/bob`), { text: '', createdAt: serverTimestamp() });
+    await assertFails(b.commit());
   });
-  it('S4: the author can delete and rewrite a letter body after it was opened', async () => {
+  it('S2: over-long answers and question text are refused', async () => {
+    const d = db('bob');
+    const b = writeBatch(d);
+    b.update(doc(d, Q), { answeredBy: ['alice', 'bob'], revealed: true });
+    b.set(doc(d, `${Q}/answers/bob`), { text: 'x'.repeat(2001), createdAt: serverTimestamp() });
+    await assertFails(b.commit());
+    await seed();
+    const d2 = db('alice');
+    const b2 = writeBatch(d2);
+    b2.set(doc(d2, Q), { text: 'x'.repeat(301), answeredBy: ['alice'], revealed: false, createdAt: serverTimestamp() });
+    b2.set(doc(d2, `${Q}/answers/alice`), { text: 'ok', createdAt: serverTimestamp() });
+    await assertFails(b2.commit());
+  });
+  it('S11: client-chosen createdAt is refused on answers, taps, moments, letters', async () => {
+    const d = db('bob');
+    const b = writeBatch(d);
+    b.update(doc(d, Q), { answeredBy: ['alice', 'bob'], revealed: true });
+    b.set(doc(d, `${Q}/answers/bob`), { text: 'hi', createdAt: Timestamp.now() });
+    await assertFails(b.commit());
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/taps/t9'), { fromUid: 'alice', createdAt: Timestamp.now() }));
+    const a = db('alice');
+    const l = writeBatch(a);
+    l.set(doc(a, 'couples/c1/letters/L9'), {
+      authorId: 'alice', recipientId: 'bob', title: 't', unlockType: 'mood', unlockAt: null, status: 'sealed', createdAt: Timestamp.now(),
+    });
+    l.set(doc(a, 'couples/c1/letterContents/L9'), { authorId: 'alice', body: 'b' });
+    await assertFails(l.commit());
+  });
+  it('S4: a letter body can never be deleted alone or rewritten; it goes only with an unopened envelope', async () => {
     const d = db('alice');
-    await assertSucceeds(deleteDoc(doc(d, 'couples/c1/letterContents/L1')));
-    await assertSucceeds(setDoc(doc(d, 'couples/c1/letterContents/L1'), { authorId: 'alice', body: 'rewritten' }));
+    await assertFails(deleteDoc(doc(d, 'couples/c1/letterContents/L1')));
+    await assertFails(deleteDoc(doc(d, 'couples/c1/letterContents/L2')));
+    await assertFails(setDoc(doc(d, 'couples/c1/letterContents/L2'), { authorId: 'alice', body: 'rewritten' }));
+    const opened = writeBatch(d);
+    opened.delete(doc(d, 'couples/c1/letters/L1'));
+    opened.delete(doc(d, 'couples/c1/letterContents/L1'));
+    await assertFails(opened.commit());
+    const sealed = writeBatch(d);
+    sealed.delete(doc(d, 'couples/c1/letters/L2'));
+    sealed.delete(doc(d, 'couples/c1/letterContents/L2'));
+    await assertSucceeds(sealed.commit());
   });
+  it('S4: a body cannot be added to an envelope that already exists (e.g. to rewrite an opened letter)', async () => {
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/letterContents/L3'), { authorId: 'alice', body: 'rewritten after opening' }));
+  });
+  it('S4: a body cannot be attached to someone else\'s existing envelope', async () => {
+    await assertFails(setDoc(doc(db('bob'), 'couples/c1/letterContents/L2'), { authorId: 'bob', body: 'forged' }));
+  });
+  it('S1/S2: users reject unknown fields, bad types and out-of-range values', async () => {
+    const me = doc(db('alice'), 'users/alice');
+    await assertFails(updateDoc(me, { anything: 'x' }));
+    await assertFails(updateDoc(me, { displayName: '' }));
+    await assertFails(updateDoc(me, { displayName: 'x'.repeat(61) }));
+    await assertFails(updateDoc(me, { utcOffsetMinutes: 99999 }));
+    await assertFails(updateDoc(me, { utcOffsetMinutes: 'UTC' }));
+    await assertFails(updateDoc(me, { sleepStartMinutes: 1440 }));
+    await assertFails(updateDoc(me, { sleepEndMinutes: -1 }));
+    await assertFails(updateDoc(me, { fcmTokens: 'not-a-list' }));
+    await assertFails(updateDoc(me, { lastActiveAt: Timestamp.now() }));
+    await assertFails(updateDoc(me, { inviteCode: 'bad' }));
+    await assertFails(setDoc(doc(db('erin'), 'users/erin'), { displayName: 'Erin', isAdmin: true }));
+  });
+  it('users: everything the app writes is still accepted', async () => {
+    const me = doc(db('alice'), 'users/alice');
+    await assertSucceeds(updateDoc(me, { utcOffsetMinutes: 330, lastActiveAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(me, { fcmTokens: ['tok2'] }, { merge: true }));
+    await assertSucceeds(updateDoc(me, { displayName: 'Ali', sleepStartMinutes: 1380, sleepEndMinutes: 420 }));
+    await assertSucceeds(updateDoc(me, { fcmTokens: deleteField() }));
+    await assertSucceeds(setDoc(doc(db('erin'), 'users/erin'), {
+      displayName: 'Erin', utcOffsetMinutes: -300, createdAt: serverTimestamp(), lastActiveAt: serverTimestamp(),
+    }));
+  });
+  // Each write gets a fresh moment id so a refusal is always a validation refusal, never "doc already exists".
+  let n = 0;
+  const momentWrite = (over = {}, urlFor) => {
+    const id = `mm${++n}`;
+    const a = db('alice');
+    return setDoc(doc(a, `couples/c1/moments/${id}`), {
+      authorId: 'alice', type: 'photo', storagePath: `couples/c1/moments/${id}/media`, reactions: {}, caption: 'hi',
+      localDateKey: '2026-12-11', localMinutes: 60, createdAt: serverTimestamp(),
+      mediaUrl: urlFor ? urlFor(id) : `https://res.cloudinary.com/demo/image/upload/v1/couples/c1/moments/${id}/media.jpg`,
+      ...over,
+    });
+  };
+  it('moments: mediaUrl must be this moment\'s own Cloudinary asset', async () => {
+    await assertSucceeds(momentWrite());
+    await assertSucceeds(momentWrite({ type: 'video' }, (id) => `https://res.cloudinary.com/demo/video/upload/couples/c1/moments/${id}/media.mp4`));
+    await assertFails(momentWrite({}, () => 'https://res.cloudinary.com/demo/image/upload/v1/couples/c1/moments/OTHER/media.jpg'));
+    await assertFails(momentWrite({}, (id) => `https://res.cloudinary.com/demo/image/upload/v1/couples/c2/moments/${id}/media.jpg`));
+    await assertFails(momentWrite({}, (id) => `https://res.cloudinary.com.evil.example/demo/image/upload/v1/couples/c1/moments/${id}/media.jpg`));
+    await assertFails(momentWrite({}, (id) => `https://res.cloudinary.com/demo/image/upload/v1/couples/c1/moments/${id}/media.jpg?x=1`));
+    await assertFails(momentWrite({}, () => 'https://evil.example/x.jpg'));
+  });
+  it('moments: caption/day/minute/timestamp/extra-field checks', async () => {
+    await assertSucceeds(momentWrite({ caption: null }));
+    await assertSucceeds(momentWrite({ caption: 'x'.repeat(200) }));
+    await assertFails(momentWrite({ caption: 'x'.repeat(201) }));
+    await assertFails(momentWrite({ caption: 5 }));
+    await assertFails(momentWrite({ localDateKey: 'yesterday' }));
+    await assertFails(momentWrite({ localMinutes: 1440 }));
+    await assertFails(momentWrite({ localMinutes: 1.5 }));
+    await assertFails(momentWrite({ createdAt: Timestamp.now() }));
+    await assertFails(momentWrite({ extra: 1 }));
+  });
+  it('moments: reaction value must be a short string; caption edit is bounded', async () => {
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'couples/c1/moments/m1'), {
+      authorId: 'alice', type: 'photo', storagePath: 'couples/c1/moments/m1/media', mediaUrl: 'https://res.cloudinary.com/d/image/upload/couples/c1/moments/m1/media',
+      reactions: {}, localDateKey: '2026-12-11', localMinutes: 1, createdAt: Timestamp.now(),
+    }));
+    const bob = doc(db('bob'), 'couples/c1/moments/m1');
+    await assertFails(updateDoc(bob, { 'reactions.bob': 'x'.repeat(17) }));
+    await assertFails(updateDoc(bob, { 'reactions.bob': 5 }));
+    await assertSucceeds(updateDoc(bob, { 'reactions.bob': '❤️' }));
+    await assertSucceeds(updateDoc(bob, { 'reactions.bob': deleteField() }));
+    await assertFails(updateDoc(doc(db('alice'), 'couples/c1/moments/m1'), { caption: 'x'.repeat(201) }));
+  });
+  it('letters: unknown fields, bad titles and mood letters with a date are refused', async () => {
+    const make = (over) => {
+      const d = db('alice');
+      const b = writeBatch(d);
+      b.set(doc(d, 'couples/c1/letters/L9'), {
+        authorId: 'alice', recipientId: 'bob', title: 'Hi', unlockType: 'mood', unlockAt: null, status: 'sealed', createdAt: serverTimestamp(), ...over,
+      });
+      b.set(doc(d, 'couples/c1/letterContents/L9'), { authorId: 'alice', body: 'b' });
+      return b.commit();
+    };
+    await assertSucceeds(make({}));
+    await seed();
+    await assertFails(make({ extra: 1 }));
+    await assertFails(make({ title: '' }));
+    await assertFails(make({ title: 'x'.repeat(121) }));
+    await assertFails(make({ unlockAt: hours(5) }));
+    const a = db('alice');
+    const empty = writeBatch(a);
+    empty.set(doc(a, 'couples/c1/letters/L8'), {
+      authorId: 'alice', recipientId: 'bob', title: 'Hi', unlockType: 'mood', unlockAt: null, status: 'sealed', createdAt: serverTimestamp(),
+    });
+    empty.set(doc(a, 'couples/c1/letterContents/L8'), { authorId: 'alice', body: '' });
+    await assertFails(empty.commit());
+  });
+  it('couples: visit/anniversary must be a timestamp or null', async () => {
+    const c = doc(db('alice'), 'couples/c1');
+    await assertFails(updateDoc(c, { nextVisitAt: 'tomorrow' }));
+    await assertSucceeds(updateDoc(c, { nextVisitAt: null }));
+    await assertSucceeds(updateDoc(c, { nextVisitAt: hours(24) }));
+  });
+  it('taps: unknown fields are refused', async () => {
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/taps/t1'), { fromUid: 'alice', createdAt: serverTimestamp(), note: 'x' }));
+  });
+  it('D8: once a couple has ended, members lose all access immediately', async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      await updateDoc(doc(c.firestore(), 'couples/c1'), { status: 'ended' });
+      await setDoc(doc(c.firestore(), 'couples/c1/taps/t1'), { fromUid: 'alice', createdAt: Timestamp.now() });
+      await setDoc(doc(c.firestore(), 'couples/c1/moments/m1'), { authorId: 'alice' });
+    });
+    await assertFails(getDoc(doc(db('alice'), 'couples/c1')));
+    await assertFails(getDoc(doc(db('bob'), 'couples/c1/taps/t1')));
+    await assertFails(getDoc(doc(db('alice'), 'couples/c1/moments/m1')));
+    await assertFails(deleteDoc(doc(db('alice'), 'couples/c1/moments/m1')));
+    await assertFails(getDoc(doc(db('alice'), 'couples/c1/letterContents/L1')));
+  });
+});
+
+// KNOWN GAPS still open (docs/FIRESTORE_SECURITY.md S8). This asserts today's behaviour; flip it
+// when tokens move out of the partner-readable user document.
+describe('known gaps (current behaviour, should be tightened)', () => {
+  beforeEach(() => seed());
   it("S8: a partner can read the other's fcmTokens", async () => {
     const snap = await assertSucceeds(getDoc(doc(db('bob'), 'users/alice')));
     if (!snap.data().fcmTokens) throw new Error('expected tokens to be visible today');
   });
-  it('S1: users accept arbitrary extra fields on self-update', async () => {
-    await assertSucceeds(updateDoc(doc(db('alice'), 'users/alice'), { anything: 'x'.repeat(5000) }));
-  });
 });
-

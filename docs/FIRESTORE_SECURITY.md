@@ -2,6 +2,8 @@
 
 File: `firebase/firestore.rules` (rules_version 2). **Rules are the authorization layer**: pairing, answer reveal and letter opening are performed by clients and validated here. The Worker uses a service account and bypasses rules, so it re-checks membership itself.
 
+> Hardened and tested 2026-12-11 (52 emulator tests); **not yet deployed**. Open: S8, S9, rate-limit part of S6, pinning the Cloudinary cloud name (S5).
+>
 > Changing rules requires product-owner approval (CLAUDE.md). Every change must ship with emulator tests.
 
 ## 1. Helper functions
@@ -38,25 +40,25 @@ File: `firebase/firestore.rules` (rules_version 2). **Rules are the authorizatio
 
 ## 3. Known gaps (from the audit) and proposed fixes
 
-**S0 · BUG (found by the new tests, 2026-12-11): the `path(p)` helper is broken.** `function path(p) { return /databases/$(database)/documents/$(p); }` turns `p = 'couples/c1'` into one segment named `couples/c1`, so every `get()`, `getAfter()`, `exists()` and `existsAfter()` that uses it errors and the request is denied. The original rules (`91de3ab`) used direct paths and worked. Proposed fix, no policy change (every call site renamed `path(` to `docPath(`):
+**S0 · BUG (found by the new tests, 2026-12-11), FIXED: the `path(p)` helper was broken.** `function path(p) { return /databases/$(database)/documents/$(p); }` turns `p = 'couples/c1'` into one segment named `couples/c1`, so every `get()`, `getAfter()`, `exists()` and `existsAfter()` that uses it errors and the request is denied. The original rules (`91de3ab`) used direct paths and worked. Proposed fix, no policy change (every call site renamed `path(` to `docPath(`):
 ```
 function docPath(p) { return path('/databases/' + database + '/documents/' + p); }
 ```
-A patched copy passes all 40 tests. **`firestore.rules` is not changed yet: awaiting product-owner approval.** Do not deploy the current file.
+**Fixed 2026-12-11 with product-owner approval** (every call site now uses `docPath`). The rules are **not deployed**: deploy only after your explicit OK, to the dev project first.
 
-| # | Gap | Proposed fix |
+| # | Gap | Status / proposed fix |
 |---|---|---|
-| S1 | No `keys().hasOnly()` on `users` create/update, `moments` create, `letters` create, `taps` create; couple date fields untyped | Add per-collection `validX()` functions with exact key sets and types |
-| S2 | Unbounded strings (`caption`, `title`, `displayName`, question `text`) | Size limits: displayName ≤ 60, caption ≤ 200, title ≤ 120, question text ≤ 300 |
-| S3 | Empty answer allowed → peek at partner's answer | `text.size() > 0` (after trimming on client) |
-| S4 | Author can delete + recreate `letterContents` → rewrite a delivered letter | Content `create` only when the envelope is created in the same write (`!exists(letter) && existsAfter(letter)`); content `delete` only together with envelope delete while unopened |
-| S5 | `mediaUrl` matches any Cloudinary account | Pin to `https://res.cloudinary.com/<cloud>/…/couples/<cid>/moments/<id>/media…` (or store only the public_id and build URLs in-app) |
-| S6 | `taps` unthrottled | `createdAt == request.time`; optional throttle via `users/{uid}.lastTapAt` checked with `request.time > lastTapAt + duration` |
-| S7 | Ended couples still readable/deletable by members for 30 days | Decide: either `isActiveMember` for read (true "lose access") or keep a read-only grace window and say so in the UI |
+| S1 | No `keys().hasOnly()` on `users` create/update, `moments` create, `letters` create, `taps` create; couple date fields untyped | ✅ Done 2026-12-11: exact key sets on users, moments, letters, taps, questions, answers; typed couple dates |
+| S2 | Unbounded strings (`caption`, `title`, `displayName`, question `text`) | ✅ Done: displayName 1-60, caption ≤200, letter title 1-120, body 1-20000, question 1-300, answer 1-2000, reaction ≤16 chars; UI limits mirror them |
+| S3 | Empty answer allowed → peek at partner's answer | ✅ Done: answers need ≥1 character |
+| S4 | Author can delete + recreate `letterContents` → rewrite a delivered letter | ✅ Done: a body can only be created while its envelope does not exist yet, and deleted only together with an unopened envelope |
+| S5 | `mediaUrl` matches any Cloudinary account | 🟡 Done except the cloud name: URL must be `https://res.cloudinary.com/<any>/(image|video)/upload/[v123/]couples/<cid>/moments/<id>/media[.ext]`. Pin `<any>` once the Cloudinary cloud name is known (dev vs prod differ) |
+| S6 | `taps` unthrottled | 🟡 `createdAt == request.time` and key set done; a rate throttle is still open (needs a `lastTapAt` write) |
+| S7 | Ended couples still readable/deletable by members for 30 days | ✅ Done per decision D8: reads/writes of everything under an ended couple are denied immediately |
 | S8 | Partner can read `fcmTokens`, `inviteCode` | Move tokens to `users/{uid}/devices/*` (owner-only); move invite state to `users/{uid}/private/*` |
 | S9 | Invite brute force | Enable **Firebase App Check** (Play Integrity / App Attest) on Firestore; consider 8-char codes |
-| S10 | `moments.create` doesn't verify `localDateKey`/`localMinutes` shape | Regex / range checks |
-| S11 | `createdAt` client-controlled on answers, letters | `== request.time` |
+| S10 | `moments.create` doesn't verify `localDateKey`/`localMinutes` shape | ✅ Done: `localDateKey` regex, `localMinutes` 0-1439 |
+| S11 | `createdAt` client-controlled on answers, letters | ✅ Done: `createdAt == request.time` on answers, questions, taps, moments, letters, users |
 
 ## 4. Testing requirements
 - Suite under `firebase/rules-tests/` using `@firebase/rules-unit-testing` against the Firestore emulator (`firebase emulators:exec`).

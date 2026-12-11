@@ -134,7 +134,12 @@ class SettingsScreen extends ConsumerWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: TextField(controller: c, autofocus: true),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          maxLength: 60, // matches firestore.rules
+          buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(context, c.text), child: const Text('Save')),

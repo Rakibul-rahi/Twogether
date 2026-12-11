@@ -69,6 +69,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     TextFormField(
                       controller: _name,
                       decoration: const InputDecoration(labelText: 'Your name'),
+                      maxLength: 60, // matches firestore.rules
+                      buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
                       textCapitalization: TextCapitalization.words,
                       validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your name' : null,
                     ),
