@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app.dart';
-import 'app/theme.dart';
+import 'core/theme/app_theme.dart';
 import 'core/notifications/push_service.dart';
 import 'core/analytics/analytics.dart';
 import 'core/config/firebase_env.dart';

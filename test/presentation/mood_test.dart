@@ -1,4 +1,5 @@
-import 'package:couple/app/theme.dart';
+import 'package:couple/core/theme/app_theme.dart';
+import 'package:couple/core/theme/mood_theme.dart';
 import 'package:couple/core/analytics/analytics.dart';
 import 'package:couple/features/couple/application/couple_providers.dart';
 import 'package:couple/features/mood/application/mood_providers.dart';
@@ -50,20 +51,26 @@ void main() {
       expect(currentMood(AppUser(id: 'a', mood: 'new-mood', moodUpdatedAt: now), now), isNull);
     });
 
-    test('the app takes the colour of whichever current mood was set last', () {
-      final mine = user('me', mood: 'happy', ago: const Duration(hours: 3));
-      final theirs = user('you', mood: 'sad', ago: const Duration(hours: 1));
-      expect(sharedMood(mine, theirs, now), Mood.sad);
-      expect(sharedMood(user('me', mood: 'happy', ago: const Duration(minutes: 5)), theirs, now), Mood.happy);
-      expect(sharedMood(user('me'), theirs, now), Mood.sad);
-      expect(sharedMood(mine, user('you'), now), Mood.happy);
-      expect(sharedMood(user('me'), user('you'), now), isNull);
-      expect(sharedMood(mine, user('you', mood: 'tired', ago: const Duration(days: 2)), now), Mood.happy);
+    test('every mood has its own look, and the app theme carries it', () {
+      final accents = {for (final m in Mood.values) MoodTheme.forMood(m).accent};
+      expect(accents.length, Mood.values.length);
+      expect(MoodTheme.forMood(null).mood, isNull);
+      for (final m in Mood.values) {
+        final theme = AppTheme.light(MoodTheme.forMood(m));
+        expect(theme.extension<MoodTheme>()!.mood, m);
+        expect(theme.colorScheme.primary, MoodTheme.forMood(m).accent);
+      }
+      // Dark mode lifts the accent so it stays readable on charcoal.
+      expect(MoodTheme.forMood(Mood.angry).accentFor(Brightness.dark), isNot(MoodTheme.forMood(Mood.angry).accent));
     });
 
-    test('every mood gives a different app colour scheme', () {
-      final primaries = {for (final m in Mood.values) AppTheme.light(m.color).colorScheme.primary};
-      expect(primaries.length, Mood.values.length);
+    test('the mood theme blends smoothly between two moods', () {
+      final a = MoodTheme.forMood(Mood.calm), b = MoodTheme.forMood(Mood.angry);
+      expect(a.lerp(b, 0).accent, a.accent);
+      expect(a.lerp(b, 1).accent, b.accent);
+      final mid = a.lerp(b, 0.5);
+      expect(mid.accent, isNot(a.accent));
+      expect(mid.accent, isNot(b.accent));
     });
   });
 
@@ -79,7 +86,7 @@ void main() {
       return c;
     }
 
-    test('the partner mood reaches the app colour; unpaired stays rose', () async {
+    test('only the partner mood colours the app; yours does not; unpaired stays neutral', () async {
       final fresh = DateTime.now();
       AppUser u(String id, String? mood) => AppUser(id: id, mood: mood, moodUpdatedAt: mood == null ? null : fresh);
       final paired = make(me: u('me', null), partner: u('you', 'calm'));
@@ -88,6 +95,13 @@ void main() {
       expect(paired.read(partnerMoodProvider), Mood.calm);
       expect(paired.read(myMoodProvider), isNull);
       expect(paired.read(appMoodProvider), Mood.calm);
+
+      final mineOnly = make(me: u('me', 'happy'), partner: u('you', null));
+      mineOnly.listen(appMoodProvider, (_, _) {});
+      mineOnly.listen(myMoodProvider, (_, _) {});
+      await pumpEventQueue();
+      expect(mineOnly.read(myMoodProvider), Mood.happy);
+      expect(mineOnly.read(appMoodProvider), isNull);
 
       final alone = make(coupleId: null, me: u('me', 'happy'), partner: u('you', 'calm'));
       alone.listen(appMoodProvider, (_, _) {});

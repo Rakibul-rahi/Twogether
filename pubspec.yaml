@@ -53,6 +53,7 @@ dependencies:
   app_links: ^7.2.2
   shared_preferences: ^2.5.6
   http: ^1.2.2
+  flutter_animate: ^4.5.2
 
 dev_dependencies:
   flutter_test:
@@ -80,6 +81,15 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Bundled variable fonts (SIL Open Font License, see assets/fonts/OFL-*.txt): no network, no Google requests.
+  fonts:
+    - family: Fraunces
+      fonts:
+        - asset: assets/fonts/Fraunces.ttf
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

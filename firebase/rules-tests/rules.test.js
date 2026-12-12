@@ -57,11 +57,13 @@ describe('users', () => {
     await assertSucceeds(updateDoc(me, { lastActiveAt: serverTimestamp() }));
     // Changing it again, and clearing it.
     await assertSucceeds(updateDoc(me, { mood: 'sad', moodUpdatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(me, { mood: 'angry', moodUpdatedAt: serverTimestamp() }));
     await assertSucceeds(updateDoc(me, { mood: deleteField(), moodUpdatedAt: deleteField() }));
   });
   it('mood: unknown values, client clocks, half-updates and other people are refused', async () => {
     const me = doc(db('alice'), 'users/alice');
     await assertFails(updateDoc(me, { mood: 'furious', moodUpdatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(me, { mood: 'stressed', moodUpdatedAt: serverTimestamp() })); // retired
     await assertFails(updateDoc(me, { mood: 'happy', moodUpdatedAt: Timestamp.now() }));
     await assertFails(updateDoc(me, { mood: 'happy' }));
     await assertFails(updateDoc(me, { moodUpdatedAt: serverTimestamp() }));

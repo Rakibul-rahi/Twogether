@@ -84,7 +84,7 @@ service cloud.firestore {
         return d.keys().hasOnly(['displayName', 'photoUrl', 'utcOffsetMinutes', 'sleepStartMinutes', 'sleepEndMinutes',
                                  'createdAt', 'lastActiveAt', 'fcmTokens', 'coupleId',
                                  'inviteCode', 'inviteExpiresAt', 'inviteHasLetter', 'mood', 'moodUpdatedAt'])
-          && (!('mood' in d) || d.mood in ['happy', 'loved', 'excited', 'calm', 'tired', 'missing', 'sad', 'stressed'])
+          && (!('mood' in d) || d.mood in ['happy', 'loved', 'excited', 'calm', 'tired', 'missing', 'sad', 'angry'])
           && (!('mood' in d) || ('moodUpdatedAt' in d))
           && (!('moodUpdatedAt' in d) || ('mood' in d && d.moodUpdatedAt is timestamp))
           && (!('displayName' in d) || isStr(d.displayName, 1, 60))

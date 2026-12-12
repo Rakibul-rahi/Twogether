@@ -68,5 +68,5 @@ function docPath(p) { return path('/databases/' + database + '/documents/' + p);
 ## 5. Deployment
 `firebase deploy --only firestore:rules` and `firestore:indexes` — **only with product-owner approval**, staging project first.
 
-## Mood (added 2026-12-12, local only: NOT deployed)
-`users/{uid}` accepts `mood` (allow-listed key) together with `moodUpdatedAt` (must equal `request.time` when written). The partner can already read the profile. Covered by two rules tests (58 total). Deploying this rules change needs PO approval (dev first); the app works against old rules except that saving a mood is refused.
+## Mood (added 2026-12-12; dev deployed, prod NOT deployed)
+`users/{uid}` accepts `mood` (allow-listed key) together with `moodUpdatedAt` (must equal `request.time` when written). The partner can already read the profile. Allowed moods: happy, loved, calm, tired, sad, excited, missing, angry (stressed was retired before any release). Covered by two rules tests (58 total). Deploying this rules change needs PO approval (dev first); the app works against old rules except that saving a mood is refused.

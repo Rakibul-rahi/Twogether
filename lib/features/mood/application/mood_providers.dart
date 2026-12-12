@@ -17,10 +17,9 @@ final myMoodProvider = Provider<Mood?>((ref) {
   return currentMood(ref.watch(currentUserProfileProvider).value, now);
 });
 
-/// The mood that colours the whole app, or null for the normal rose theme.
+/// The mood that colours the whole app: the partner's current mood (your own is shown as a chip,
+/// never as the app colour). Null, meaning the neutral look, when unpaired or when they have none.
 final appMoodProvider = Provider<Mood?>((ref) {
-  final now = ref.watch(clockProvider).value ?? DateTime.now();
-  final paired = ref.watch(currentCoupleIdProvider) != null;
-  if (!paired) return null;
-  return sharedMood(ref.watch(currentUserProfileProvider).value, ref.watch(partnerProfileProvider).value, now);
+  if (ref.watch(currentCoupleIdProvider) == null) return null;
+  return ref.watch(partnerMoodProvider);
 });
