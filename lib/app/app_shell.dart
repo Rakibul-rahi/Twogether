@@ -3,7 +3,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/analytics/analytics.dart';
+import '../core/notifications/love_alert.dart';
 import '../core/notifications/push_service.dart';
+import '../features/couple/application/couple_providers.dart';
+import '../features/love/application/love_providers.dart';
+import '../features/love/presentation/love_banner.dart';
 import '../features/home_widget/home_widget_sync.dart';
 import '../features/profile/application/profile_providers.dart';
 
@@ -22,6 +26,14 @@ class AppShell extends ConsumerWidget {
     ref.watch(pushSetupProvider);
     ref.watch(presenceHeartbeatProvider);
     ref.watch(homeWidgetSyncProvider);
+
+    // Love from the partner while the app is open: heartbeat + sound, and a banner for 5 seconds.
+    ref.listen(incomingTapProvider, (_, next) {
+      if (!next.hasValue) return;
+      final name = ref.read(partnerProfileProvider).value?.firstName ?? 'Your partner';
+      playLoveAlert();
+      showLoveBanner(context, ref.read(loveMessagesProvider).next(name));
+    });
 
     return Scaffold(
       body: shell,

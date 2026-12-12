@@ -1,6 +1,5 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/profile/application/profile_providers.dart';
@@ -14,8 +13,7 @@ Future<void> _onBackgroundMessage(RemoteMessage message) async {
 void registerBackgroundMessageHandler() =>
     FirebaseMessaging.onBackgroundMessage(_onBackgroundMessage);
 
-/// Asks for permission, registers this device's FCM token under users/{uid}/devices, and buzzes on a
-/// "thinking of you" tap received while the app is open.
+/// Asks for permission and registers this device's FCM token under users/{uid}/devices.
 final pushSetupProvider = Provider<void>((ref) {
   final messaging = ref.watch(messagingProvider);
   final repo = ref.watch(userRepositoryProvider);
@@ -34,11 +32,9 @@ final pushSetupProvider = Provider<void>((ref) {
   setup().catchError((Object e) => debugPrint('Push setup failed: $e'));
   // ignore: deprecated_member_use
   final refreshSub = messaging.onTokenRefresh.listen((t) => repo.registerDevice(uid, t));
-  final messageSub = FirebaseMessaging.onMessage.listen((m) {
-    if (m.data['type'] == 'tap') HapticFeedback.heavyImpact();
-  });
+  // Love received while the app is open is handled by the in-app banner (features/love), which
+  // listens to Firestore directly: it doesn't depend on a push arriving.
   ref.onDispose(() {
     refreshSub.cancel();
-    messageSub.cancel();
   });
 });
