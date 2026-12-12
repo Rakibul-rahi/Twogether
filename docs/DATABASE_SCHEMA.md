@@ -75,3 +75,9 @@ Model: `Couple`.
 - `couples/{cid}/messages/{messageId}`: `authorId`, `type` (`text`|`image`), `text?`, `mediaPublicId?`, `createdAt`, `replyTo?`, `reactions`, `deletedAt?`. Read state in `couples/{cid}/chatState/{uid}` { `lastReadAt` } to avoid per-message writes.
 - `couples/{cid}/milestones/{id}` for Memories.
 - Firestore TTL policy on `invites.expiresAt` + `taps.createdAt` (verify availability on the Spark plan before relying on it; otherwise the Worker cron deletes them).
+
+## Albums, album photos and timeline milestones (added 2026-12-12)
+`couples/{cid}/albums/{albumId}`: `name` (1-60), `createdBy`, `createdAt`. Either partner may create, rename (name only) and delete.
+`couples/{cid}/albums/{albumId}/photos/{photoId}`: `authorId`, `mediaPath` (= `couples/{cid}/albums/{albumId}/{photoId}`, the Cloudinary public id), `mediaUrl` (must be that asset's Cloudinary image URL), `caption?` (<=200), `createdAt`. Either partner reads/adds/deletes; only the author edits the caption. Photos only (no video), 10 MB max.
+`couples/{cid}/milestones/{id}`: `title` (1-80), `date` (timestamp), `note?` (<=1000), `photoUrl?` (a Cloudinary image of one of this couple's album photos), `createdBy`, `createdAt`. Either partner adds, edits (not createdBy/createdAt) and deletes.
+The timeline also shows `couples.relationshipStart` ("We became a couple") and a future `nextVisitAt`; neither is stored as a milestone.

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/text_prompt.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/moments_providers.dart';
 import '../domain/moment.dart';
@@ -69,22 +70,5 @@ Future<void> addMoment(BuildContext context, WidgetRef ref) async {
   }
 }
 
-Future<String?> _askCaption(BuildContext context) {
-  final controller = TextEditingController();
-  return showDialog<String>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Add a caption'),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        maxLength: 200,
-        decoration: const InputDecoration(hintText: 'What\'s happening?'),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Share')),
-      ],
-    ),
-  ).whenComplete(controller.dispose);
-}
+Future<String?> _askCaption(BuildContext context) =>
+    promptText(context, title: 'Add a caption', confirm: 'Share', hint: 'What\'s happening?', maxLength: 200, allowEmpty: true);

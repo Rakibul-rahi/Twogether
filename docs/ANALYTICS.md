@@ -22,6 +22,9 @@ Firebase Analytics, privacy first. Code: `lib/core/analytics/analytics.dart`. Te
 | `moment_shared` | `type` ∈ `photo`,`video`; `has_caption` 0/1 | moment saved |
 | `tap_sent` | – | "Thinking of you" sent |
 | `mood_set` | – | A mood was set (which mood is never sent) |
+| `album_created` | – | A shared album was created (names are never sent) |
+| `album_photo_added` | – | A photo was added to an album |
+| `milestone_added` | – | A timeline milestone was added |
 | `answer_submitted` | – | daily answer saved |
 | `letter_sent` | `unlock_type` ∈ `mood`,`date` | letter sealed and sent |
 | `letter_opened` | – | recipient opened a letter |

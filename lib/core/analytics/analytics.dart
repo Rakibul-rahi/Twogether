@@ -47,6 +47,9 @@ class AppAnalytics {
       _log('moment_shared', {'type': _oneOf(type, {'photo', 'video'}), 'has_caption': _flag(hasCaption)});
   void tapSent() => _log('tap_sent');
   void moodSet() => _log('mood_set');
+  void albumCreated() => _log('album_created');
+  void albumPhotoAdded() => _log('album_photo_added');
+  void milestoneAdded() => _log('milestone_added');
   void answerSubmitted() => _log('answer_submitted');
   void letterSent({required String unlockType}) => _log('letter_sent', {'unlock_type': _oneOf(unlockType, {'mood', 'date'})});
   void letterOpened() => _log('letter_opened');

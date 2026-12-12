@@ -211,6 +211,52 @@ describe("POST /media/sign", () => {
   });
 });
 
+describe("POST /media/sign for album photos", () => {
+  const sign = async (body: object, uid = "alice") => call(await post("/media/sign", { coupleId: "c1", ...body }, { uid }));
+
+  it("signs an image upload to the album path (client-supplied ids and types cannot change it)", async () => {
+    const out = await json(await sign({ albumId: "a1", photoId: "p1", type: "video", publicId: "x/y" }));
+    expect(out.uploadUrl).toBe("https://api.cloudinary.com/v1_1/demo-cloud/image/upload");
+    expect(out.fields.public_id).toBe("couples/c1/albums/a1/p1");
+    expect(out.fields.signature).toBe(await sha1Hex(`overwrite=false&public_id=couples/c1/albums/a1/p1&timestamp=${out.fields.timestamp}super-secret`));
+  });
+
+  it("is tagged in dev like moments", async () => {
+    const res = await worker.fetch!((await post("/media/sign", { coupleId: "c1", albumId: "a1", photoId: "p1" })) as any, { ...env, MEDIA_TAG: "couple-dev" }, {} as ExecutionContext);
+    expect((await json(res)).fields.tags).toBe("couple-dev");
+  });
+
+  it("refuses outsiders, ended couples and path tricks", async () => {
+    expect((await sign({ albumId: "a1", photoId: "p1" }, "mallory")).status).toBe(403);
+    expect((await sign({ albumId: "../x", photoId: "p1" })).status).toBe(400);
+    expect((await sign({ albumId: "a1", photoId: "p/1" })).status).toBe(400);
+    expect((await sign({ albumId: "a1" })).status).toBe(400);
+    pairedCouple(backend, "ended");
+    expect((await sign({ albumId: "a1", photoId: "p1" })).status).toBe(403);
+  });
+});
+
+describe("POST /media/delete for album photos", () => {
+  const del = async (body: object, uid = "alice") => call(await post("/media/delete", { coupleId: "c1", ...body }, { uid }));
+
+  it("either partner can delete an album photo's media (image resource)", async () => {
+    backend.set("couples/c1/albums/a1/photos/p1", { authorId: "alice", mediaPath: "couples/c1/albums/a1/p1" });
+    expect((await del({ albumId: "a1", photoId: "p1" }, "bob")).status).toBe(200);
+    const [destroy] = backend.cloudinary();
+    expect(destroy.url).toBe("https://api.cloudinary.com/v1_1/demo-cloud/image/destroy");
+    expect((destroy.body as Record<string, string>).public_id).toBe("couples/c1/albums/a1/p1");
+  });
+
+  it("outsiders are refused; a missing photo is a no-op; a path outside the album area is never destroyed", async () => {
+    backend.set("couples/c1/albums/a1/photos/p1", { authorId: "alice", mediaPath: "couples/c1/albums/a1/p1" });
+    expect((await del({ albumId: "a1", photoId: "p1" }, "mallory")).status).toBe(403);
+    expect((await del({ albumId: "a1", photoId: "ghost" })).status).toBe(200);
+    backend.set("couples/c1/albums/a1/photos/p2", { authorId: "alice", mediaPath: "couples/OTHER/albums/a1/p2" });
+    expect((await del({ albumId: "a1", photoId: "p2" })).status).toBe(403);
+    expect(backend.cloudinary()).toHaveLength(0);
+  });
+});
+
 describe("POST /media/delete", () => {
   const del = async (momentId: string, uid = "alice") => call(await post("/media/delete", { coupleId: "c1", momentId }, { uid }));
 

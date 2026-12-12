@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/album/presentation/album_detail_screen.dart';
+import '../features/album/presentation/albums_screen.dart';
 import '../features/auth/application/auth_providers.dart';
 import '../features/auth/presentation/sign_in_screen.dart';
 import '../features/home/presentation/home_screen.dart';
@@ -12,6 +14,7 @@ import '../features/moments/presentation/our_day_screen.dart';
 import '../features/pairing/presentation/pairing_screen.dart';
 import '../features/profile/application/profile_providers.dart';
 import '../features/settings/presentation/settings_screen.dart';
+import '../features/timeline/presentation/timeline_screen.dart';
 import '../features/together/presentation/together_screen.dart';
 import 'app_shell.dart';
 
@@ -26,6 +29,9 @@ abstract final class Routes {
   static const letters = '/letters';
   static const writeLetter = '/letters/new';
   static const settings = '/settings';
+  static const albums = '/albums';
+  static const timeline = '/timeline';
+  static String album(String id) => '/albums/$id';
   static String letter(String id) => '/letters/$id';
 }
 
@@ -57,7 +63,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (profile.isLoading) return null;
       final paired = profile.value?.coupleId != null;
       if (paired && loc == Routes.pair) return Routes.home;
-      if (!paired && loc.startsWith('${Routes.letters}/')) return Routes.pair;
+      if (!paired && (loc.startsWith('${Routes.letters}/') || loc.startsWith(Routes.albums) || loc == Routes.timeline)) {
+        return Routes.pair;
+      }
       return null;
     },
     routes: [
@@ -68,6 +76,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: Routes.pair, builder: (_, _) => const PairingScreen()),
       GoRoute(path: Routes.settings, builder: (_, _) => const SettingsScreen()),
+      GoRoute(
+        path: Routes.albums,
+        builder: (_, _) => const AlbumsScreen(),
+        routes: [
+          GoRoute(path: ':id', builder: (_, state) => AlbumDetailScreen(albumId: state.pathParameters['id']!)),
+        ],
+      ),
+      GoRoute(path: Routes.timeline, builder: (_, _) => const TimelineScreen()),
       GoRoute(path: Routes.writeLetter, builder: (_, _) => const WriteLetterScreen()),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AppShell(shell: shell),

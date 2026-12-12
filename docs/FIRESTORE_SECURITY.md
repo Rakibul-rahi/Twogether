@@ -70,3 +70,7 @@ function docPath(p) { return path('/databases/' + database + '/documents/' + p);
 
 ## Mood (added 2026-12-12; dev deployed, prod NOT deployed)
 `users/{uid}` accepts `mood` (allow-listed key) together with `moodUpdatedAt` (must equal `request.time` when written). The partner can already read the profile. Allowed moods: happy, loved, calm, tired, sad, excited, missing, angry (stressed was retired before any release). Covered by two rules tests (58 total). Deploying this rules change needs PO approval (dev first); the app works against old rules except that saving a mood is refused.
+
+## Albums and timeline (added 2026-12-12; dev deployed, prod NOT deployed)
+Rules for `albums`, `albums/*/photos` and `milestones` (see DATABASE_SCHEMA.md): active members only, exact key sets and bounds, server timestamps, photo media path/URL pinned to the photo's own id, milestone photo URL pinned to this couple's album area. Shared-space choice: either partner can delete any album or photo (author-only caption edits). 5 rules tests; mutation-checked (removing the album-exists check and making delete author-only both fail tests).
+Worker: `/media/sign` and `/media/delete` accept `{albumId, photoId}` (image only; delete refuses a mediaPath outside `couples/{cid}/albums/`). Deployed to dev only.

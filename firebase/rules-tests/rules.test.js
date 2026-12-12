@@ -238,6 +238,83 @@ describe('moments', () => {
   });
 });
 
+describe('albums and timeline', () => {
+  const photoUrl = (aid = 'a1', pid = 'p1') => `https://res.cloudinary.com/demo/image/upload/v1/couples/c1/albums/${aid}/${pid}.jpg`;
+  const photo = (over = {}) => ({
+    authorId: 'alice', mediaPath: 'couples/c1/albums/a1/p1', mediaUrl: photoUrl(), caption: null, createdAt: serverTimestamp(), ...over,
+  });
+  const seedAlbum = () => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'couples/c1/albums/a1'), { name: 'Paris', createdBy: 'alice', createdAt: Timestamp.now() }));
+  beforeEach(() => seed());
+
+  it('either partner creates and renames an album; outsiders and bad names are refused', async () => {
+    await assertSucceeds(setDoc(doc(db('alice'), 'couples/c1/albums/a1'), { name: 'Paris', createdBy: 'alice', createdAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(db('bob'), 'couples/c1/albums/a1'), { name: 'Paris 2026' }));
+    await assertFails(updateDoc(doc(db('bob'), 'couples/c1/albums/a1'), { name: '' }));
+    await assertFails(updateDoc(doc(db('bob'), 'couples/c1/albums/a1'), { createdBy: 'bob' }));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/albums/a2'), { name: 'x'.repeat(61), createdBy: 'alice', createdAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/albums/a3'), { name: 'Hi', createdBy: 'bob', createdAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/albums/a4'), { name: 'Hi', createdBy: 'alice', createdAt: serverTimestamp(), extra: 1 }));
+    await assertFails(setDoc(doc(db('carol'), 'couples/c1/albums/a5'), { name: 'Hi', createdBy: 'carol', createdAt: serverTimestamp() }));
+    await assertFails(getDoc(doc(db('carol'), 'couples/c1/albums/a1')));
+    await assertSucceeds(getDoc(doc(db('bob'), 'couples/c1/albums/a1')));
+    await assertSucceeds(deleteDoc(doc(db('bob'), 'couples/c1/albums/a1')));
+  });
+
+  it('photos: valid add, exact media path and URL, caption limit, album must exist', async () => {
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/albums/a1/photos/p1'), photo())); // no album yet
+    await seedAlbum();
+    const p = (id) => doc(db('alice'), `couples/c1/albums/a1/photos/${id}`);
+    await assertSucceeds(setDoc(p('p1'), photo({ caption: 'Eiffel' })));
+    await assertFails(setDoc(p('p2'), photo({ authorId: 'bob' })));
+    await assertFails(setDoc(p('p2'), photo({ mediaPath: 'couples/c1/albums/a1/other' })));
+    await assertFails(setDoc(p('p2'), photo({ mediaUrl: photoUrl('a1', 'other') })));
+    await assertFails(setDoc(p('p2'), photo({ mediaUrl: 'https://evil.example/x.jpg' })));
+    await assertFails(setDoc(p('p2'), photo({ mediaUrl: 'https://res.cloudinary.com/demo/video/upload/v1/couples/c1/albums/a1/p2.mp4', mediaPath: 'couples/c1/albums/a1/p2' })));
+    await assertFails(setDoc(p('p2'), photo({ mediaPath: 'couples/c1/albums/a1/p2', mediaUrl: photoUrl('a1', 'p2'), caption: 'x'.repeat(201) })));
+    await assertFails(setDoc(p('p2'), photo({ mediaPath: 'couples/c1/albums/a1/p2', mediaUrl: photoUrl('a1', 'p2'), createdAt: Timestamp.now() })));
+    await assertFails(setDoc(doc(db('carol'), 'couples/c1/albums/a1/photos/p9'), photo({ authorId: 'carol' })));
+  });
+
+  it('photos: partner reads; only the author edits the caption; either partner can delete', async () => {
+    await seedAlbum();
+    await setDoc(doc(db('alice'), 'couples/c1/albums/a1/photos/p1'), photo());
+    await assertSucceeds(getDoc(doc(db('bob'), 'couples/c1/albums/a1/photos/p1')));
+    await assertFails(getDoc(doc(db('carol'), 'couples/c1/albums/a1/photos/p1')));
+    await assertSucceeds(updateDoc(doc(db('alice'), 'couples/c1/albums/a1/photos/p1'), { caption: 'Us' }));
+    await assertFails(updateDoc(doc(db('bob'), 'couples/c1/albums/a1/photos/p1'), { caption: 'hijack' }));
+    await assertFails(updateDoc(doc(db('alice'), 'couples/c1/albums/a1/photos/p1'), { mediaUrl: photoUrl('a1', 'zz') }));
+    await assertFails(deleteDoc(doc(db('carol'), 'couples/c1/albums/a1/photos/p1')));
+    await assertSucceeds(deleteDoc(doc(db('bob'), 'couples/c1/albums/a1/photos/p1')));
+  });
+
+  it('timeline: either partner adds, edits and removes milestones; shape is enforced', async () => {
+    const ms = (over = {}) => ({ title: 'First date', date: Timestamp.fromDate(new Date('2024-02-14')), note: 'Coffee', photoUrl: null, createdBy: 'alice', createdAt: serverTimestamp(), ...over });
+    await assertSucceeds(setDoc(doc(db('alice'), 'couples/c1/milestones/m1'), ms()));
+    await assertSucceeds(setDoc(doc(db('alice'), 'couples/c1/milestones/m2'), ms({ photoUrl: photoUrl() })));
+    await assertSucceeds(updateDoc(doc(db('bob'), 'couples/c1/milestones/m1'), { title: 'Our first date', note: null }));
+    await assertFails(updateDoc(doc(db('bob'), 'couples/c1/milestones/m1'), { createdBy: 'bob' }));
+    await assertFails(updateDoc(doc(db('bob'), 'couples/c1/milestones/m1'), { title: '' }));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/milestones/m3'), ms({ title: 'x'.repeat(81) })));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/milestones/m3'), ms({ date: '2024-02-14' })));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/milestones/m3'), ms({ note: 'x'.repeat(1001) })));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/milestones/m3'), ms({ photoUrl: 'https://evil.example/a.jpg' })));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/milestones/m3'), ms({ photoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/couples/OTHER/albums/a/p.jpg' })));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/milestones/m3'), ms({ createdBy: 'bob' })));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/milestones/m3'), ms({ extra: 1 })));
+    await assertFails(setDoc(doc(db('carol'), 'couples/c1/milestones/m4'), ms({ createdBy: 'carol' })));
+    await assertFails(getDoc(doc(db('carol'), 'couples/c1/milestones/m1')));
+    await assertSucceeds(deleteDoc(doc(db('bob'), 'couples/c1/milestones/m1')));
+  });
+
+  it('writes are refused once the couple has ended', async () => {
+    await seedAlbum();
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), 'couples/c1'), { status: 'ended' }));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/albums/a1/photos/p1'), photo()));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/milestones/m1'), { title: 'x', date: Timestamp.now(), createdBy: 'alice', createdAt: serverTimestamp() }));
+    await assertFails(getDoc(doc(db('alice'), 'couples/c1/albums/a1')));
+  });
+});
+
 describe('letters (Open When)', () => {
   const envelope = (over = {}) => ({
     authorId: 'alice', recipientId: 'bob', title: 'Open when you miss me', unlockType: 'mood', unlockAt: null,

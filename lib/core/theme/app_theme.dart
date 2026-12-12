@@ -136,7 +136,8 @@ abstract final class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: dark ? AppColors.darkSurfaceRaised : surface,
+        // On a white card a white field would vanish: tint it with the accent.
+        fillColor: dark ? AppColors.darkSurfaceRaised : Color.alphaBlend(accent.withValues(alpha: 0.07), surface),
         border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(AppRadius.input)), borderSide: BorderSide.none),
         enabledBorder: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(AppRadius.input)), borderSide: BorderSide.none),
         focusedBorder: OutlineInputBorder(

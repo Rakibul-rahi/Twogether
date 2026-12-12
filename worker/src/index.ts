@@ -10,6 +10,8 @@ import { firstName, notifyUser } from "./push";
  *   POST /notify        { coupleId, event, id? }      push to the partner after an action
  *   POST /media/sign    { coupleId, momentId, type }  signature for a direct Cloudinary upload
  *   POST /media/delete  { coupleId, momentId }        delete a moment's media (author only)
+ *   POST /media/sign    { coupleId, albumId, photoId }   same, for an album photo (always an image)
+ *   POST /media/delete  { coupleId, albumId, photoId }   delete an album photo's media (either partner)
  *   POST /couple/reconnect { code }                   re-open the space of two people who unpaired < 30 days ago
  *   cron every 15 min                                 unlock due letters, purge ended couples
  */
@@ -30,8 +32,8 @@ export default {
 
       let result: unknown = { ok: true };
       if (route === "/notify") await handleNotify(env, db, couple, uid, str(body.event, "event"), body.id);
-      else if (route === "/media/sign") result = await handleSign(env, couple, str(body.momentId, "momentId"), body.type);
-      else if (route === "/media/delete") await handleDelete(env, db, coupleId, uid, str(body.momentId, "momentId"));
+      else if (route === "/media/sign") result = await handleSign(env, couple, body);
+      else if (route === "/media/delete") await handleDelete(env, db, coupleId, uid, body);
       else throw new HttpError(404, "Not found");
 
       return Response.json(result);
@@ -193,15 +195,33 @@ async function handleNotify(env: Env, db: Firestore, couple: Doc, uid: string, e
   }
 }
 
-async function handleSign(env: Env, couple: Doc, momentId: string, type: unknown) {
+async function handleSign(env: Env, couple: Doc, body: Record<string, unknown>) {
   if (couple.status !== "active") throw new HttpError(403, "Couple is not active");
-  const resourceType: ResourceType = type === "video" ? "video" : "image";
+  // Album photo. The path must match the mediaPath the Firestore rules require on the photo document.
+  if (body.albumId !== undefined) {
+    const albumId = str(body.albumId, "albumId");
+    const photoId = str(body.photoId, "photoId");
+    return signUpload(env, `couples/${couple._id}/albums/${albumId}/${photoId}`, "image");
+  }
+  const momentId = str(body.momentId, "momentId");
+  const resourceType: ResourceType = body.type === "video" ? "video" : "image";
   // Must match the storagePath the Firestore rules require on the moment document.
   return signUpload(env, `couples/${couple._id}/moments/${momentId}/media`, resourceType);
 }
 
-async function handleDelete(env: Env, db: Firestore, coupleId: string, uid: string, momentId: string) {
-  const moment = await db.get(`couples/${coupleId}/moments/${momentId}`);
+async function handleDelete(env: Env, db: Firestore, coupleId: string, uid: string, body: Record<string, unknown>) {
+  if (body.albumId !== undefined) {
+    // Album photos are shared: either partner (already verified as a member) may delete them.
+    const albumId = str(body.albumId, "albumId");
+    const photoId = str(body.photoId, "photoId");
+    const photo = await db.get(`couples/${coupleId}/albums/${albumId}/photos/${photoId}`);
+    if (!photo) return;
+    const path = photo.mediaPath as string;
+    if (!path.startsWith(`couples/${coupleId}/albums/`)) throw new HttpError(403, "Not an album photo");
+    await destroy(env, path, "image");
+    return;
+  }
+  const moment = await db.get(`couples/${coupleId}/moments/${str(body.momentId, "momentId")}`);
   if (!moment) return;
   if (moment.authorId !== uid) throw new HttpError(403, "Not your moment");
   await destroy(env, moment.storagePath as string, moment.type === "video" ? "video" : "image");

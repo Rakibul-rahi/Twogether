@@ -7,6 +7,10 @@ abstract final class FirestorePaths {
   static String device(String uid, String token) => 'users/$uid/devices/$token';
   static String couple(String coupleId) => 'couples/$coupleId';
   static String moments(String coupleId) => 'couples/$coupleId/moments';
+  static String albums(String coupleId) => 'couples/$coupleId/albums';
+  static String album(String coupleId, String albumId) => 'couples/$coupleId/albums/$albumId';
+  static String albumPhotos(String coupleId, String albumId) => 'couples/$coupleId/albums/$albumId/photos';
+  static String milestones(String coupleId) => 'couples/$coupleId/milestones';
   static String letters(String coupleId) => 'couples/$coupleId/letters';
   static String letterContent(String coupleId, String letterId) =>
       'couples/$coupleId/letterContents/$letterId';
@@ -20,4 +24,8 @@ abstract final class FirestorePaths {
 
   /// Cloudinary public_id of a moment's photo/video (the Worker signs uploads only for this path).
   static String momentMedia(String coupleId, String momentId) => 'couples/$coupleId/moments/$momentId/media';
+
+  /// Cloudinary public_id of an album photo (the Worker signs uploads only for this path).
+  static String albumPhotoMedia(String coupleId, String albumId, String photoId) =>
+      'couples/$coupleId/albums/$albumId/$photoId';
 }

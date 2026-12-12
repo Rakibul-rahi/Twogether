@@ -25,6 +25,9 @@ void main() {
       ..momentShared(type: 'video', hasCaption: true)
       ..tapSent()
       ..moodSet()
+      ..albumCreated()
+      ..albumPhotoAdded()
+      ..milestoneAdded()
       ..answerSubmitted()
       ..letterSent(unlockType: 'date')
       ..letterOpened();
@@ -39,6 +42,9 @@ void main() {
       ev('moment_shared', {'type': 'video', 'has_caption': 1}),
       ev('tap_sent'),
       ev('mood_set'),
+      ev('album_created'),
+      ev('album_photo_added'),
+      ev('milestone_added'),
       ev('answer_submitted'),
       ev('letter_sent', {'unlock_type': 'date'}),
       ev('letter_opened'),

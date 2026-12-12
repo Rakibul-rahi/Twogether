@@ -10,7 +10,7 @@ import { randomBytes } from 'node:crypto';
 import { initializeApp } from 'firebase/app';
 import { createUserWithEmailAndPassword, deleteUser, getAuth, signOut } from 'firebase/auth';
 import {
-  Timestamp, addDoc, collection, deleteField, doc, getDoc, getFirestore, runTransaction, serverTimestamp, setDoc, writeBatch,
+  Timestamp, addDoc, collection, deleteDoc, deleteField, doc, getDoc, getFirestore, runTransaction, serverTimestamp, setDoc, writeBatch,
 } from 'firebase/firestore';
 
 const DEV_PROJECT = 'couple-dev-j9ul6';
@@ -123,6 +123,54 @@ try {
     note('/notify moment (author) -> 200', r.status === 200, `${r.status} ${JSON.stringify(r.json)}`);
     r = await call(B, '/media/delete', { coupleId: cid, momentId });
     note("the partner cannot delete the author's media -> 403", r.status === 403, `${r.status}`);
+  }
+
+  // ---- shared albums + timeline: real signed upload, real URL against the rules, either partner deletes ----
+  {
+    const albumRef = doc(collection(A.db, `couples/${cid}/albums`));
+    const photoRef = doc(collection(A.db, `couples/${cid}/albums/${albumRef.id}/photos`));
+    r = await call(C, '/media/sign', { coupleId: cid, albumId: albumRef.id, photoId: photoRef.id });
+    note('album: an outsider cannot sign an album upload -> 403', r.status === 403, `${r.status}`);
+    r = await call(A, '/media/sign', { coupleId: cid, albumId: '../x', photoId: photoRef.id });
+    note('album: a path-walking albumId is refused -> 400', r.status === 400, `${r.status}`);
+    r = await call(A, '/media/sign', { coupleId: cid, albumId: albumRef.id, photoId: photoRef.id, type: 'video' });
+    const expectedId = `couples/${cid}/albums/${albumRef.id}/${photoRef.id}`;
+    note('album: /media/sign returns the fixed album path, image upload, dev tag', r.status === 200 && r.json?.fields?.public_id === expectedId
+      && r.json?.uploadUrl?.includes('/image/upload') && r.json?.fields?.tags === 'couple-dev', `${r.status} ${JSON.stringify(r.json)?.slice(0, 140)}`);
+    if (r.status === 200) {
+      const form = new FormData();
+      for (const [k, v] of Object.entries(r.json.fields)) form.append(k, v);
+      form.append('file', new Blob([PNG], { type: 'image/png' }), 'smoke.png');
+      const up = await fetch(r.json.uploadUrl, { method: 'POST', body: form });
+      const upJson = await up.json().catch(() => ({}));
+      note('album: Cloudinary accepts the signed album upload', up.status === 200 && !!upJson.secure_url, `${up.status} ${JSON.stringify(upJson).slice(0, 140)}`);
+      if (upJson.secure_url) {
+        created.publicId = expectedId;
+        try {
+          await setDoc(albumRef, { name: 'Smoke album', createdBy: aUid, createdAt: serverTimestamp() });
+          await setDoc(photoRef, { authorId: aUid, mediaPath: expectedId, mediaUrl: upJson.secure_url, caption: 'hello', createdAt: serverTimestamp() });
+          note('album: Firestore accepts an album and a photo holding the REAL Cloudinary URL', true);
+        } catch (e) { note('album: Firestore accepts an album and a photo holding the REAL Cloudinary URL', false, `${e.code}`); }
+        try {
+          await addDoc(collection(A.db, `couples/${cid}/milestones`), { title: 'Smoke milestone', date: Timestamp.fromDate(new Date('2024-02-14')), note: null, photoUrl: upJson.secure_url, createdBy: aUid, createdAt: serverTimestamp() });
+          note('timeline: Firestore accepts a milestone with that photo', true);
+        } catch (e) { note('timeline: Firestore accepts a milestone with that photo', false, `${e.code}`); }
+        let seen = false; try { seen = (await getDoc(doc(B.db, `couples/${cid}/albums/${albumRef.id}/photos/${photoRef.id}`))).exists(); } catch { /* denied */ }
+        note('album: the partner can read the photo', seen, 'not readable');
+        let outsider = true; try { await getDoc(doc(C.db, `couples/${cid}/albums/${albumRef.id}`)); } catch { outsider = false; }
+        note('album: an outsider cannot read the album', !outsider, 'outsider could read');
+        r = await call(C, '/media/delete', { coupleId: cid, albumId: albumRef.id, photoId: photoRef.id });
+        note('album: an outsider cannot delete the media -> 403', r.status === 403, `${r.status}`);
+        r = await call(B, '/media/delete', { coupleId: cid, albumId: albumRef.id, photoId: photoRef.id });
+        note("album: the partner CAN delete the other's album media -> 200", r.status === 200, `${r.status} ${JSON.stringify(r.json)}`);
+        if (r.status === 200) created.publicId = null;
+        try {
+          await deleteDoc(doc(B.db, `couples/${cid}/albums/${albumRef.id}/photos/${photoRef.id}`));
+          await deleteDoc(doc(B.db, `couples/${cid}/albums/${albumRef.id}`));
+          note('album: the partner can delete the photo and the album documents', true);
+        } catch (e) { note('album: the partner can delete the photo and the album documents', false, `${e.code}`); }
+      }
+    }
   }
 
   // ---- push path: FCM with a fake token; the Worker must prune it ----
