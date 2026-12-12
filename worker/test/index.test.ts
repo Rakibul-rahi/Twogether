@@ -91,6 +91,17 @@ describe("POST /notify", () => {
     ]);
   });
 
+  it("doodle: pushes to the partner using the stored caption, only for your own doodle", async () => {
+    backend.set("couples/c1/doodles/alice", { authorId: "alice", caption: "miss u", mediaPath: "couples/c1/doodles/alice/d1" });
+    const res = await send("doodle", "alice", "alice", { title: "Evil", body: "Evil" });
+    expect(res.status).toBe(200);
+    expect(backend.pushes()).toEqual([
+      expect.objectContaining({ token: "tokB", notification: { title: "Alice sent you a doodle", body: "miss u" }, data: { type: "doodle" } }),
+    ]);
+    expect((await send("doodle", "alice", "bob")).status).toBe(403); // bob has no doodle of his own
+    expect((await send("doodle", undefined)).status).toBe(400);
+  });
+
   it("tap: refuses taps that are not yours, missing ones, and a missing id", async () => {
     backend.set("couples/c1/taps/t2", { fromUid: "bob" });
     expect((await send("tap", "t2")).status).toBe(403);
@@ -233,6 +244,45 @@ describe("POST /media/sign for album photos", () => {
     expect((await sign({ albumId: "a1" })).status).toBe(400);
     pairedCouple(backend, "ended");
     expect((await sign({ albumId: "a1", photoId: "p1" })).status).toBe(403);
+  });
+});
+
+describe("doodles", () => {
+  const sign = async (body: object, uid = "alice") => call(await post("/media/sign", { coupleId: "c1", ...body }, { uid }));
+  const del = async (uid = "alice") => call(await post("/media/delete", { coupleId: "c1", doodle: true }, { uid }));
+
+  it("signs an image upload inside the CALLER's own doodle folder, whoever the body names", async () => {
+    const out = await json(await sign({ doodleId: "abc123", type: "video", userId: "bob" }));
+    expect(out.uploadUrl).toBe("https://api.cloudinary.com/v1_1/demo-cloud/image/upload");
+    expect(out.fields.public_id).toBe("couples/c1/doodles/alice/abc123");
+    const bobs = await json(await sign({ doodleId: "abc123" }, "bob"));
+    expect(bobs.fields.public_id).toBe("couples/c1/doodles/bob/abc123");
+  });
+
+  it("refuses odd ids, outsiders and ended couples", async () => {
+    expect((await sign({ doodleId: "a/b" })).status).toBe(400);
+    expect((await sign({ doodleId: "bad-id!" })).status).toBe(400);
+    expect((await sign({ doodleId: "x".repeat(41) })).status).toBe(400);
+    expect((await sign({ doodleId: "ok" }, "mallory")).status).toBe(403);
+    pairedCouple(backend, "ended");
+    expect((await sign({ doodleId: "ok" })).status).toBe(403);
+  });
+
+  it("deletes only the caller's own current doodle media", async () => {
+    backend.set("couples/c1/doodles/alice", { authorId: "alice", mediaPath: "couples/c1/doodles/alice/d1" });
+    expect((await del("bob")).status).toBe(200); // bob has no doodle: nothing happens
+    expect(backend.cloudinary()).toHaveLength(0);
+    expect((await del("alice")).status).toBe(200);
+    const [destroy] = backend.cloudinary();
+    expect(destroy.url).toBe("https://api.cloudinary.com/v1_1/demo-cloud/image/destroy");
+    expect((destroy.body as Record<string, string>).public_id).toBe("couples/c1/doodles/alice/d1");
+    expect((await del("mallory")).status).toBe(403);
+  });
+
+  it("never destroys a path outside the caller's doodle folder", async () => {
+    backend.set("couples/c1/doodles/alice", { authorId: "alice", mediaPath: "couples/c1/doodles/bob/d1" });
+    expect((await del("alice")).status).toBe(403);
+    expect(backend.cloudinary()).toHaveLength(0);
   });
 });
 

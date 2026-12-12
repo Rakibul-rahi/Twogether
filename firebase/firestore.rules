@@ -6,6 +6,7 @@ rules_version = '2';
 //     sealed/letter                               optional message, readable by the inviter and, once used, the joiner
 //   couples/{coupleId}                            members[2], status, nextVisitAt, relationshipStart
 //     moments/{id}                                photo/video moments (media on Cloudinary)
+//     doodles/{uid}                               latest doodle each partner sent (shown on the other's widget)
 //     albums/{id}                                 shared photo albums
 //       photos/{id}                               album photos (media on Cloudinary)
 //     milestones/{id}                             relationship timeline entries
@@ -231,6 +232,24 @@ service cloud.firestore {
               && optStr(request.resource.data.get('caption', null), 200))
         );
         allow delete: if isActiveMember(cid) && resource.data.authorId == uid();
+      }
+
+      // Doodles: one document per sender (id = their uid), overwritten by each new doodle. The partner's
+      // widget shows it. Media is on Cloudinary under couples/{cid}/doodles/{uid}/{doodleId}.
+      match /doodles/{authorUid} {
+        allow read: if isActiveMember(cid);
+        allow create, update: if isActiveMember(cid)
+          && authorUid == uid()
+          && request.resource.data.keys().hasOnly(['authorId', 'mediaPath', 'mediaUrl', 'caption', 'createdAt'])
+          && request.resource.data.authorId == uid()
+          && request.resource.data.mediaPath is string
+          && request.resource.data.mediaPath.matches('couples/' + cid + '/doodles/' + uid() + '/[A-Za-z0-9]{1,40}')
+          && request.resource.data.mediaUrl is string
+          && request.resource.data.mediaUrl.matches(
+               'https://res[.]cloudinary[.]com/[^/]+/image/upload/(v[0-9]+/)?' + request.resource.data.mediaPath + '([.][A-Za-z0-9]+)?')
+          && optStr(request.resource.data.get('caption', null), 80)
+          && request.resource.data.createdAt == request.time;
+        allow delete: if isActiveMember(cid) && authorUid == uid();
       }
 
       // Shared photo albums. Either partner can create, rename and delete albums and delete any photo

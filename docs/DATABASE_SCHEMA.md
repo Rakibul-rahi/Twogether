@@ -81,3 +81,6 @@ Model: `Couple`.
 `couples/{cid}/albums/{albumId}/photos/{photoId}`: `authorId`, `mediaPath` (= `couples/{cid}/albums/{albumId}/{photoId}`, the Cloudinary public id), `mediaUrl` (must be that asset's Cloudinary image URL), `caption?` (<=200), `createdAt`. Either partner reads/adds/deletes; only the author edits the caption. Photos only (no video), 10 MB max.
 `couples/{cid}/milestones/{id}`: `title` (1-80), `date` (timestamp), `note?` (<=1000), `photoUrl?` (a Cloudinary image of one of this couple's album photos), `createdBy`, `createdAt`. Either partner adds, edits (not createdBy/createdAt) and deletes.
 The timeline also shows `couples.relationshipStart` ("We became a couple") and a future `nextVisitAt`; neither is stored as a milestone.
+
+## Doodles (added 2026-12-12)
+`couples/{cid}/doodles/{authorUid}`: one document per sender, replaced by each new doodle (no history): `authorId`, `mediaPath` (`couples/{cid}/doodles/{authorUid}/{doodleId}`, doodleId alphanumeric <=40), `mediaUrl` (that asset's Cloudinary image URL), `caption?` (<=80), `createdAt`. Only the author writes or deletes; both read. The partner's Android home-screen widget shows it (phone-local pinned photos are stored in SharedPreferences, not Firestore).

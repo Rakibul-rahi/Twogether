@@ -13,6 +13,8 @@ import 'package:couple/features/album/presentation/album_detail_screen.dart';
 import 'package:couple/features/album/presentation/albums_screen.dart';
 import 'package:couple/features/couple/application/couple_providers.dart';
 import 'package:couple/features/couple/domain/couple.dart';
+import 'package:couple/features/doodle/domain/doodle_canvas.dart';
+import 'package:couple/features/doodle/presentation/doodle_screen.dart';
 import 'package:couple/features/mood/domain/mood.dart';
 import 'package:couple/features/profile/application/profile_providers.dart';
 import 'package:couple/features/profile/domain/app_user.dart';
@@ -47,6 +49,7 @@ void main() {
     'albums': () => const AlbumsScreen(),
     'album_detail': () => const AlbumDetailScreen(albumId: 'a1'),
     'timeline': () => const TimelineScreen(),
+    'doodle': () => DoodleScreen(controller: DoodleController()..setColor(doodleColors[1])..start(const Offset(0.2, 0.3))..extend(const Offset(0.4, 0.6))..extend(const Offset(0.6, 0.35))..extend(const Offset(0.8, 0.65))),
   };
 
   for (final dark in [false, true]) {

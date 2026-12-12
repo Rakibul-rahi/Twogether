@@ -6,6 +6,8 @@ import '../../../core/errors/friendly_error.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/network_photo.dart';
 import '../../../core/widgets/text_prompt.dart';
+import '../../couple/application/couple_providers.dart';
+import '../../home_widget/pin_action.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/album_providers.dart';
 import '../domain/album.dart';
@@ -86,6 +88,12 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
                         const Spacer(),
                         Text('${index + 1} / ${photos.length}', style: theme.textTheme.labelMedium?.copyWith(color: Colors.white70)),
                         const Spacer(),
+                        IconButton(
+                          tooltip: 'Show on my widget',
+                          color: Colors.white,
+                          onPressed: () => pinToWidget(context, ref, url: photo.mediaUrl, caption: photo.caption, from: photo.authorId == uid ? '' : (ref.read(partnerProfileProvider).value?.firstName ?? '')),
+                          icon: const Icon(Icons.widgets_outlined),
+                        ),
                         if (photo.authorId == uid)
                           IconButton(tooltip: 'Edit caption', color: Colors.white, onPressed: () => _editCaption(photo), icon: const Icon(Icons.edit_rounded)),
                         IconButton(tooltip: 'Delete photo', color: Colors.white, onPressed: () => _delete(photo), icon: const Icon(Icons.delete_outline_rounded)),

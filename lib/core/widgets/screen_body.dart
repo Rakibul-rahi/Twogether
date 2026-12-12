@@ -5,13 +5,16 @@ import '../theme/app_theme.dart';
 /// The scrolling body every screen uses: centred, capped at a comfortable reading width, with
 /// screen padding that grows on tablets. Replaces fixed-width layouts.
 class ScreenBody extends StatelessWidget {
-  const ScreenBody({super.key, required this.children, this.padding, this.controller});
+  const ScreenBody({super.key, required this.children, this.padding, this.controller, this.physics});
 
   final List<Widget> children;
 
   /// Extra padding on top of the side padding (e.g. bottom space for a floating button).
   final EdgeInsets? padding;
   final ScrollController? controller;
+
+  /// E.g. NeverScrollableScrollPhysics while a drawing gesture is in progress.
+  final ScrollPhysics? physics;
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +25,7 @@ class ScreenBody extends StatelessWidget {
       final p = padding ?? const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.xl);
       return ListView(
         controller: controller,
+        physics: physics,
         padding: EdgeInsets.fromLTRB(side + inset, p.top, side + inset, p.bottom + MediaQuery.paddingOf(context).bottom),
         children: children,
       );

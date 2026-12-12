@@ -238,6 +238,45 @@ describe('moments', () => {
   });
 });
 
+describe('doodles', () => {
+  const url = (uid, id = 'd1') => `https://res.cloudinary.com/demo/image/upload/v1/couples/c1/doodles/${uid}/${id}.png`;
+  const doodle = (uid = 'alice', over = {}) => ({
+    authorId: uid, mediaPath: `couples/c1/doodles/${uid}/d1`, mediaUrl: url(uid), caption: null, createdAt: serverTimestamp(), ...over,
+  });
+  beforeEach(() => seed());
+
+  it('a member sends their own doodle, replaces it, and the partner reads it', async () => {
+    await assertSucceeds(setDoc(doc(db('alice'), 'couples/c1/doodles/alice'), doodle('alice', { caption: 'hi' })));
+    await assertSucceeds(setDoc(doc(db('alice'), 'couples/c1/doodles/alice'), doodle('alice', { mediaPath: 'couples/c1/doodles/alice/d2', mediaUrl: url('alice', 'd2') })));
+    await assertSucceeds(getDoc(doc(db('bob'), 'couples/c1/doodles/alice')));
+    await assertFails(getDoc(doc(db('carol'), 'couples/c1/doodles/alice')));
+  });
+  it("nobody writes the partner's doodle slot, or someone else's media path", async () => {
+    await assertFails(setDoc(doc(db('bob'), 'couples/c1/doodles/alice'), doodle('alice')));
+    await assertFails(setDoc(doc(db('bob'), 'couples/c1/doodles/alice'), doodle('bob')));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/doodles/alice'), doodle('alice', { mediaPath: 'couples/c1/doodles/bob/d1', mediaUrl: url('bob') })));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/doodles/alice'), doodle('alice', { mediaPath: 'couples/c2/doodles/alice/d1' })));
+    await assertFails(setDoc(doc(db('carol'), 'couples/c1/doodles/carol'), doodle('carol')));
+  });
+  it('the image URL must be exactly the media path on Cloudinary; caption and timestamp are checked', async () => {
+    const d = doc(db('alice'), 'couples/c1/doodles/alice');
+    await assertFails(setDoc(d, doodle('alice', { mediaUrl: 'https://evil.example/x.png' })));
+    await assertFails(setDoc(d, doodle('alice', { mediaUrl: url('alice', 'other') })));
+    await assertFails(setDoc(d, doodle('alice', { mediaUrl: 'https://res.cloudinary.com/demo/video/upload/v1/couples/c1/doodles/alice/d1.mp4' })));
+    await assertFails(setDoc(d, doodle('alice', { caption: 'x'.repeat(81) })));
+    await assertFails(setDoc(d, doodle('alice', { createdAt: Timestamp.now() })));
+    await assertFails(setDoc(d, doodle('alice', { mediaPath: 'couples/c1/doodles/alice/has/slash' })));
+    await assertFails(setDoc(d, { ...doodle('alice'), extra: 1 }));
+  });
+  it('the author can remove their doodle; the partner cannot; ended couples are locked', async () => {
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'couples/c1/doodles/alice'), { ...doodle('alice'), createdAt: Timestamp.now() }));
+    await assertFails(deleteDoc(doc(db('bob'), 'couples/c1/doodles/alice')));
+    await assertSucceeds(deleteDoc(doc(db('alice'), 'couples/c1/doodles/alice')));
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), 'couples/c1'), { status: 'ended' }));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/doodles/alice'), doodle('alice')));
+  });
+});
+
 describe('albums and timeline', () => {
   const photoUrl = (aid = 'a1', pid = 'p1') => `https://res.cloudinary.com/demo/image/upload/v1/couples/c1/albums/${aid}/${pid}.jpg`;
   const photo = (over = {}) => ({

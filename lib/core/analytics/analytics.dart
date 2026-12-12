@@ -50,6 +50,8 @@ class AppAnalytics {
   void albumCreated() => _log('album_created');
   void albumPhotoAdded() => _log('album_photo_added');
   void milestoneAdded() => _log('milestone_added');
+  void doodleSent() => _log('doodle_sent');
+  void widgetPhotoPinned() => _log('widget_photo_pinned');
   void answerSubmitted() => _log('answer_submitted');
   void letterSent({required String unlockType}) => _log('letter_sent', {'unlock_type': _oneOf(unlockType, {'mood', 'date'})});
   void letterOpened() => _log('letter_opened');

@@ -74,3 +74,6 @@ function docPath(p) { return path('/databases/' + database + '/documents/' + p);
 ## Albums and timeline (added 2026-12-12; dev deployed, prod NOT deployed)
 Rules for `albums`, `albums/*/photos` and `milestones` (see DATABASE_SCHEMA.md): active members only, exact key sets and bounds, server timestamps, photo media path/URL pinned to the photo's own id, milestone photo URL pinned to this couple's album area. Shared-space choice: either partner can delete any album or photo (author-only caption edits). 5 rules tests; mutation-checked (removing the album-exists check and making delete author-only both fail tests).
 Worker: `/media/sign` and `/media/delete` accept `{albumId, photoId}` (image only; delete refuses a mediaPath outside `couples/{cid}/albums/`). Deployed to dev only.
+
+## Doodles (added 2026-12-12; dev deployed, prod NOT deployed)
+`doodles/{authorUid}`: write/delete only by that user (doc id = uid), media path pinned to the caller's own folder, URL pinned to that exact asset, caption <= 80, server timestamp. Worker: `/media/sign {doodleId}` signs only inside the caller's own folder; `/media/delete {doodle:true}` removes the caller's own current doodle media; `/notify doodle` builds the push text from the stored doc. 4 rules tests (mutation-checked) + Worker tests.

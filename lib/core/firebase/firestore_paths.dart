@@ -7,6 +7,8 @@ abstract final class FirestorePaths {
   static String device(String uid, String token) => 'users/$uid/devices/$token';
   static String couple(String coupleId) => 'couples/$coupleId';
   static String moments(String coupleId) => 'couples/$coupleId/moments';
+  /// One document per sender (id = their uid): the latest doodle they sent.
+  static String doodle(String coupleId, String authorUid) => 'couples/$coupleId/doodles/$authorUid';
   static String albums(String coupleId) => 'couples/$coupleId/albums';
   static String album(String coupleId, String albumId) => 'couples/$coupleId/albums/$albumId';
   static String albumPhotos(String coupleId, String albumId) => 'couples/$coupleId/albums/$albumId/photos';
@@ -28,4 +30,8 @@ abstract final class FirestorePaths {
   /// Cloudinary public_id of an album photo (the Worker signs uploads only for this path).
   static String albumPhotoMedia(String coupleId, String albumId, String photoId) =>
       'couples/$coupleId/albums/$albumId/$photoId';
+
+  /// Cloudinary public_id of a doodle (the Worker signs uploads only inside the caller's own folder).
+  static String doodleMedia(String coupleId, String authorUid, String doodleId) =>
+      'couples/$coupleId/doodles/$authorUid/$doodleId';
 }

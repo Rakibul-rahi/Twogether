@@ -6,6 +6,7 @@ import '../features/album/presentation/album_detail_screen.dart';
 import '../features/album/presentation/albums_screen.dart';
 import '../features/auth/application/auth_providers.dart';
 import '../features/auth/presentation/sign_in_screen.dart';
+import '../features/doodle/presentation/doodle_screen.dart';
 import '../features/home/presentation/home_screen.dart';
 import '../features/letters/presentation/letter_detail_screen.dart';
 import '../features/letters/presentation/letters_screen.dart';
@@ -31,6 +32,7 @@ abstract final class Routes {
   static const settings = '/settings';
   static const albums = '/albums';
   static const timeline = '/timeline';
+  static const doodle = '/doodle';
   static String album(String id) => '/albums/$id';
   static String letter(String id) => '/letters/$id';
 }
@@ -63,7 +65,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (profile.isLoading) return null;
       final paired = profile.value?.coupleId != null;
       if (paired && loc == Routes.pair) return Routes.home;
-      if (!paired && (loc.startsWith('${Routes.letters}/') || loc.startsWith(Routes.albums) || loc == Routes.timeline)) {
+      if (!paired && (loc.startsWith('${Routes.letters}/') || loc.startsWith(Routes.albums) || loc == Routes.timeline || loc == Routes.doodle)) {
         return Routes.pair;
       }
       return null;
@@ -84,6 +86,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(path: Routes.timeline, builder: (_, _) => const TimelineScreen()),
+      GoRoute(path: Routes.doodle, builder: (_, _) => const DoodleScreen()),
       GoRoute(path: Routes.writeLetter, builder: (_, _) => const WriteLetterScreen()),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AppShell(shell: shell),

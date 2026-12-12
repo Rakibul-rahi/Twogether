@@ -10,6 +10,8 @@ import { firstName, notifyUser } from "./push";
  *   POST /notify        { coupleId, event, id? }      push to the partner after an action
  *   POST /media/sign    { coupleId, momentId, type }  signature for a direct Cloudinary upload
  *   POST /media/delete  { coupleId, momentId }        delete a moment's media (author only)
+ *   POST /media/sign    { coupleId, doodleId }          sign an upload into the caller's own doodle folder (image)
+ *   POST /media/delete  { coupleId, doodle: true }      delete the media of the caller's current doodle
  *   POST /media/sign    { coupleId, albumId, photoId }   same, for an album photo (always an image)
  *   POST /media/delete  { coupleId, albumId, photoId }   delete an album photo's media (either partner)
  *   POST /couple/reconnect { code }                   re-open the space of two people who unpaired < 30 days ago
@@ -32,7 +34,7 @@ export default {
 
       let result: unknown = { ok: true };
       if (route === "/notify") await handleNotify(env, db, couple, uid, str(body.event, "event"), body.id);
-      else if (route === "/media/sign") result = await handleSign(env, couple, body);
+      else if (route === "/media/sign") result = await handleSign(env, couple, uid, body);
       else if (route === "/media/delete") await handleDelete(env, db, coupleId, uid, body);
       else throw new HttpError(404, "Not found");
 
@@ -153,6 +155,15 @@ async function handleNotify(env: Env, db: Firestore, couple: Doc, uid: string, e
       return notifyUser(env, db, partner, { title: "💓", body: `${name} is thinking of you` }, { type: "tap" });
     }
 
+    case "doodle": {
+      const doodle = await db.get(`couples/${coupleId}/doodles/${uid}`);
+      if (!doodle || doodle.authorId !== uid) throw new HttpError(403, "Not your doodle");
+      return notifyUser(env, db, partner, {
+        title: `${name} sent you a doodle`,
+        body: (doodle.caption as string | null) ?? "It's on your home screen",
+      }, { type: "doodle" });
+    }
+
     case "moment": {
       const moment = await db.get(`couples/${coupleId}/moments/${id}`);
       if (moment?.authorId !== uid) throw new HttpError(403, "Not your moment");
@@ -195,8 +206,14 @@ async function handleNotify(env: Env, db: Firestore, couple: Doc, uid: string, e
   }
 }
 
-async function handleSign(env: Env, couple: Doc, body: Record<string, unknown>) {
+async function handleSign(env: Env, couple: Doc, uid: string, body: Record<string, unknown>) {
   if (couple.status !== "active") throw new HttpError(403, "Couple is not active");
+  // Doodle: always inside the caller's own folder (the rules pin the same path), image only.
+  if (body.doodleId !== undefined) {
+    const doodleId = str(body.doodleId, "doodleId");
+    if (!/^[A-Za-z0-9]{1,40}$/.test(doodleId)) throw new HttpError(400, "Bad doodleId");
+    return signUpload(env, `couples/${couple._id}/doodles/${uid}/${doodleId}`, "image");
+  }
   // Album photo. The path must match the mediaPath the Firestore rules require on the photo document.
   if (body.albumId !== undefined) {
     const albumId = str(body.albumId, "albumId");
@@ -210,6 +227,15 @@ async function handleSign(env: Env, couple: Doc, body: Record<string, unknown>) 
 }
 
 async function handleDelete(env: Env, db: Firestore, coupleId: string, uid: string, body: Record<string, unknown>) {
+  if (body.doodle === true) {
+    // Removes the media of the caller's current doodle (called before it is replaced).
+    const doodle = await db.get(`couples/${coupleId}/doodles/${uid}`);
+    if (!doodle) return;
+    const path = doodle.mediaPath as string;
+    if (!path.startsWith(`couples/${coupleId}/doodles/${uid}/`)) throw new HttpError(403, "Not your doodle");
+    await destroy(env, path, "image");
+    return;
+  }
   if (body.albumId !== undefined) {
     // Album photos are shared: either partner (already verified as a member) may delete them.
     const albumId = str(body.albumId, "albumId");

@@ -28,6 +28,8 @@ void main() {
       ..albumCreated()
       ..albumPhotoAdded()
       ..milestoneAdded()
+      ..doodleSent()
+      ..widgetPhotoPinned()
       ..answerSubmitted()
       ..letterSent(unlockType: 'date')
       ..letterOpened();
@@ -45,6 +47,8 @@ void main() {
       ev('album_created'),
       ev('album_photo_added'),
       ev('milestone_added'),
+      ev('doodle_sent'),
+      ev('widget_photo_pinned'),
       ev('answer_submitted'),
       ev('letter_sent', {'unlock_type': 'date'}),
       ev('letter_opened'),

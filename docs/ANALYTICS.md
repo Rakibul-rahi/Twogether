@@ -25,6 +25,8 @@ Firebase Analytics, privacy first. Code: `lib/core/analytics/analytics.dart`. Te
 | `album_created` | – | A shared album was created (names are never sent) |
 | `album_photo_added` | – | A photo was added to an album |
 | `milestone_added` | – | A timeline milestone was added |
+| `doodle_sent` | – | A doodle was sent |
+| `widget_photo_pinned` | – | A photo was pinned to the home-screen widget |
 | `answer_submitted` | – | daily answer saved |
 | `letter_sent` | `unlock_type` ∈ `mood`,`date` | letter sealed and sent |
 | `letter_opened` | – | recipient opened a letter |

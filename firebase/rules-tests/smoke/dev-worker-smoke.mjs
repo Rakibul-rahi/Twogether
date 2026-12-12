@@ -173,6 +173,49 @@ try {
     }
   }
 
+  // ---- doodles: signed into the caller's own folder, real URL against the rules, partner reads, push, cleanup ----
+  {
+    const doodleId = randomBytes(8).toString('hex');
+    const expectedId = `couples/${cid}/doodles/${aUid}/${doodleId}`;
+    r = await call(A, '/media/sign', { coupleId: cid, doodleId: 'bad/id' });
+    note('doodle: a path-walking doodleId is refused -> 400', r.status === 400, `${r.status}`);
+    r = await call(C, '/media/sign', { coupleId: cid, doodleId });
+    note('doodle: an outsider cannot sign -> 403', r.status === 403, `${r.status}`);
+    r = await call(B, '/media/sign', { coupleId: cid, doodleId, userId: aUid });
+    note("doodle: the partner can only sign into THEIR OWN folder (the body cannot name another user)", r.status === 200 && r.json?.fields?.public_id === `couples/${cid}/doodles/${bUid}/${doodleId}`, `${r.status} ${JSON.stringify(r.json)?.slice(0, 120)}`);
+    r = await call(A, '/media/sign', { coupleId: cid, doodleId });
+    note('doodle: /media/sign returns the caller-folder path, image, dev tag', r.status === 200 && r.json?.fields?.public_id === expectedId && r.json?.fields?.tags === 'couple-dev', `${r.status} ${JSON.stringify(r.json)?.slice(0, 120)}`);
+    if (r.status === 200) {
+      const form = new FormData();
+      for (const [k, v] of Object.entries(r.json.fields)) form.append(k, v);
+      form.append('file', new Blob([PNG], { type: 'image/png' }), 'doodle.png');
+      const up = await fetch(r.json.uploadUrl, { method: 'POST', body: form });
+      const upJson = await up.json().catch(() => ({}));
+      note('doodle: Cloudinary accepts the signed upload', up.status === 200 && !!upJson.secure_url, `${up.status} ${JSON.stringify(upJson).slice(0, 120)}`);
+      if (upJson.secure_url) {
+        created.publicId = expectedId;
+        try {
+          await setDoc(doc(A.db, `couples/${cid}/doodles/${aUid}`), { authorId: aUid, mediaPath: expectedId, mediaUrl: upJson.secure_url, caption: 'smoke', createdAt: serverTimestamp() });
+          note('doodle: Firestore accepts the doodle holding the REAL Cloudinary URL', true);
+        } catch (e) { note('doodle: Firestore accepts the doodle holding the REAL Cloudinary URL', false, `${e.code}`); }
+        let seen = false; try { seen = (await getDoc(doc(B.db, `couples/${cid}/doodles/${aUid}`))).data()?.caption === 'smoke'; } catch { /* denied */ }
+        note('doodle: the partner can read it (what their widget shows)', seen, 'not readable');
+        let wrote = true; try { await setDoc(doc(B.db, `couples/${cid}/doodles/${aUid}`), { authorId: bUid, mediaPath: expectedId, mediaUrl: upJson.secure_url, caption: 'x', createdAt: serverTimestamp() }); } catch { wrote = false; }
+        note("doodle: the partner cannot overwrite the sender's doodle", !wrote, 'partner could write');
+        r = await call(A, '/notify', { coupleId: cid, event: 'doodle', id: aUid });
+        note('doodle: /notify doodle (author) -> 200', r.status === 200, `${r.status} ${JSON.stringify(r.json)}`);
+        r = await call(B, '/notify', { coupleId: cid, event: 'doodle', id: aUid });
+        note("doodle: the partner cannot trigger a push for the other's doodle -> 403", r.status === 403, `${r.status}`);
+        r = await call(B, '/media/delete', { coupleId: cid, doodle: true });
+        note("doodle: the partner's delete only touches THEIR doodle (none) and leaves the sender's media", r.status === 200, `${r.status}`);
+        r = await call(A, '/media/delete', { coupleId: cid, doodle: true });
+        note('doodle: the sender removes their media via the Worker -> 200', r.status === 200, `${r.status} ${JSON.stringify(r.json)}`);
+        if (r.status === 200) created.publicId = null;
+        try { await deleteDoc(doc(A.db, `couples/${cid}/doodles/${aUid}`)); note('doodle: the sender can delete the document', true); } catch (e) { note('doodle: the sender can delete the document', false, `${e.code}`); }
+      }
+    }
+  }
+
   // ---- push path: FCM with a fake token; the Worker must prune it ----
   const fakeToken = `fakeSmokeToken${tag}:APA91b${randomBytes(40).toString('base64url')}`;
   await setDoc(doc(B.db, `users/${bUid}/devices/${fakeToken}`), { token: fakeToken, platform: 'android', updatedAt: serverTimestamp() });

@@ -22,6 +22,7 @@ import '../../../core/widgets/screen_body.dart';
 import '../../../core/widgets/soft_avatar.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../couple/domain/couple.dart';
+import '../../home_widget/pin_action.dart';
 import '../../letters/application/letters_providers.dart';
 import '../../letters/domain/letter.dart';
 import '../../letters/presentation/letters_screen.dart';
@@ -325,6 +326,15 @@ class _LatestMomentCard extends ConsumerWidget {
                     Text(moment.caption ?? 'A new moment', style: theme.textTheme.titleLarge),
                     const SizedBox(height: AppSpacing.xxs),
                     Text('${formatMinutes(moment.localMinutes)} their time', style: theme.textTheme.bodySmall),
+                    if (moment.type == MomentType.photo && moment.mediaUrl.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.xs),
+                        child: TextButton.icon(
+                          onPressed: () => pinToWidget(context, ref, url: moment.mediaUrl, caption: moment.caption, from: partnerName),
+                          icon: const Icon(Icons.widgets_outlined, size: 18),
+                          label: const Text('Show on my widget'),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -361,15 +371,31 @@ class _QuickActions extends ConsumerWidget {
         if (sent && context.mounted) showSnack(context, '$partnerName will feel that.');
       },
     );
+    final doodle = GradientButton(
+      label: 'Doodle',
+      icon: Icons.brush_rounded,
+      tonal: true,
+      onPressed: () {
+        if (ensurePaired(context, ref)) context.push(Routes.doodle);
+      },
+    );
     final moment = GradientButton(
-      label: 'Add a moment',
+      label: 'Moment',
       icon: Icons.add_a_photo_rounded,
       tonal: true,
       onPressed: () {
         if (ensurePaired(context, ref)) addMoment(context, ref);
       },
     );
-    return Column(children: [love, const SizedBox(height: AppSpacing.sm), moment]);
+    return Column(children: [
+      love,
+      const SizedBox(height: AppSpacing.sm),
+      Row(children: [
+        Expanded(child: doodle),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(child: moment),
+      ]),
+    ]);
   }
 }
 
