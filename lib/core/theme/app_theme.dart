@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
 import 'app_typography.dart';
+import 'calm_page_transitions.dart';
 import 'mood_theme.dart';
 
 /// Spacing scale. Use these, not loose numbers.
@@ -56,7 +57,7 @@ abstract final class AppTheme {
 
     final scheme = ColorScheme.fromSeed(seedColor: accent, brightness: brightness).copyWith(
       primary: accent,
-      onPrimary: Colors.white,
+      onPrimary: mood.onAccent(brightness),
       surface: background,
       onSurface: text,
       onSurfaceVariant: secondary,
@@ -78,8 +79,9 @@ abstract final class AppTheme {
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
-      // TODO(ui-widgets): becomes transparent once AnimatedGradientBackground sits behind the app.
-      scaffoldBackgroundColor: background,
+      // Transparent: AnimatedGradientBackground (in the app shell) shows through every screen.
+      scaffoldBackgroundColor: Colors.transparent,
+      canvasColor: background,
       textTheme: textTheme,
       fontFamily: AppTypography.body,
       splashFactory: InkSparkle.splashFactory,
@@ -103,7 +105,7 @@ abstract final class AppTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: accent,
-          foregroundColor: Colors.white,
+          foregroundColor: mood.onAccent(brightness),
           shape: pill,
           minimumSize: const Size(0, 52),
           padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -164,6 +166,13 @@ abstract final class AppTheme {
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(AppRadius.input))),
         iconColor: secondary,
       ),
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android: CalmPageTransitionsBuilder(),
+        TargetPlatform.iOS: CalmPageTransitionsBuilder(),
+        TargetPlatform.windows: CalmPageTransitionsBuilder(),
+        TargetPlatform.macOS: CalmPageTransitionsBuilder(),
+        TargetPlatform.linux: CalmPageTransitionsBuilder(),
+      }),
       dividerTheme: const DividerThemeData(color: Colors.transparent, space: 0, thickness: 0),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.all(Colors.white),

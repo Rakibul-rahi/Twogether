@@ -55,6 +55,9 @@ class MoodTheme extends ThemeExtension<MoodTheme> {
   /// Accent tuned for the brightness: lifted on charcoal so it keeps its contrast.
   Color accentFor(Brightness b) => b == Brightness.dark ? Color.lerp(accent, Colors.white, 0.28)! : accent;
 
+  /// Text/icon colour that reads on [accentFor]: dark on light accents (Happy), white otherwise.
+  Color onAccent(Brightness b) => accentFor(b).computeLuminance() > 0.4 ? AppColors.lightText : Colors.white;
+
   /// The screen background. Light: the soft gradient itself. Dark: the gradient glowing faintly
   /// out of warm charcoal, like candlelight on a wall.
   LinearGradient backgroundGradient(Brightness b) {

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/config/app_env.dart';
 import '../core/theme/app_theme.dart';
+import '../core/widgets/animated_gradient_background.dart';
 import '../core/theme/mood_theme.dart';
 import '../features/mood/application/mood_providers.dart';
 import '../features/pairing/application/pending_invite.dart';
@@ -55,7 +56,8 @@ class _CoupleAppState extends ConsumerState<CoupleApp> {
       themeAnimationCurve: Curves.easeInOut,
       routerConfig: router,
       builder: (context, child) {
-        final app = AppLockGate(child: child ?? const SizedBox.shrink());
+        // One gradient behind every screen (screens are transparent); it follows the animated theme.
+        final app = AnimatedGradientBackground(child: AppLockGate(child: child ?? const SizedBox.shrink()));
         // Make a non-production build unmistakable.
         return appEnv.isProd ? app : Banner(message: 'DEV', location: BannerLocation.topEnd, child: app);
       },
