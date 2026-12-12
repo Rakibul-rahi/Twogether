@@ -3,7 +3,7 @@
 | | **prod** | **dev** |
 |---|---|---|
 | Firebase project | `couple-a988a` (alias `prod` in `.firebaserc`) | `couple-dev-j9ul6` (alias `dev`), created 2026-12-11 on the free Spark plan |
-| Cloudflare Worker | `couple-worker` (`wrangler deploy --env ""`) | `couple-worker-dev` (`wrangler deploy --env dev`) |
+| Cloudflare Worker | `couple-worker` (not deployed) | `couple-worker-dev`, **deployed 2026-12-11**: `https://couple-worker-dev.rakibulislam-rahi-rir.workers.dev`, cron every 15 min |
 | Cloudinary | production cloud, untagged | the **same cloud** (PO decision 2026-12-11); the dev Worker signs every upload with the tag `couple-dev` (`MEDIA_TAG`), so dev test media is identifiable and can be deleted by tag |
 | App build (Android) | `flutter run` / `flutter build apk` (default flavor `prod`) | `--flavor dev` (shows a DEV banner; app name "Couple Dev"; installs next to prod) |
 | Android package / iOS bundle | `com.couple.couple` (final id: decision D3) | `com.couple.couple.dev` (Android flavor done; iOS scheme still to do on a Mac) |
@@ -28,7 +28,7 @@ Done by Claude, all on `couple-dev-j9ul6` only (production untouched):
 - Dev client configs stored for the future flavors: `android/app/src/dev/google-services.json`, `ios/config/dev/GoogleService-Info.plist` (not used by any build yet).
 - `worker/wrangler.toml` `[env.dev.vars]` has the dev project id.
 
-**Done by you in the console:** Firestore database (`(default)`, Standard, native, `us-east1`) and Email/Password sign-in (the latter not yet confirmed from the CLI; the first sign-up will show). The steps were:
+**Done by the PO in the console:** Firestore database (`(default)`, Standard, native, `us-east1`) and Email/Password sign-in (the latter not yet confirmed from the CLI; the first sign-up will show). The steps were:
 1. Open https://console.firebase.google.com/project/couple-dev-j9ul6 → **Build → Firestore Database → Create database**: **Standard**, database id `(default)`, location **`us-east1`**, **production mode**. (This also enables the Firestore API.)
 2. **Build → Authentication → Get started → Sign-in method → Email/Password → Enable.**
 3. Stay on the **Spark** plan.
@@ -59,6 +59,20 @@ Not done: it means editing the Xcode project and I can't build or test it here. 
 4. Add a Run Script phase (before "Compile Sources") that copies `ios/config/<flavor>/GoogleService-Info.plist` into the app bundle. The dev file is already in `ios/config/dev/`; add `ios/config/prod/` from the Firebase console. Right now iOS initialises Firebase from the Dart options only.
 5. Push needs an APNs key on **both** Firebase projects, the Push Notifications and Background Modes capabilities, and the App Group `group.com.couple.couple` (+ `.dev`) for the widget.
 6. Then `flutter run --flavor dev`; the startup project check will refuse a wrong pairing.
+
+## Dev Worker (deployed 2026-12-11, PO approved)
+`couple-worker-dev` is live on the PO's Cloudflare account (`wrangler deploy --env dev`). Non-secret settings are in `worker/wrangler.toml` `[env.dev.vars]` (Firebase dev project id, dev service-account `client_email`, Cloudinary cloud name + API key, `MEDIA_TAG=couple-dev`). Secrets `CLOUDINARY_API_SECRET` and `FIREBASE_PRIVATE_KEY` were set by the PO with `wrangler secret put … --env dev` (names verified with `wrangler secret list`; values never seen). The `workers.dev` subdomain is the PO's (`rakibulislam-rahi-rir`, contains their name, changeable in the Cloudflare dashboard). Redeploy and logs:
+```powershell
+cd worker; npx wrangler deploy --env dev
+```
+```powershell
+npx wrangler tail --env dev
+```
+Run the app against it: `flutter run --flavor dev --dart-define=WORKER_URL=https://couple-worker-dev.rakibulislam-rahi-rir.workers.dev`.
+
+**End-to-end check (22/22 passed)**, `firebase/rules-tests/smoke/dev-worker-smoke.mjs <worker url> <manifest>` (dev only; creates 3 throwaway users and one 1x1 test image, cleans up): no/forged token → 401; an outsider cannot sign or notify (403); path-walking ids refused (400); `/media/sign` returns the fixed public id and the `couple-dev` tag, never the secret; **Cloudinary accepted the Worker-signed upload** into cloud `ddb4m0rqx` and recorded the tag; **Firestore accepted a moment holding the real Cloudinary `secure_url`** (`https://res.cloudinary.com/<cloud>/image/upload/v<n>/couples/<cid>/moments/<id>/media.png`, which the media-URL rule matches); `/notify` for moment and tap → 200; non-authors → 403; **FCM v1 + the service account work** (a fake token was rejected by FCM and the Worker pruned its device document); `/media/delete` removed the test image; after unpair, signing is refused. Cleanup verified: 0 Auth users, test documents deleted, no leftover media.
+
+Not verified: a push delivered to a real phone, the cron jobs (unlock and purge; they run every 15 min but nothing exercised them), CPU limits under load (the cold-start calls succeeded), the Flutter app against this Worker, large video uploads. Test media in the shared cloud carries the tag `couple-dev`.
 
 ## Smoke test against the real dev service (2026-12-11, PO approved)
 `firebase/rules-tests/smoke/dev-smoke.mjs` runs the app's real write patterns (the same transactions and batches as the repositories) with the Firebase JS SDK against the **real** dev Auth + Firestore, using two throwaway users with random passwords. It refuses to run on any project other than `couple-dev-j9ul6`. Result: **43/43 passed**: sign-up, pairing (code, sealed letter, reuse and self-join refused), profile and device registration (partner cannot read devices), moments (foreign URL refused, reactions, caption), the deployed composite indexes (Home's latest-moment query and Our Day's day query), letters (body hidden until opened, no early open, no rewrite), the daily question (hidden until both answered, empty refused), tap, dates, unpair and immediate loss of access.

@@ -1,6 +1,6 @@
 # Cloudflare Worker Architecture
 
-Code: `worker/` (TypeScript, `jose` only runtime dependency). Name `couple-worker`. Status: **code complete for current features, not deployed** (`wrangler.toml` vars empty; only a dry-run build exists).
+Code: `worker/` (TypeScript, `jose` only runtime dependency). Name `couple-worker`. Status: **dev deployed and verified end to end (2026-12-11)**: `couple-worker-dev`, see `docs/ENVIRONMENTS.md`. Production Worker: not deployed (prod vars/secrets not set).
 
 ## 1. Responsibilities today
 | Endpoint / trigger | Purpose | Auth & validation |
