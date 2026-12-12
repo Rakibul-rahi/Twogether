@@ -41,7 +41,9 @@ class GradientButton extends StatelessWidget {
     final b = theme.brightness;
     final m = mood ?? MoodTheme.of(context);
     final enabled = onPressed != null && !loading;
-    final fg = tonal ? m.accentFor(b) : m.onAccent(b);
+    final dark = b == Brightness.dark;
+    final fg = tonal ? theme.colorScheme.onSurface : m.onAccent(b);
+    final iconColor = tonal ? m.accentFor(b) : fg;
 
     final content = Row(
       mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
@@ -50,7 +52,7 @@ class GradientButton extends StatelessWidget {
         if (loading)
           SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: fg))
         else if (icon != null)
-          Icon(icon, size: 20, color: fg),
+          Icon(icon, size: 20, color: iconColor),
         if (loading || icon != null) const SizedBox(width: AppSpacing.xs),
         Flexible(
           child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelLarge?.copyWith(color: fg)),
@@ -76,10 +78,13 @@ class GradientButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
           decoration: BoxDecoration(
             gradient: tonal ? null : m.accentGradient(b),
-            color: tonal ? m.accentFor(b).withValues(alpha: b == Brightness.dark ? 0.2 : 0.12) : null,
+            // Tonal: a quiet surface of its own, so it reads on every mood background.
+            color: tonal ? (dark ? theme.colorScheme.surfaceContainerHigh : Colors.white.withValues(alpha: 0.78)) : null,
             borderRadius: BorderRadius.circular(AppRadius.pill),
-            boxShadow: tonal || !enabled
+            boxShadow: !enabled
                 ? null
+                : tonal
+                    ? AppShadows.soft(b)
                 : [BoxShadow(color: m.accentFor(b).withValues(alpha: b == Brightness.dark ? 0.25 : 0.32), blurRadius: 24, offset: const Offset(0, 10))],
           ),
           child: content,

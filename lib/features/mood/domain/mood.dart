@@ -3,19 +3,18 @@ import '../../profile/domain/app_user.dart';
 /// How someone feels right now. The [key] is what is stored in Firestore (and allow-listed in the
 /// rules), so never rename one; add new moods to both places.
 enum Mood {
-  happy('happy', '😊', 'Happy'),
-  loved('loved', '🥰', 'Loved'),
-  calm('calm', '😌', 'Calm'),
-  tired('tired', '😴', 'Tired'),
-  sad('sad', '😢', 'Sad'),
-  excited('excited', '🤩', 'Excited'),
-  missing('missing', '🥺', 'Missing you'),
-  angry('angry', '😠', 'Angry');
+  happy('happy', 'Happy'),
+  loved('loved', 'Loved'),
+  calm('calm', 'Calm'),
+  tired('tired', 'Tired'),
+  sad('sad', 'Sad'),
+  excited('excited', 'Excited'),
+  missing('missing', 'Missing you'),
+  angry('angry', 'Angry');
 
-  const Mood(this.key, this.emoji, this.label);
+  const Mood(this.key, this.label);
 
   final String key;
-  final String emoji;
   final String label;
 
   static Mood? fromKey(String? key) {

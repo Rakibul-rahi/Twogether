@@ -55,8 +55,13 @@ class MoodTheme extends ThemeExtension<MoodTheme> {
   /// Accent tuned for the brightness: lifted on charcoal so it keeps its contrast.
   Color accentFor(Brightness b) => b == Brightness.dark ? Color.lerp(accent, Colors.white, 0.28)! : accent;
 
-  /// Text/icon colour that reads on [accentFor]: dark on light accents (Happy), white otherwise.
-  Color onAccent(Brightness b) => accentFor(b).computeLuminance() > 0.4 ? AppColors.lightText : Colors.white;
+  /// Text/icon colour that reads best on [accentFor]: whichever of white / dark has the higher contrast.
+  Color onAccent(Brightness b) {
+    final l = accentFor(b).computeLuminance();
+    final whiteContrast = 1.05 / (l + 0.05);
+    final darkContrast = (l + 0.05) / (AppColors.lightText.computeLuminance() + 0.05);
+    return darkContrast > whiteContrast ? AppColors.lightText : Colors.white;
+  }
 
   /// The screen background. Light: the soft gradient itself. Dark: the gradient glowing faintly
   /// out of warm charcoal, like candlelight on a wall.
@@ -69,10 +74,15 @@ class MoodTheme extends ThemeExtension<MoodTheme> {
       end: Alignment.bottomRight,
       colors: dark
           ? [Color.lerp(base, start, amount)!, Color.lerp(base, end, amount * 0.45)!, base]
-          : [start, Color.lerp(start, end, 0.6)!, end],
+          : [_readable(start), _readable(Color.lerp(start, end, 0.6)!), _readable(end)],
       stops: dark ? const [0, 0.55, 1] : const [0, 0.5, 1],
     );
   }
+
+  /// Dark text sits directly on the light-mode gradient, so a deep colour (Angry's maroon) is
+  /// softened toward ivory until it reads. Accents, glow and buttons keep the full colour.
+  static Color _readable(Color c) =>
+      c.computeLuminance() < 0.35 ? Color.lerp(c, AppColors.lightBackground, 0.62)! : c;
 
   /// The soft halo behind the partner's avatar and the hero card.
   Color glow(Brightness b) => accentFor(b).withValues(alpha: b == Brightness.dark ? 0.45 : 0.35);

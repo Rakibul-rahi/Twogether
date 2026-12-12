@@ -4,7 +4,10 @@ import 'package:couple/core/analytics/analytics.dart';
 import 'package:couple/features/couple/application/couple_providers.dart';
 import 'package:couple/features/mood/application/mood_providers.dart';
 import 'package:couple/features/mood/domain/mood.dart';
-import 'package:couple/features/mood/presentation/mood_card.dart';
+import 'package:couple/features/home/presentation/home_screen.dart';
+import 'package:couple/features/couple/domain/couple.dart';
+import 'package:couple/features/letters/application/letters_providers.dart';
+import 'package:couple/features/moments/application/moments_providers.dart';
 import 'package:couple/features/profile/application/profile_providers.dart';
 import 'package:couple/features/profile/data/user_repository.dart';
 import 'package:couple/features/profile/domain/app_user.dart';
@@ -110,11 +113,14 @@ void main() {
     });
   });
 
-  group('mood card', () {
+  group('Home mood', () {
     late _FakeUsers users;
     late List<String> events;
 
     Future<void> pump(WidgetTester tester, {String? partnerMood, String? myMood}) async {
+      tester.view.physicalSize = const Size(780, 1688);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
       users = _FakeUsers();
       events = [];
       final fresh = DateTime.now();
@@ -128,27 +134,31 @@ void main() {
           analyticsProvider.overrideWithValue(AppAnalytics((name, _) async => events.add(name))),
           currentUserProfileProvider.overrideWith((ref) => Stream.value(u('me', myMood))),
           partnerProfileProvider.overrideWith((ref) => Stream.value(u('you', partnerMood))),
+          currentCoupleProvider.overrideWith((ref) => Stream.value(const Couple(id: 'c1', members: ['me', 'you']))),
+          latestPartnerMomentProvider.overrideWith((ref) => Stream.value(null)),
+          inviteLetterProvider.overrideWithValue(null),
         ],
-        child: const MaterialApp(home: Scaffold(body: MoodCard())),
+        child: MaterialApp(theme: AppTheme.light(), home: const HomeScreen()),
       ));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
     }
 
-    testWidgets('shows what the partner feels', (tester) async {
+    testWidgets('the hero shows what the partner feels', (tester) async {
       await pump(tester, partnerMood: 'sad');
-      expect(find.text('Sam is feeling sad'), findsOneWidget);
-      expect(find.text('😢'), findsOneWidget);
+      expect(find.text('Feeling sad'), findsOneWidget);
+      expect(find.text('Quiet for now'), findsNothing);
     });
 
     testWidgets('says so when the partner has not shared a mood', (tester) async {
       await pump(tester);
-      expect(find.textContaining('hasn\'t shared a mood'), findsOneWidget);
-      expect(find.text('Set my mood'), findsOneWidget);
+      expect(find.text('Quiet for now'), findsOneWidget);
+      expect(find.text('Set your mood'), findsOneWidget);
     });
 
-    testWidgets('picking a mood saves it; clearing removes it', (tester) async {
+    testWidgets('picking a mood saves it', (tester) async {
       await pump(tester);
-      await tester.tap(find.text('Set my mood'));
+      await tester.tap(find.text('Set your mood'));
       await tester.pumpAndSettle();
       expect(find.text('How are you feeling?'), findsOneWidget);
       await tester.tap(find.text('Loved'));
@@ -158,10 +168,10 @@ void main() {
       expect(find.text('How are you feeling?'), findsNothing);
     });
 
-    testWidgets('can clear an existing mood', (tester) async {
+    testWidgets('your own mood is a chip; clearing it removes it', (tester) async {
       await pump(tester, myMood: 'happy');
-      expect(find.textContaining('I feel happy'), findsOneWidget);
-      await tester.tap(find.textContaining('I feel happy'));
+      expect(find.text('You · Happy'), findsOneWidget);
+      await tester.tap(find.text('You · Happy'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Clear my mood'));
       await tester.pumpAndSettle();
@@ -172,7 +182,7 @@ void main() {
     testWidgets('a failed save shows a friendly message, not the exception', (tester) async {
       await pump(tester);
       users.fail = true;
-      await tester.tap(find.text('Set my mood'));
+      await tester.tap(find.text('Set your mood'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Calm'));
       await tester.pumpAndSettle();

@@ -40,7 +40,7 @@ class PremiumCard extends StatelessWidget {
     final mood = MoodTheme.of(context);
     final radius = BorderRadius.circular(hero ? AppRadius.hero : AppRadius.card);
     final surface = dark ? theme.colorScheme.surfaceContainerHigh : theme.colorScheme.surfaceContainerLowest;
-    final fill = tint == null ? surface : Color.alphaBlend(tint!.withValues(alpha: dark ? 0.16 : 0.5), surface);
+    final fill = tint == null ? surface : Color.alphaBlend(tint!.withValues(alpha: dark ? 0.16 : 0.34), surface);
 
     Widget card = Pressable(
       onTap: onTap,

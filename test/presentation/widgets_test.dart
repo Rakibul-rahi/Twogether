@@ -44,9 +44,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       final mid = gradientColors(tester).first;
       expect(mid, isNot(from));
-      expect(mid, isNot(MoodTheme.forMood(Mood.angry).start));
+      final angryStart = MoodTheme.forMood(Mood.angry).backgroundGradient(Brightness.light).colors.first;
+      expect(mid, isNot(angryStart));
       await tester.pump(const Duration(milliseconds: 500));
-      expect(gradientColors(tester).first, MoodTheme.forMood(Mood.angry).start);
+      expect(gradientColors(tester).first, angryStart);
     });
 
     testWidgets('dark mode glows out of charcoal, never pure black', (tester) async {
