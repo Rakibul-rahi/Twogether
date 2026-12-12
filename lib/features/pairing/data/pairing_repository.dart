@@ -111,6 +111,13 @@ class PairingRepository {
     final code = rawCode.trim().toUpperCase();
     if (code.length != _codeLength) throw const PairingException('Enter the 6-character code.');
 
+    // Did these two people share a space that was unpaired in the last 30 days? Then it comes back, with
+    // all their moments, letters and answers, instead of starting an empty one. Entering the code is the
+    // consent. A failure here stops the pairing (and is shown as "try again"): quietly starting a new,
+    // empty space would make the old one impossible to get back.
+    final restoredCoupleId = await _reconnect(code);
+    if (restoredCoupleId != null) return _finishReconnect(code, restoredCoupleId, uid);
+
     final inviteRef = _db.doc(FirestorePaths.invite(code));
     final meRef = _db.doc(FirestorePaths.user(uid));
     final coupleRef = _db.collection('couples').doc();
@@ -161,6 +168,22 @@ class PairingRepository {
     return hasLetter ? _claimInviteLetter(code, coupleRef.id, inviter, uid) : null;
   }
 
+  /// Asks the Worker to re-open the earlier couple of the code's owner and this user. Returns its id, or null
+  /// if there is nothing to restore (the Worker checks everything: grace period, both members, both unpaired).
+  Future<String?> _reconnect(String code) async {
+    final res = await _backend.post('/couple/reconnect', {'code': code});
+    return res['reconnected'] == true ? res['coupleId'] as String? : null;
+  }
+
+  /// The old couple is active again and both profiles point at it. Hand over the inviter's sealed message, if
+  /// there is one, and tell the partner.
+  Future<String?> _finishReconnect(String code, String coupleId, String uid) async {
+    final invite = (await _db.doc(FirestorePaths.invite(code)).get()).data();
+    _backend.notify(coupleId, 'paired');
+    if (invite?['hasLetter'] != true) return null;
+    return _claimInviteLetter(code, coupleId, invite!['inviterUid'] as String, uid);
+  }
+
   /// Copies the inviter's sealed message into the new couple as an unopened letter to the joiner.
   /// Its id is the invite code, which is how the rules tie it back to the invite.
   Future<String?> _claimInviteLetter(String code, String coupleId, String inviter, String uid) async {
@@ -185,7 +208,8 @@ class PairingRepository {
     return code;
   }
 
-  /// Ends the couple for both. Data is kept for 30 days, then the Worker's job deletes it.
+  /// Ends the couple for both. Data is kept for 30 days, then the Worker's job deletes it. If the same two
+  /// people connect again within those 30 days, [acceptInvite] brings the space back.
   Future<void> unpair() async {
     final uid = _uid;
     final coupleId = (await _db.doc(FirestorePaths.user(uid)).get()).data()?['coupleId'] as String?;

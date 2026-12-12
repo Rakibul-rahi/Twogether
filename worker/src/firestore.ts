@@ -13,7 +13,7 @@ type Value =
   | { mapValue: { fields?: Record<string, Value> } }
   | Record<string, unknown>;
 
-export type Doc = Record<string, unknown> & { _name: string; _id: string };
+export type Doc = Record<string, unknown> & { _name: string; _id: string; _updateTime?: string };
 
 function decode(v: Value): unknown {
   if ("stringValue" in v) return v.stringValue;
@@ -32,8 +32,8 @@ function decodeFields(fields: Record<string, Value> | undefined): Record<string,
   return out;
 }
 
-function toDoc(raw: { name: string; fields?: Record<string, Value> }): Doc {
-  return { ...decodeFields(raw.fields), _name: raw.name, _id: raw.name.split("/").pop()! };
+function toDoc(raw: { name: string; updateTime?: string; fields?: Record<string, Value> }): Doc {
+  return { ...decodeFields(raw.fields), _name: raw.name, _id: raw.name.split("/").pop()!, _updateTime: raw.updateTime };
 }
 
 export function encode(v: unknown): Value {
@@ -76,7 +76,7 @@ export class Firestore {
       body: JSON.stringify({ structuredQuery }),
     });
     if (!res.ok) throw new Error(`Firestore query: ${res.status} ${await res.text()}`);
-    const rows = (await res.json()) as { document?: { name: string; fields?: Record<string, Value> } }[];
+    const rows = (await res.json()) as { document?: { name: string; updateTime?: string; fields?: Record<string, Value> } }[];
     return rows.filter((r) => r.document).map((r) => toDoc(r.document!));
   }
 
@@ -88,6 +88,16 @@ export class Firestore {
       { method: "POST", body: JSON.stringify({ writes }) },
     );
     if (!res.ok) throw new Error(`Firestore batchWrite: ${res.status} ${await res.text()}`);
+  }
+
+  /** Applies all writes atomically (all or none). A write can carry a `currentDocument` precondition. */
+  async commit(writes: unknown[]): Promise<void> {
+    if (writes.length === 0) return;
+    const res = await this.call(
+      `https://firestore.googleapis.com/v1/projects/${this.env.FIREBASE_PROJECT_ID}/databases/(default)/documents:commit`,
+      { method: "POST", body: JSON.stringify({ writes }) },
+    );
+    if (!res.ok) throw new Error(`Firestore commit: ${res.status} ${await res.text()}`);
   }
 
   /** Full resource name for a relative path, as REST writes need. */

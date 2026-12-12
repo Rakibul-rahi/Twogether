@@ -40,7 +40,9 @@ Current app: Home · Our Day · Together · Letters. Mapping proposal _(decision
 - Inviter generates a one-time 6-character code, valid 48 h, optionally with a sealed first letter. ✅
 - Joiner enters the code (or opens an invite link) and both are paired atomically. ✅
 - A person can be in at most one active couple. ✅
-- Unpair by either partner; shared space deleted after 30 days. ✅ (purge depends on Worker)
+- Unpair by either partner. Both lose access immediately; the shared space is kept for 30 days and then deleted. ✅ (purge depends on Worker)
+- **Reconnect:** if the same two people pair again (a new code, entered by one, made by the other) within those 30 days, their old space comes back with all moments, letters and answers instead of starting empty. Entering the code is the consent of both. After 30 days it is a fresh start. ✅ (needs the Worker; shipped 2026-12-11)
+- Couple-only settings (anniversary, Unpair) are hidden while unpaired. ✅
 - Invite links work as real App Links / Universal Links _(needs a domain — decision)_.
 
 ### 5.4 Home (exists)

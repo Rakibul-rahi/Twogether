@@ -10,6 +10,7 @@ import { firstName, notifyUser } from "./push";
  *   POST /notify        { coupleId, event, id? }      push to the partner after an action
  *   POST /media/sign    { coupleId, momentId, type }  signature for a direct Cloudinary upload
  *   POST /media/delete  { coupleId, momentId }        delete a moment's media (author only)
+ *   POST /couple/reconnect { code }                   re-open the space of two people who unpaired < 30 days ago
  *   cron every 15 min                                 unlock due letters, purge ended couples
  */
 export default {
@@ -20,6 +21,9 @@ export default {
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       const db = new Firestore(env);
       const route = new URL(request.url).pathname;
+
+      // Not about a couple the caller already belongs to, so it comes before the membership check.
+      if (route === "/couple/reconnect") return Response.json(await handleReconnect(db, uid, body.code));
 
       const coupleId = str(body.coupleId, "coupleId");
       const couple = await requireMember(db, coupleId, uid);
@@ -54,6 +58,74 @@ async function requireMember(db: Firestore, coupleId: string, uid: string): Prom
   const members = (couple?.members as string[] | undefined) ?? [];
   if (!couple || !members.includes(uid)) throw new HttpError(403, "Not your couple");
   return couple;
+}
+
+const INVITE_CODE = /^[A-HJ-NP-Z2-9]{6}$/;
+
+/**
+ * Called when someone enters an invite code, before the app creates a brand-new couple. If the two people
+ * (the code's owner and the caller) already had a couple that was unpaired and is still inside its 30-day
+ * grace period, that couple is re-opened, so their moments, letters and answers come back. Entering the
+ * code is the consent: it takes both of them. Anything that doesn't fit answers `reconnected: false` and
+ * the app carries on with the normal pairing (which also produces the usual error messages).
+ *
+ * Everything is checked from the stored documents, and the writes are one atomic commit that fails if any
+ * of the four documents changed since they were read.
+ */
+async function handleReconnect(db: Firestore, uid: string, rawCode: unknown): Promise<{ reconnected: boolean; coupleId?: string }> {
+  const no = { reconnected: false };
+  if (typeof rawCode !== "string" || !INVITE_CODE.test(rawCode)) return no;
+  const code = rawCode;
+
+  const invite = await db.get(`invites/${code}`);
+  const inviterUid = invite?.inviterUid;
+  const expiresAt = invite?.expiresAt;
+  if (!invite || typeof inviterUid !== "string" || inviterUid === uid) return no;
+  if (invite.usedBy || !(expiresAt instanceof Date) || expiresAt.getTime() <= Date.now()) return no;
+
+  const [me, them] = await Promise.all([db.get(`users/${uid}`), db.get(`users/${inviterUid}`)]);
+  if (!me || !them || me.coupleId || them.coupleId) return no; // both must be unpaired right now
+
+  const mine = await db.query("", {
+    from: [{ collectionId: "couples" }],
+    where: where("members", "ARRAY_CONTAINS", uid),
+    limit: 20,
+  });
+  const now = Date.now();
+  const candidates = mine
+    .filter((c) => {
+      const members = c.members as string[] | undefined;
+      const purgeAfter = c.purgeAfter;
+      return (
+        c.status === "ended" &&
+        Array.isArray(members) && members.length === 2 && members.includes(uid) && members.includes(inviterUid) &&
+        purgeAfter instanceof Date && purgeAfter.getTime() > now
+      );
+    })
+    .sort((a, b) => time(b.endedAt) - time(a.endedAt));
+  const couple = candidates[0];
+  if (!couple) return no;
+
+  const exists = (d: Doc) => ({ updateTime: d._updateTime }); // fails the whole commit if it changed since we read it
+  const paired = { coupleId: encode(couple._id) };
+  const clearInvite = ["coupleId", "inviteCode", "inviteExpiresAt", "inviteHasLetter"];
+  await db.commit([
+    // The couple is active again; the unpair bookkeeping fields are dropped (omitted from `fields`, listed in the mask).
+    { update: { name: couple._name, fields: { status: encode("active") } }, updateMask: { fieldPaths: ["status", "endedBy", "endedAt", "purgeAfter"] }, currentDocument: exists(couple) },
+    { update: { name: me._name, fields: paired }, updateMask: { fieldPaths: clearInvite }, currentDocument: exists(me) },
+    { update: { name: them._name, fields: paired }, updateMask: { fieldPaths: clearInvite }, currentDocument: exists(them) },
+    {
+      update: { name: invite._name, fields: { usedBy: encode(uid), coupleId: encode(couple._id) } },
+      updateMask: { fieldPaths: ["usedBy", "coupleId"] },
+      updateTransforms: [{ fieldPath: "usedAt", setToServerValue: "REQUEST_TIME" }],
+      currentDocument: exists(invite),
+    },
+  ]);
+  return { reconnected: true, coupleId: couple._id };
+}
+
+function time(v: unknown): number {
+  return v instanceof Date ? v.getTime() : 0;
 }
 
 function partnerOf(couple: Doc, uid: string): string {

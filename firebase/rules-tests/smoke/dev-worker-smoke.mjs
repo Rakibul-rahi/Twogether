@@ -24,7 +24,7 @@ if (config.projectId !== DEV_PROJECT) throw new Error('Refusing: not the dev pro
 
 const tag = randomBytes(4).toString('hex');
 const results = [];
-const created = { users: [], couple: null, invite: null, publicId: null, authUsers: [] };
+const created = { users: [], couple: null, invite: null, invite2: null, publicId: null, authUsers: [] };
 const note = (name, ok, extra = '') => results.push({ name, ok, note: ok ? '' : extra });
 const info = (name, extra) => results.push({ name, ok: true, note: '', info: extra });
 
@@ -149,12 +149,39 @@ try {
   await b.commit();
   r = await call(A, '/media/sign', { coupleId: cid, momentId: 'late', type: 'photo' });
   note('after unpair, signing uploads is refused -> 403', r.status === 403, `${r.status} ${JSON.stringify(r.json)}`);
+
+  // ---- reconnecting: the same two people connect again within the 30 days ----
+  const code2 = Array.from(randomBytes(6), (b) => alphabet[b % alphabet.length]).join('');
+  created.invite2 = code2;
+  await runTransaction(A.db, async (tx) => {
+    tx.set(doc(A.db, `invites/${code2}`), { inviterUid: aUid, createdAt: serverTimestamp(), expiresAt: exp, hasLetter: false });
+    tx.update(doc(A.db, `users/${aUid}`), { inviteCode: code2, inviteExpiresAt: exp, inviteHasLetter: false });
+  });
+  r = await call(C, '/couple/reconnect', { code: code2 });
+  note('a stranger entering the code does NOT reconnect to the old space', r.status === 200 && r.json?.reconnected === false, `${r.status} ${JSON.stringify(r.json)}`);
+  r = await call(B, '/couple/reconnect', { code: 'abc234' });
+  note('a malformed code is "nothing to restore" (the app shows its usual message)', r.status === 200 && r.json?.reconnected === false, `${r.status} ${JSON.stringify(r.json)}`);
+  r = await call(A, '/couple/reconnect', { code: code2 });
+  note('the code owner cannot reconnect with their own code', r.status === 200 && r.json?.reconnected === false, `${r.status} ${JSON.stringify(r.json)}`);
+  r = await call(B, '/couple/reconnect', { code: code2 });
+  note('the same two people DO reconnect, to the same couple id', r.status === 200 && r.json?.reconnected === true && r.json?.coupleId === cid, `${r.status} ${JSON.stringify(r.json)}`);
+  const couple = (await getDoc(doc(B.db, `couples/${cid}`)));
+  note('the old couple is readable and active again, with no unpair bookkeeping', couple.exists() && couple.data().status === 'active' && !('endedAt' in couple.data()) && !('purgeAfter' in couple.data()), JSON.stringify(couple.data()));
+  const meA = (await getDoc(doc(A.db, `users/${aUid}`))).data(), meB = (await getDoc(doc(B.db, `users/${bUid}`))).data();
+  note('both profiles point at the old couple again; the invite fields are gone', meA.coupleId === cid && meB.coupleId === cid && !('inviteCode' in meA), JSON.stringify({ a: meA.coupleId, b: meB.coupleId }));
+  let oldMoment = false;
+  try { oldMoment = (await getDoc(doc(B.db, `couples/${cid}/moments/${momentId}`))).exists(); } catch { /* denied */ }
+  note('the old shared moment is back', oldMoment, 'moment not readable');
+  r = await call(B, '/couple/reconnect', { code: code2 });
+  note('the code cannot be used a second time', r.status === 200 && r.json?.reconnected === false, `${r.status} ${JSON.stringify(r.json)}`);
+  r = await call(A, '/media/sign', { coupleId: cid, momentId: 'again', type: 'photo' });
+  note('uploads work again after reconnecting', r.status === 200, `${r.status} ${JSON.stringify(r.json)}`);
 } catch (e) {
   results.push({ name: 'UNEXPECTED FAILURE', ok: false, note: `${e?.code ?? ''} ${String(e?.message ?? e).slice(0, 200)}` });
 } finally {
   for (const u of created.authUsers) { try { await deleteUser(u); } catch (e) { results.push({ name: 'cleanup: delete auth user', ok: false, note: `${e?.code}` }); } }
   for (const c of [A, B, C]) { try { await signOut(c.auth); } catch { /* gone */ } }
-  if (manifestOut) writeFileSync(manifestOut, JSON.stringify({ users: created.users, couple: created.couple, invite: created.invite, leftoverPublicId: created.publicId }));
+  if (manifestOut) writeFileSync(manifestOut, JSON.stringify({ users: created.users, couple: created.couple, invite: created.invite, invite2: created.invite2, leftoverPublicId: created.publicId }));
   for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.note ? `  [${r.note}]` : ''}${r.info ? `\n        ${r.info}` : ''}`);
   const failed = results.filter((r) => !r.ok);
   console.log(`\n${results.length - failed.length}/${results.length} passed`);

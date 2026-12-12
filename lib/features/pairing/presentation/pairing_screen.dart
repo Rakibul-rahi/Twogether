@@ -1,8 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/router.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
@@ -72,15 +74,18 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
         _message.clear();
       });
 
-  // On success the user's coupleId changes and the router moves to Home, which offers
-  // to open the partner's sealed message straight away.
+  // On success we go to Home, which offers to open the partner's sealed message straight away.
   Future<void> _join() => _run(action: 'connect', () async {
-        // Read before the await: joining changes the user's couple, which can replace this screen.
+        // Read before the await so nothing depends on this screen still being alive afterwards.
         final analytics = ref.read(analyticsProvider);
+        final justJoined = ref.read(justJoinedLetterProvider.notifier);
+        final pending = ref.read(pendingInviteCodeProvider.notifier);
         final letterId = await ref.read(pairingRepositoryProvider).acceptInvite(_code.text);
         analytics.pairingCompleted(hadMessage: letterId != null);
-        ref.read(justJoinedLetterProvider.notifier).set(letterId);
-        ref.read(pendingInviteCodeProvider.notifier).set(null);
+        justJoined.set(letterId);
+        pending.set(null);
+        // This screen is opened with `push`, which go_router's redirect does not move: leave explicitly.
+        if (mounted) context.go(Routes.home);
       });
 
   /// The live code: the one just made, else the one saved on the profile from an earlier visit.
@@ -95,6 +100,11 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // The partner used OUR code: we are paired now, so leave. (While we join with their code ourselves,
+    // `_join` navigates once it has finished, so the sealed-message hand-over is not skipped.)
+    ref.listen(currentCoupleIdProvider, (previous, next) {
+      if (previous == null && next != null && !_busy) context.go(Routes.home);
+    });
     ref.listen(pendingInviteCodeProvider, (_, code) {
       if (code != null) {
         _code.text = code;
@@ -178,6 +188,12 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
             Text('Your code', style: theme.textTheme.titleLarge),
             const SizedBox(height: 8),
             const Text('Send this to your partner. They sign up, choose "Enter a code" and type it in.'),
+            const SizedBox(height: 4),
+            Text(
+              'Connecting again with someone you unpaired from in the last 30 days? Same steps: '
+              'your old moments, letters and answers come back when they enter this code.',
+              style: theme.textTheme.bodySmall,
+            ),
             const SizedBox(height: 16),
             SelectableText(
               invite.code,
@@ -233,6 +249,12 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
             Text('Got a code from your partner?', style: theme.textTheme.titleLarge),
             const SizedBox(height: 8),
             const Text('Type it in to join their space. If they left you a sealed message, it opens right after.'),
+            const SizedBox(height: 8),
+            Text(
+              'Were you connected with this person before? If you unpaired in the last 30 days, using their new code '
+              'brings your old moments, letters and answers back.',
+              style: theme.textTheme.bodySmall,
+            ),
             const SizedBox(height: 16),
             TextField(
               controller: _code,

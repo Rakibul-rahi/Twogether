@@ -69,6 +69,8 @@ export class FakeBackend {
   queryRows: ((parent: string, query: any) => Row[]) | null = null;
   /** Make every Firestore document read fail with this status. */
   firestoreError: number | null = null;
+  /** Make atomic commits fail with this status (e.g. 409 when a precondition no longer holds). */
+  commitError: number | null = null;
   /** The next N token exchanges fail with a 500. */
   oauthFailures = 0;
 
@@ -89,9 +91,13 @@ export class FakeBackend {
   pushes(): { token: string; notification: { title: string; body: string }; data: Record<string, string> }[] {
     return this.find((c) => c.url.includes("fcm.googleapis.com")).map((c) => (c.body as any).message);
   }
-  /** Every write sent through batchWrite. */
+  /** Every write sent through batchWrite or commit. */
   writes(): any[] {
-    return this.find((c) => c.url.endsWith(":batchWrite")).flatMap((c) => (c.body as any).writes);
+    return this.find((c) => c.url.endsWith(":batchWrite") || c.url.endsWith(":commit")).flatMap((c) => (c.body as any).writes);
+  }
+  /** The atomic commits (each is one all-or-nothing group of writes). */
+  commits(): any[][] {
+    return this.find((c) => c.url.endsWith(":commit")).map((c) => (c.body as any).writes);
   }
   cloudinary(): Call[] {
     return this.find((c) => c.url.includes("api.cloudinary.com"));
@@ -135,7 +141,8 @@ export class FakeBackend {
 
     if (url.startsWith(FS) || url.startsWith(`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents:batchWrite`)) {
       if (this.firestoreError) return new Response("boom", { status: this.firestoreError });
-      if (url.endsWith(":batchWrite")) return this.json({});
+      if (url.endsWith(":commit") && this.commitError) return new Response("precondition failed", { status: this.commitError });
+      if (url.endsWith(":batchWrite") || url.endsWith(":commit")) return this.json({});
       if (url.endsWith(":runQuery")) {
         // Root queries post to `.../documents:runQuery`, nested ones to `.../documents/<parent>:runQuery`.
         const parent = url === `${FS}:runQuery` ? "" : url.slice(FS.length + 1, -":runQuery".length);
@@ -155,7 +162,11 @@ export class FakeBackend {
   }
 
   private toRest(path: string, fields: Fields) {
-    return { name: `${ROOT}/${path}`, fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, encode(v)])) };
+    return {
+      name: `${ROOT}/${path}`,
+      updateTime: "2026-12-01T00:00:00.000000Z",
+      fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, encode(v)])),
+    };
   }
 
   private devices(parent: string, limit?: number): Row[] {

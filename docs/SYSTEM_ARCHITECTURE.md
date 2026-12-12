@@ -77,6 +77,10 @@ Features: `auth`, `profile`, `couple`, `pairing`, `home`, `moments`, `together`,
 
 **Letter**: batch writes envelope + body; recipient flips `status → opened` (rules check unlock conditions); Worker cron flips due date letters to `unlocked` and pushes.
 
+**Reconnect**: when a code is entered, `PairingRepository.acceptInvite` first calls the Worker's `/couple/reconnect`. If these two people had a couple unpaired < 30 days ago it is re-opened (atomic admin commit) and the sealed-message hand-over continues as usual; if the Worker says `reconnected:false` the normal client-side pairing runs. A Worker/network failure stops the pairing with a "try again" message: silently creating a new space would make the old one unrecoverable.
+
+**Navigation after sign-in / pairing**: the sign-in and pairing screens are opened with `push`; go_router's redirect does not move pushed screens (reproduced in `test/app/router_push_redirect_test.dart`), so the screens call `context.go(Routes.home)` themselves, and the pairing screen also leaves when a partner uses our code.
+
 **Unpair**: batch sets couple `status: ended, purgeAfter: +30d` and removes `coupleId` from both users; Worker cron purges after 30 days.
 
 ## 4. Environments

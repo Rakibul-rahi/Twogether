@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/router.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
@@ -43,6 +45,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         await repo.signIn(email: _email.text.trim(), password: _password.text);
         ref.read(analyticsProvider).logIn();
       }
+      // The sign-in screen is opened with `push`, and go_router's automatic redirect does not move a pushed
+      // screen (see test/app/router_push_redirect_test.dart), so leave explicitly.
+      if (mounted) context.go(Routes.home);
     } catch (e, st) {
       logHandledError(e, st);
       if (mounted) showSnack(context, friendlyError(e, action: _isSignUp ? 'create your account' : 'sign in'));

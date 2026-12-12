@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
+import '../../../core/widgets/access_gate.dart';
 import '../../../core/utils/dates.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../auth/application/auth_providers.dart';
@@ -21,6 +22,8 @@ class SettingsScreen extends ConsumerWidget {
     final couple = ref.watch(currentCoupleProvider).value;
     final lock = ref.watch(appLockEnabledProvider).value ?? false;
     final uid = ref.watch(currentUidProvider);
+    // Couple-only settings (anniversary, unpair) make no sense without a partner, so they are hidden.
+    final paired = ref.watch(accessProvider) == Access.paired;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Profile & settings')),
@@ -73,7 +76,8 @@ class SettingsScreen extends ConsumerWidget {
               );
             },
           ),
-          ListTile(
+          if (paired)
+            ListTile(
             leading: const Icon(Icons.cake_outlined),
             title: const Text('Together since'),
             subtitle: Text(couple?.relationshipStart == null
@@ -119,10 +123,11 @@ class SettingsScreen extends ConsumerWidget {
               await auth.signOut();
             },
           ),
-          ListTile(
+          if (paired)
+            ListTile(
             leading: Icon(Icons.heart_broken_outlined, color: Theme.of(context).colorScheme.error),
             title: const Text('Unpair'),
-            subtitle: const Text('Shared space is kept for 30 days, then deleted'),
+            subtitle: const Text('Reconnect within 30 days to get everything back'),
             onTap: () => _confirmUnpair(context, ref),
           ),
         ],
@@ -136,7 +141,9 @@ class SettingsScreen extends ConsumerWidget {
       builder: (context) => AlertDialog(
         title: const Text('Unpair?'),
         content: const Text(
-            'You will both lose access to your shared space. It will be permanently deleted after 30 days.'),
+            'You will both lose access to your shared space right away.\n\n'
+            'Your moments, letters and answers are kept for 30 days. If you and your partner connect again '
+            'with a new code within those 30 days, everything comes back. After that it is permanently deleted.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Unpair')),
