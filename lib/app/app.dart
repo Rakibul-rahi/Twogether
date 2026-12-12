@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/config/app_env.dart';
+import '../features/mood/application/mood_providers.dart';
 import '../features/pairing/application/pending_invite.dart';
 import '../features/settings/presentation/app_lock_gate.dart';
 import 'router.dart';
@@ -41,11 +42,13 @@ class _CoupleAppState extends ConsumerState<CoupleApp> {
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
+    // The partners' mood tints the whole app (animated by MaterialApp's theme transition).
+    final seed = ref.watch(appMoodProvider)?.color ?? AppTheme.defaultSeed;
     return MaterialApp.router(
       title: 'Couple',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: AppTheme.light(seed),
+      darkTheme: AppTheme.dark(seed),
       routerConfig: router,
       builder: (context, child) {
         final app = AppLockGate(child: child ?? const SizedBox.shrink());

@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 abstract final class AppTheme {
-  static const _seed = Color(0xFFE0607E); // warm rose
+  static const defaultSeed = Color(0xFFE0607E); // warm rose
 
-  static ThemeData get light => _build(Brightness.light);
-  static ThemeData get dark => _build(Brightness.dark);
+  static ThemeData light([Color seed = defaultSeed]) => _build(Brightness.light, seed);
+  static ThemeData dark([Color seed = defaultSeed]) => _build(Brightness.dark, seed);
 
-  static ThemeData _build(Brightness brightness) {
-    final scheme = ColorScheme.fromSeed(seedColor: _seed, brightness: brightness);
+  static ThemeData _build(Brightness brightness, Color seed) {
+    final scheme = ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,

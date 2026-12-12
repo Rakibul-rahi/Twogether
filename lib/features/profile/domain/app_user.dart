@@ -24,6 +24,9 @@ abstract class AppUser with _$AppUser {
     String? inviteCode,
     @TimestampConverter() DateTime? inviteExpiresAt,
     @Default(false) bool inviteHasLetter,
+    /// How they feel (a `Mood.key`) and when they set it. Visible to the partner.
+    String? mood,
+    @TimestampConverter() DateTime? moodUpdatedAt,
   }) = _AppUser;
 
   factory AppUser.fromJson(Map<String, dynamic> json) => _$AppUserFromJson(json);

@@ -17,6 +17,7 @@ import '../../couple/domain/couple.dart';
 import '../../letters/application/letters_providers.dart';
 import '../../letters/domain/letter.dart';
 import '../../letters/presentation/letters_screen.dart';
+import '../../mood/presentation/mood_card.dart';
 import '../../moments/application/moments_providers.dart';
 import '../../moments/domain/moment.dart';
 import '../../moments/presentation/add_moment.dart';
@@ -63,6 +64,10 @@ class HomeScreen extends ConsumerWidget {
           ],
           if (partner != null) _PartnerCard(partner: partner),
           const SizedBox(height: 12),
+          if (access == Access.paired) ...[
+            const MoodCard(),
+            const SizedBox(height: 12),
+          ],
           if (couple != null) _CountdownCard(couple: couple),
           const SizedBox(height: 12),
           const _LatestMomentCard(),

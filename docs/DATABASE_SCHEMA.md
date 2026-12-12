@@ -14,6 +14,7 @@ Source of truth for paths: `lib/core/firebase/firestore_paths.dart`. Rules: `fir
 | fcmTokens | string[] | legacy | **Deprecated.** Rules no longer accept writes (delete only); the app deletes it on start. Worker still reads it until all installs migrate. Moved to `devices` (S8). |
 | coupleId | string? | C (pair/unpair only) | rules forbid other changes |
 | inviteCode / inviteExpiresAt / inviteHasLetter | string / ts / bool | C | the user's live invite |
+| mood / moodUpdatedAt | string / ts | C | how they feel (one of happy, loved, excited, calm, tired, missing, sad, stressed) and when; both set together, `moodUpdatedAt` = server time. Partner-readable. The app ignores a mood older than 24 h and tints its colour with the latest current mood of either partner |
 
 Model: `AppUser` (`features/profile/domain/app_user.dart`).
 

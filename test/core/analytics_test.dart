@@ -24,6 +24,7 @@ void main() {
       ..unpaired()
       ..momentShared(type: 'video', hasCaption: true)
       ..tapSent()
+      ..moodSet()
       ..answerSubmitted()
       ..letterSent(unlockType: 'date')
       ..letterOpened();
@@ -37,6 +38,7 @@ void main() {
       ev('unpaired'),
       ev('moment_shared', {'type': 'video', 'has_caption': 1}),
       ev('tap_sent'),
+      ev('mood_set'),
       ev('answer_submitted'),
       ev('letter_sent', {'unlock_type': 'date'}),
       ev('letter_opened'),

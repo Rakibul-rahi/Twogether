@@ -18,6 +18,8 @@ _AppUser _$AppUserFromJson(Map<String, dynamic> json) => _AppUser(
   inviteCode: json['inviteCode'] as String?,
   inviteExpiresAt: const TimestampConverter().fromJson(json['inviteExpiresAt']),
   inviteHasLetter: json['inviteHasLetter'] as bool? ?? false,
+  mood: json['mood'] as String?,
+  moodUpdatedAt: const TimestampConverter().fromJson(json['moodUpdatedAt']),
 );
 
 Map<String, dynamic> _$AppUserToJson(_AppUser instance) => <String, dynamic>{
@@ -34,4 +36,6 @@ Map<String, dynamic> _$AppUserToJson(_AppUser instance) => <String, dynamic>{
     instance.inviteExpiresAt,
   ),
   'inviteHasLetter': instance.inviteHasLetter,
+  'mood': instance.mood,
+  'moodUpdatedAt': const TimestampConverter().toJson(instance.moodUpdatedAt),
 };

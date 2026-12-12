@@ -1,0 +1,169 @@
+import 'package:couple/app/theme.dart';
+import 'package:couple/core/analytics/analytics.dart';
+import 'package:couple/features/couple/application/couple_providers.dart';
+import 'package:couple/features/mood/application/mood_providers.dart';
+import 'package:couple/features/mood/domain/mood.dart';
+import 'package:couple/features/mood/presentation/mood_card.dart';
+import 'package:couple/features/profile/application/profile_providers.dart';
+import 'package:couple/features/profile/data/user_repository.dart';
+import 'package:couple/features/profile/domain/app_user.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _FakeUsers implements UserRepository {
+  final calls = <(String, String?)>[];
+  bool fail = false;
+
+  @override
+  Future<void> setMood(String uid, String? moodKey) async {
+    if (fail) throw Exception('offline');
+    calls.add((uid, moodKey));
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  final now = DateTime(2026, 12, 12, 12);
+  AppUser user(String id, {String? mood, Duration ago = const Duration(hours: 1)}) =>
+      AppUser(id: id, displayName: id, mood: mood, moodUpdatedAt: mood == null ? null : now.subtract(ago));
+
+  group('mood logic', () {
+    test('keys are unique and round-trip', () {
+      expect(Mood.values.map((m) => m.key).toSet().length, Mood.values.length);
+      for (final m in Mood.values) {
+        expect(Mood.fromKey(m.key), m);
+      }
+      expect(Mood.fromKey('furious'), isNull);
+      expect(Mood.fromKey(null), isNull);
+    });
+
+    test('a mood counts for 24 hours, then fades', () {
+      expect(currentMood(user('a', mood: 'sad'), now), Mood.sad);
+      expect(currentMood(user('a', mood: 'sad', ago: const Duration(hours: 23)), now), Mood.sad);
+      expect(currentMood(user('a', mood: 'sad', ago: const Duration(hours: 25)), now), isNull);
+      expect(currentMood(user('a'), now), isNull);
+      expect(currentMood(null, now), isNull);
+      // An unknown stored value (e.g. from a newer app version) is ignored, not a crash.
+      expect(currentMood(AppUser(id: 'a', mood: 'new-mood', moodUpdatedAt: now), now), isNull);
+    });
+
+    test('the app takes the colour of whichever current mood was set last', () {
+      final mine = user('me', mood: 'happy', ago: const Duration(hours: 3));
+      final theirs = user('you', mood: 'sad', ago: const Duration(hours: 1));
+      expect(sharedMood(mine, theirs, now), Mood.sad);
+      expect(sharedMood(user('me', mood: 'happy', ago: const Duration(minutes: 5)), theirs, now), Mood.happy);
+      expect(sharedMood(user('me'), theirs, now), Mood.sad);
+      expect(sharedMood(mine, user('you'), now), Mood.happy);
+      expect(sharedMood(user('me'), user('you'), now), isNull);
+      expect(sharedMood(mine, user('you', mood: 'tired', ago: const Duration(days: 2)), now), Mood.happy);
+    });
+
+    test('every mood gives a different app colour scheme', () {
+      final primaries = {for (final m in Mood.values) AppTheme.light(m.color).colorScheme.primary};
+      expect(primaries.length, Mood.values.length);
+    });
+  });
+
+  group('providers', () {
+    ProviderContainer make({String? coupleId = 'c1', required AppUser me, required AppUser partner}) {
+      final c = ProviderContainer(overrides: [
+        currentUidProvider.overrideWithValue('me'),
+        currentCoupleIdProvider.overrideWithValue(coupleId),
+        currentUserProfileProvider.overrideWith((ref) => Stream.value(me)),
+        partnerProfileProvider.overrideWith((ref) => Stream.value(partner)),
+      ]);
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    test('the partner mood reaches the app colour; unpaired stays rose', () async {
+      final fresh = DateTime.now();
+      AppUser u(String id, String? mood) => AppUser(id: id, mood: mood, moodUpdatedAt: mood == null ? null : fresh);
+      final paired = make(me: u('me', null), partner: u('you', 'calm'));
+      paired.listen(appMoodProvider, (_, _) {});
+      await pumpEventQueue();
+      expect(paired.read(partnerMoodProvider), Mood.calm);
+      expect(paired.read(myMoodProvider), isNull);
+      expect(paired.read(appMoodProvider), Mood.calm);
+
+      final alone = make(coupleId: null, me: u('me', 'happy'), partner: u('you', 'calm'));
+      alone.listen(appMoodProvider, (_, _) {});
+      await pumpEventQueue();
+      expect(alone.read(appMoodProvider), isNull);
+    });
+  });
+
+  group('mood card', () {
+    late _FakeUsers users;
+    late List<String> events;
+
+    Future<void> pump(WidgetTester tester, {String? partnerMood, String? myMood}) async {
+      users = _FakeUsers();
+      events = [];
+      final fresh = DateTime.now();
+      AppUser u(String id, String? mood) =>
+          AppUser(id: id, displayName: id == 'me' ? 'Me' : 'Sam Lee', coupleId: 'c1', mood: mood, moodUpdatedAt: mood == null ? null : fresh);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          currentUidProvider.overrideWithValue('me'),
+          currentCoupleIdProvider.overrideWithValue('c1'),
+          userRepositoryProvider.overrideWithValue(users),
+          analyticsProvider.overrideWithValue(AppAnalytics((name, _) async => events.add(name))),
+          currentUserProfileProvider.overrideWith((ref) => Stream.value(u('me', myMood))),
+          partnerProfileProvider.overrideWith((ref) => Stream.value(u('you', partnerMood))),
+        ],
+        child: const MaterialApp(home: Scaffold(body: MoodCard())),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows what the partner feels', (tester) async {
+      await pump(tester, partnerMood: 'sad');
+      expect(find.text('Sam is feeling sad'), findsOneWidget);
+      expect(find.text('😢'), findsOneWidget);
+    });
+
+    testWidgets('says so when the partner has not shared a mood', (tester) async {
+      await pump(tester);
+      expect(find.textContaining('hasn\'t shared a mood'), findsOneWidget);
+      expect(find.text('Set my mood'), findsOneWidget);
+    });
+
+    testWidgets('picking a mood saves it; clearing removes it', (tester) async {
+      await pump(tester);
+      await tester.tap(find.text('Set my mood'));
+      await tester.pumpAndSettle();
+      expect(find.text('How are you feeling?'), findsOneWidget);
+      await tester.tap(find.text('Loved'));
+      await tester.pumpAndSettle();
+      expect(users.calls, [('me', 'loved')]);
+      expect(events, ['mood_set']);
+      expect(find.text('How are you feeling?'), findsNothing);
+    });
+
+    testWidgets('can clear an existing mood', (tester) async {
+      await pump(tester, myMood: 'happy');
+      expect(find.textContaining('I feel happy'), findsOneWidget);
+      await tester.tap(find.textContaining('I feel happy'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear my mood'));
+      await tester.pumpAndSettle();
+      expect(users.calls, [('me', null)]);
+      expect(events, isEmpty); // clearing isn't counted
+    });
+
+    testWidgets('a failed save shows a friendly message, not the exception', (tester) async {
+      await pump(tester);
+      users.fail = true;
+      await tester.tap(find.text('Set my mood'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Calm'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Exception'), findsNothing);
+      expect(find.byType(SnackBar), findsOneWidget);
+    });
+  });
+}

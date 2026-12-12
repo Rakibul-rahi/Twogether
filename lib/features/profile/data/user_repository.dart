@@ -43,6 +43,12 @@ class UserRepository {
     }
   }
 
+  /// Sets how the user feels (a `Mood.key`), or clears it with null. The partner sees it live.
+  Future<void> setMood(String uid, String? moodKey) => _doc(uid).set({
+        'mood': moodKey ?? FieldValue.delete(),
+        'moodUpdatedAt': moodKey == null ? FieldValue.delete() : FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
   Future<void> updateProfile(String uid, {String? displayName, int? sleepStart, int? sleepEnd}) =>
       _doc(uid).set({
         'displayName': ?displayName,

@@ -48,6 +48,27 @@ describe('users', () => {
     await assertFails(updateDoc(doc(db('alice'), 'users/alice'), { coupleId: 'other' }));
     await assertFails(updateDoc(doc(db('carol'), 'users/carol'), { coupleId: 'c1' }));
   });
+  it('mood: owner sets a known mood with a server timestamp, the partner can read it', async () => {
+    const me = doc(db('alice'), 'users/alice');
+    await assertSucceeds(updateDoc(me, { mood: 'loved', moodUpdatedAt: serverTimestamp() }));
+    const seen = await getDoc(doc(db('bob'), 'users/alice'));
+    if (seen.data().mood !== 'loved') throw new Error('partner should see the mood');
+    // A later presence heartbeat leaves the mood alone.
+    await assertSucceeds(updateDoc(me, { lastActiveAt: serverTimestamp() }));
+    // Changing it again, and clearing it.
+    await assertSucceeds(updateDoc(me, { mood: 'sad', moodUpdatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(me, { mood: deleteField(), moodUpdatedAt: deleteField() }));
+  });
+  it('mood: unknown values, client clocks, half-updates and other people are refused', async () => {
+    const me = doc(db('alice'), 'users/alice');
+    await assertFails(updateDoc(me, { mood: 'furious', moodUpdatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(me, { mood: 'happy', moodUpdatedAt: Timestamp.now() }));
+    await assertFails(updateDoc(me, { mood: 'happy' }));
+    await assertFails(updateDoc(me, { moodUpdatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(me, { mood: 7, moodUpdatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db('bob'), 'users/alice'), { mood: 'happy', moodUpdatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db('carol'), 'users/alice'), { mood: 'happy', moodUpdatedAt: serverTimestamp() }));
+  });
   it("others cannot edit or delete a user", async () => {
     await assertFails(updateDoc(doc(db('bob'), 'users/alice'), { displayName: 'x' }));
     await assertFails(deleteDoc(doc(db('alice'), 'users/alice')));

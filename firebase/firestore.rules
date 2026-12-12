@@ -59,7 +59,9 @@ service cloud.firestore {
           && (!changed().hasAny(['fcmTokens']) || !('fcmTokens' in request.resource.data))
           && userFieldsOk(request.resource.data)
           && (!changed().hasAny(['createdAt']) || request.resource.data.createdAt == request.time)
-          && (!changed().hasAny(['lastActiveAt']) || request.resource.data.lastActiveAt == request.time))
+          && (!changed().hasAny(['lastActiveAt']) || request.resource.data.lastActiveAt == request.time)
+          && (!changed().hasAny(['moodUpdatedAt']) || !('moodUpdatedAt' in request.resource.data)
+              || request.resource.data.moodUpdatedAt == request.time))
         || pairingUpdate(userId)
         || unpairUpdate()
       );
@@ -81,7 +83,10 @@ service cloud.firestore {
       function userFieldsOk(d) {
         return d.keys().hasOnly(['displayName', 'photoUrl', 'utcOffsetMinutes', 'sleepStartMinutes', 'sleepEndMinutes',
                                  'createdAt', 'lastActiveAt', 'fcmTokens', 'coupleId',
-                                 'inviteCode', 'inviteExpiresAt', 'inviteHasLetter'])
+                                 'inviteCode', 'inviteExpiresAt', 'inviteHasLetter', 'mood', 'moodUpdatedAt'])
+          && (!('mood' in d) || d.mood in ['happy', 'loved', 'excited', 'calm', 'tired', 'missing', 'sad', 'stressed'])
+          && (!('mood' in d) || ('moodUpdatedAt' in d))
+          && (!('moodUpdatedAt' in d) || ('mood' in d && d.moodUpdatedAt is timestamp))
           && (!('displayName' in d) || isStr(d.displayName, 1, 60))
           && (!('photoUrl' in d) || optStr(d.photoUrl, 500))
           && (!('utcOffsetMinutes' in d) || isInt(d.utcOffsetMinutes, -840, 840))
