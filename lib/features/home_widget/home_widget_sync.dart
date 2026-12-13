@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
@@ -25,34 +27,49 @@ class PluginWidgetBridge implements WidgetBridge {
   @override
   Future<void> save(Map<String, String> data) async {
     await HomeWidget.setAppGroupId(_iOSAppGroup);
-    await Future.wait([for (final e in data.entries) HomeWidget.saveWidgetData<String>(e.key, e.value)]);
+    await Future.wait([
+      for (final e in data.entries)
+        HomeWidget.saveWidgetData<String>(e.key, e.value),
+    ]);
   }
 
   @override
-  Future<void> refresh() => HomeWidget.updateWidget(androidName: _androidProvider, iOSName: _iOSWidget);
+  Future<void> refresh() => HomeWidget.updateWidget(
+    androidName: _androidProvider,
+    iOSName: _iOSWidget,
+  );
 }
 
-final widgetBridgeProvider = Provider<WidgetBridge>((ref) => PluginWidgetBridge());
+final widgetBridgeProvider = Provider<WidgetBridge>(
+  (ref) => PluginWidgetBridge(),
+);
 
 /// Downloads an image and returns the path of the local file (the widget can only read files).
 typedef ImageFetcher = Future<String?> Function(String url);
 
-final widgetImageFetcherProvider = Provider<ImageFetcher>((ref) => downloadWidgetImage);
+final widgetImageFetcherProvider = Provider<ImageFetcher>(
+  (ref) => downloadWidgetImage,
+);
 
 /// Saves [url] into the app's cache folder (reusing it if already there) and removes older widget
 /// pictures, so only the current one is kept.
 Future<String?> downloadWidgetImage(String url) async {
   try {
     final dir = Directory.systemTemp;
-    final name = 'widget_image_${url.hashCode.toUnsigned(32).toRadixString(16)}';
+    final name =
+        'widget_image_${url.hashCode.toUnsigned(32).toRadixString(16)}';
     final file = File('${dir.path}/$name');
     if (!file.existsSync() || file.lengthSync() == 0) {
-      final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 30));
+      final res = await http
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 30));
       if (res.statusCode != 200 || res.bodyBytes.isEmpty) return null;
       await file.writeAsBytes(res.bodyBytes, flush: true);
     }
     for (final f in dir.listSync()) {
-      if (f is File && f.uri.pathSegments.last.startsWith('widget_image_') && f.path != file.path) {
+      if (f is File &&
+          f.uri.pathSegments.last.startsWith('widget_image_') &&
+          f.path != file.path) {
         try {
           f.deleteSync();
         } catch (_) {}
@@ -72,6 +89,7 @@ final partnerDoodleContentProvider = Provider<WidgetContent?>((ref) {
   return WidgetContent(
     kind: WidgetContentKind.doodle,
     imageUrl: cloudinaryFit(d.mediaUrl, 900),
+    fallbackUrl: d.mediaUrl,
     at: at,
     caption: d.caption ?? '',
     from: ref.watch(partnerProfileProvider).value?.firstName ?? '',
@@ -80,8 +98,13 @@ final partnerDoodleContentProvider = Provider<WidgetContent?>((ref) {
 
 /// What the widget should show right now (null: no picture, just names and the countdown).
 final widgetContentProvider = Provider<WidgetContent?>((ref) {
-  if (ref.watch(partnerIdProvider) == null) return null; // unpaired: nothing to show
-  return chooseWidgetContent(ref.watch(partnerDoodleContentProvider), ref.watch(pinnedPhotoProvider));
+  if (ref.watch(partnerIdProvider) == null) {
+    return null; // unpaired: nothing to show
+  }
+  return chooseWidgetContent(
+    ref.watch(partnerDoodleContentProvider),
+    ref.watch(pinnedPhotoProvider),
+  );
 });
 
 /// Writes everything the widget draws, then asks it to redraw. [isCancelled] lets a newer sync
@@ -94,18 +117,31 @@ Future<void> syncWidget({
   required String countdown,
   bool Function()? isCancelled,
 }) async {
-  final path = content == null ? null : await fetchImage(content.imageUrl);
+  var path = content == null ? null : await fetchImage(content.imageUrl);
+  if (content != null && path == null && content.fallbackUrl != null) {
+    path = await fetchImage(content.fallbackUrl!);
+  }
   if (isCancelled?.call() ?? false) return;
   final showPicture = content != null && path != null;
+  // A failed download must not wipe the picture the widget already shows: update the text only.
+  final keepPicture = content != null && path == null;
   await bridge.save({
     'partner_name': partnerName,
     'visit_countdown': countdown,
-    'widget_kind': showPicture ? content.kind.name : '',
-    'widget_image_path': showPicture ? path : '',
-    'widget_caption': showPicture ? content.caption : '',
-    'widget_from': showPicture ? content.from : '',
+    if (!keepPicture) ...{
+      'widget_kind': showPicture ? content.kind.name : '',
+      'widget_image_path': showPicture ? path : '',
+      'widget_caption': showPicture ? content.caption : '',
+      'widget_from': showPicture ? content.from : '',
+    },
   });
   await bridge.refresh();
+  if (keepPicture) throw const WidgetImageUnavailable();
+}
+
+/// The picture could not be downloaded (the widget kept what it had); the caller may retry.
+class WidgetImageUnavailable implements Exception {
+  const WidgetImageUnavailable();
 }
 
 String visitCountdown(DateTime? visit, DateTime now) {
@@ -122,14 +158,41 @@ final homeWidgetSyncProvider = Provider<void>((ref) {
   final couple = ref.watch(currentCoupleProvider).value;
   final content = ref.watch(widgetContentProvider);
   var cancelled = false;
-  ref.onDispose(() => cancelled = true);
+  Timer? retry;
+  ref.onDispose(() {
+    cancelled = true;
+    retry?.cancel();
+  });
 
-  syncWidget(
-    bridge: ref.read(widgetBridgeProvider),
-    fetchImage: ref.read(widgetImageFetcherProvider),
-    content: content,
-    partnerName: partner?.firstName ?? 'Your partner',
-    countdown: visitCountdown(couple?.nextVisitAt, DateTime.now()),
-    isCancelled: () => cancelled,
-  ).catchError((_) {});
+  // Coming back to the app re-syncs: the widget is only written while the app is running, so a
+  // doodle that arrived while it was closed shows up as soon as it is opened again.
+  final lifecycle = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(lifecycle.dispose);
+
+  final bridge = ref.read(widgetBridgeProvider);
+  final fetchImage = ref.read(widgetImageFetcherProvider);
+  final name = partner?.firstName ?? 'Your partner';
+  final countdown = visitCountdown(couple?.nextVisitAt, DateTime.now());
+
+  Future<void> run(int attempt) async {
+    try {
+      await syncWidget(
+        bridge: bridge,
+        fetchImage: fetchImage,
+        content: content,
+        partnerName: name,
+        countdown: countdown,
+        isCancelled: () => cancelled,
+      );
+    } on WidgetImageUnavailable {
+      if (attempt < 3 && !cancelled) {
+        retry = Timer(
+          Duration(seconds: 15 * (attempt + 1)),
+          () => run(attempt + 1),
+        );
+      }
+    } catch (_) {}
+  }
+
+  run(0);
 });

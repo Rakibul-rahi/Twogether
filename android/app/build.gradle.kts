@@ -69,3 +69,10 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // DoodleMessagingService.kt extends the Firebase plugin's service. Same BoM version as firebase_core
+    // (android/gradle.properties there), so it resolves to the library the plugin already uses.
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-messaging")
+}

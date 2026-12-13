@@ -161,7 +161,12 @@ async function handleNotify(env: Env, db: Firestore, couple: Doc, uid: string, e
       return notifyUser(env, db, partner, {
         title: `${name} sent you a doodle`,
         body: (doodle.caption as string | null) ?? "It's on your home screen",
-      }, { type: "doodle" });
+      }, {
+        type: "doodle",
+        imageUrl: String(doodle.mediaUrl ?? ""),
+        caption: (doodle.caption as string | null) ?? "",
+        from: name,
+      }, true);
     }
 
     case "moment": {

@@ -92,12 +92,23 @@ describe("POST /notify", () => {
   });
 
   it("doodle: pushes to the partner using the stored caption, only for your own doodle", async () => {
-    backend.set("couples/c1/doodles/alice", { authorId: "alice", caption: "miss u", mediaPath: "couples/c1/doodles/alice/d1" });
+    backend.set("couples/c1/doodles/alice", { authorId: "alice", caption: "miss u", mediaPath: "couples/c1/doodles/alice/d1", mediaUrl: "https://res.cloudinary.com/demo/image/upload/couples/c1/doodles/alice/d1" });
     const res = await send("doodle", "alice", "alice", { title: "Evil", body: "Evil" });
     expect(res.status).toBe(200);
     expect(backend.pushes()).toEqual([
-      expect.objectContaining({ token: "tokB", notification: { title: "Alice sent you a doodle", body: "miss u" }, data: { type: "doodle" } }),
+      expect.objectContaining({
+        token: "tokB",
+        data: {
+          type: "doodle",
+          imageUrl: "https://res.cloudinary.com/demo/image/upload/couples/c1/doodles/alice/d1",
+          caption: "miss u",
+          from: "Alice",
+          title: "Alice sent you a doodle",
+          body: "miss u",
+        },
+      }),
     ]);
+    expect(backend.pushes()[0].notification).toBeUndefined(); // data-only on Android: the app shows it and updates the widget while closed
     expect((await send("doodle", "alice", "bob")).status).toBe(403); // bob has no doodle of his own
     expect((await send("doodle", undefined)).status).toBe(400);
   });

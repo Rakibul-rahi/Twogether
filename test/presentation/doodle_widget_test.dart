@@ -86,15 +86,40 @@ void main() {
       expect(bridge.refreshes, 1);
     });
 
-    test('no content, or a failed download, clears the picture instead of leaving a stale one', () async {
-      for (final c in [null, content(WidgetContentKind.photo, DateTime(2026))]) {
-        final bridge = _FakeBridge();
-        await syncWidget(bridge: bridge, fetchImage: (_) async => null, content: c, partnerName: 'Sara', countdown: 'x');
-        expect(bridge.saved.single['widget_image_path'], '');
-        expect(bridge.saved.single['widget_kind'], '');
-        expect(bridge.saved.single['widget_caption'], '');
-        expect(bridge.refreshes, 1);
-      }
+    test('no content clears the picture', () async {
+      final bridge = _FakeBridge();
+      await syncWidget(bridge: bridge, fetchImage: (_) async => null, content: null, partnerName: 'Sara', countdown: 'x');
+      expect(bridge.saved.single['widget_image_path'], '');
+      expect(bridge.saved.single['widget_kind'], '');
+      expect(bridge.saved.single['widget_caption'], '');
+      expect(bridge.refreshes, 1);
+    });
+
+    test('a failed download keeps the current picture and asks for a retry', () async {
+      final bridge = _FakeBridge();
+      await expectLater(
+        syncWidget(bridge: bridge, fetchImage: (_) async => null, content: content(WidgetContentKind.photo, DateTime(2026)), partnerName: 'Sara', countdown: 'x'),
+        throwsA(isA<WidgetImageUnavailable>()),
+      );
+      expect(bridge.saved.single.keys, ['partner_name', 'visit_countdown']);
+      expect(bridge.refreshes, 1);
+    });
+
+    test('falls back to the original image when the resized copy fails', () async {
+      final bridge = _FakeBridge();
+      final tried = <String>[];
+      await syncWidget(
+        bridge: bridge,
+        fetchImage: (u) async {
+          tried.add(u);
+          return u == 'https://img/original' ? '/cache/o.png' : null;
+        },
+        content: WidgetContent(kind: WidgetContentKind.doodle, imageUrl: 'https://img/resized', fallbackUrl: 'https://img/original', at: DateTime(2026)),
+        partnerName: 'Sara',
+        countdown: 'x',
+      );
+      expect(tried, ['https://img/resized', 'https://img/original']);
+      expect(bridge.saved.single['widget_image_path'], '/cache/o.png');
     });
 
     test('a newer sync supersedes one still downloading', () async {

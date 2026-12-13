@@ -43,6 +43,16 @@
         <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
         <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
         <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false" />
+        <!-- Takes over from the Firebase plugin's own service: same job, plus doodle pushes (see
+             DoodleMessagingService.kt). Everything else still reaches the plugin. -->
+        <service
+            android:name="io.flutter.plugins.firebase.messaging.FlutterFirebaseMessagingService"
+            tools:node="remove" />
+        <service android:name=".DoodleMessagingService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <!-- Home-screen widget -->
         <receiver android:name=".CoupleWidgetProvider" android:exported="false">
             <intent-filter>

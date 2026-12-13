@@ -8,6 +8,8 @@ export async function notifyUser(
   uid: string,
   notification: { title: string; body: string },
   data: Record<string, string> = {},
+  /** Android gets a data-only message (title/body travel in `data`) so the app can act even when closed. */
+  dataOnlyOnAndroid = false,
 ): Promise<void> {
   // Devices live in users/{uid}/devices/{token}, private to the user. The legacy `fcmTokens`
   // array on the user document is still read until every install has migrated.
@@ -34,13 +36,21 @@ export async function notifyUser(
       method: "POST",
       headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        message: {
-          token,
-          notification,
-          data,
-          android: { priority: "HIGH" },
-          apns: { payload: { aps: { sound: "default" } } },
-        },
+        message: dataOnlyOnAndroid
+          ? {
+              token,
+              data: { ...data, title: notification.title, body: notification.body },
+              android: { priority: "HIGH" },
+              // iOS can't run code for us here, so it still gets a normal alert.
+              apns: { payload: { aps: { alert: notification, sound: "default" } } },
+            }
+          : {
+              token,
+              notification,
+              data,
+              android: { priority: "HIGH" },
+              apns: { payload: { aps: { sound: "default" } } },
+            },
       }),
     });
     if (res.status === 404 || res.status === 400) {
