@@ -2,7 +2,7 @@
 // with the repo-root firebase.json), or see docs/TESTING_STRATEGY.md.
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
-  Timestamp, deleteDoc, deleteField, doc, getDoc, getDocs, collection, serverTimestamp, setDoc,
+  Timestamp, deleteDoc, deleteField, doc, getDoc, getDocs, collection, limit, orderBy, query, serverTimestamp, setDoc,
   updateDoc, writeBatch,
 } from 'firebase/firestore';
 import { readFileSync } from 'node:fs';
@@ -574,6 +574,233 @@ describe('quizzes', () => {
     await assertFails(setDoc(doc(db('alice'), 'quizzes/x'), { title: 'x' }));
     await assertFails(updateDoc(doc(db('alice'), 'quizzes/deep_talk_v1'), { title: 'hacked' }));
     await assertFails(deleteDoc(doc(db('alice'), 'quizzes/deep_talk_v1')));
+  });
+});
+
+describe('chat messages', () => {
+  const M = 'couples/c1/messages';
+  const mediaPath = (uid = 'alice', id = 'p1', cid = 'c1') => `couples/${cid}/chat/${uid}/${id}`;
+  const textMsg = (over = {}) => ({ authorId: 'alice', kind: 'text', text: 'hello', createdAt: serverTimestamp(), ...over });
+  const photoMsg = (over = {}, id = 'p1') => ({
+    authorId: 'alice', kind: 'photo', mediaPath: mediaPath('alice', id),
+    mediaUrl: `https://res.cloudinary.com/demo/image/upload/v1700000000/${mediaPath('alice', id)}.jpg`,
+    width: 1200, height: 800, createdAt: serverTimestamp(), ...over,
+  });
+  const without = (o, ...keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
+  const send = (uid, id, data) => setDoc(doc(db(uid), `${M}/${id}`), data);
+  beforeEach(() => seed());
+
+  it('a member sends a text message as themself, and the partner can read it', async () => {
+    await assertSucceeds(send('alice', 'm1', textMsg()));
+    await assertSucceeds(getDoc(doc(db('bob'), `${M}/m1`)));
+    await assertSucceeds(send('bob', 'm2', textMsg({ authorId: 'bob', text: 'hi back' })));
+    await assertSucceeds(send('alice', 'm3', textMsg({ text: 'x'.repeat(2000) })));
+  });
+
+  it('text messages are refused when forged, blank, too long, edited-in, or built wrong', async () => {
+    await assertFails(send('alice', 'a1', textMsg({ authorId: 'bob' }))); // as the partner
+    await assertFails(send('alice', 'a2', textMsg({ createdAt: Timestamp.fromMillis(1) }))); // client clock
+    await assertFails(send('alice', 'a3', textMsg({ text: '' })));
+    await assertFails(send('alice', 'a4', textMsg({ text: '   \n\t ' }))); // only whitespace
+    await assertFails(send('alice', 'a5', textMsg({ text: 'x'.repeat(2001) })));
+    await assertFails(send('alice', 'a6', textMsg({ text: 42 })));
+    await assertFails(send('alice', 'a7', without(textMsg(), 'text')));
+    await assertFails(send('alice', 'a8', without(textMsg(), 'kind')));
+    await assertFails(send('alice', 'a9', textMsg({ kind: 'voice' })));
+    await assertFails(send('alice', 'b1', textMsg({ seen: true }))); // extra field
+    await assertFails(send('alice', 'b2', textMsg({ mediaUrl: 'https://res.cloudinary.com/demo/image/upload/x.jpg' }))); // media on a text message
+    await assertFails(send('alice', 'b3', textMsg({ width: 10 })));
+  });
+
+  it('outsiders, guests and ended couples cannot send or read', async () => {
+    await assertFails(send('carol', 'c1', textMsg({ authorId: 'carol' })));
+    await assertFails(setDoc(doc(anon(), `${M}/c2`), textMsg()));
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `${M}/old`), { authorId: 'bob', kind: 'text', text: 'hey', createdAt: Timestamp.now() }));
+    await assertFails(getDoc(doc(db('carol'), `${M}/old`)));
+    await assertFails(getDoc(doc(anon(), `${M}/old`)));
+    await assertFails(getDocs(collection(db('carol'), M)));
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'couples/c1'), { status: 'ended' }));
+    await assertFails(send('alice', 'c3', textMsg()));
+    await assertFails(getDoc(doc(db('alice'), `${M}/old`)));
+    await assertFails(deleteDoc(doc(db('bob'), `${M}/old`)));
+  });
+
+  it('a photo message must carry its own Cloudinary path, URL and size', async () => {
+    await assertSucceeds(send('alice', 'p1', photoMsg()));
+    await assertSucceeds(send('alice', 'p2', photoMsg({ mediaUrl: `https://res.cloudinary.com/demo/image/upload/${mediaPath('alice', 'p2')}` }, 'p2'))); // no version, no extension
+  });
+
+  it('photo messages are refused with someone else\'s path, a foreign URL, bad sizes, or extra text', async () => {
+    await assertFails(send('alice', 'p1', photoMsg({ mediaPath: mediaPath('bob', 'p1') }))); // the partner's folder
+    await assertFails(send('alice', 'p1', photoMsg({ mediaPath: mediaPath('alice', 'other') }))); // another message's file
+    await assertFails(send('alice', 'p1', photoMsg({ mediaPath: mediaPath('alice', 'p1', 'c2') }))); // another couple
+    await assertFails(send('alice', 'p1', photoMsg({ mediaUrl: 'https://evil.example/x.jpg' })));
+    await assertFails(send('alice', 'p1', photoMsg({ mediaUrl: `https://res.cloudinary.com/demo/image/upload/v1/${mediaPath('alice', 'other')}.jpg` }))); // URL of a different file
+    await assertFails(send('alice', 'p1', photoMsg({ mediaUrl: `https://res.cloudinary.com/demo/video/upload/v1/${mediaPath('alice', 'p1')}.mp4` }))); // video, not image
+    await assertFails(send('alice', 'p1', photoMsg({ mediaUrl: `http://res.cloudinary.com/demo/image/upload/v1/${mediaPath('alice', 'p1')}.jpg` }))); // not https
+    await assertFails(send('alice', 'p1', without(photoMsg(), 'width')));
+    await assertFails(send('alice', 'p1', without(photoMsg(), 'height')));
+    await assertFails(send('alice', 'p1', photoMsg({ width: 0 })));
+    await assertFails(send('alice', 'p1', photoMsg({ height: 10001 })));
+    await assertFails(send('alice', 'p1', photoMsg({ width: 12.5 })));
+    await assertFails(send('alice', 'p1', photoMsg({ text: 'a caption' }))); // no captions in v1
+    await assertFails(send('alice', 'p1', photoMsg({ authorId: 'bob' })));
+    await assertFails(send('alice', 'p1', photoMsg({ createdAt: Timestamp.fromMillis(1) })));
+    // The message id is part of the media path, so it must look like one.
+    await assertFails(send('alice', 'bad-id', photoMsg({ mediaPath: mediaPath('alice', 'bad-id'), mediaUrl: `https://res.cloudinary.com/demo/image/upload/v1/${mediaPath('alice', 'bad-id')}.jpg` })));
+    await assertFails(send('alice', 'x'.repeat(41), photoMsg({ mediaPath: mediaPath('alice', 'x'.repeat(41)), mediaUrl: `https://res.cloudinary.com/demo/image/upload/v1/${mediaPath('alice', 'x'.repeat(41))}.jpg` })));
+  });
+
+  it('a message can never be edited, by anyone, and cannot be replaced by a re-send', async () => {
+    await assertSucceeds(send('alice', 'm1', textMsg()));
+    await assertFails(updateDoc(doc(db('alice'), `${M}/m1`), { text: 'changed' }));
+    await assertFails(updateDoc(doc(db('alice'), `${M}/m1`), { authorId: 'bob' }));
+    await assertFails(updateDoc(doc(db('bob'), `${M}/m1`), { text: 'forged' }));
+    await assertFails(setDoc(doc(db('alice'), `${M}/m1`), textMsg({ text: 'rewritten' }))); // overwrite = update
+    await assertSucceeds(send('alice', 'p1', photoMsg()));
+    await assertFails(updateDoc(doc(db('alice'), `${M}/p1`), { width: 5 }));
+  });
+
+  it('only the author can unsend; the partner and outsiders cannot', async () => {
+    await assertSucceeds(send('alice', 'm1', textMsg()));
+    await assertFails(deleteDoc(doc(db('bob'), `${M}/m1`)));
+    await assertFails(deleteDoc(doc(db('carol'), `${M}/m1`)));
+    await assertFails(deleteDoc(doc(anon(), `${M}/m1`)));
+    await assertSucceeds(deleteDoc(doc(db('alice'), `${M}/m1`)));
+    const gone = await getDoc(doc(db('bob'), `${M}/m1`));
+    if (gone.exists()) throw new Error('an unsent message must be gone for the partner');
+  });
+
+  it('the live "latest 30" query is allowed for members, refused for outsiders', async () => {
+    await seed(async (a) => {
+      for (let i = 0; i < 3; i++) await setDoc(doc(a, `${M}/m${i}`), { authorId: 'bob', kind: 'text', text: `t${i}`, createdAt: Timestamp.fromMillis(1_000_000 + i) });
+    });
+    const latest = (uid) => getDocs(query(collection(db(uid), M), orderBy('createdAt', 'desc'), limit(30)));
+    const page = await assertSucceeds(latest('alice'));
+    if (page.docs.map((d) => d.id).join() !== 'm2,m1,m0') throw new Error('newest first');
+    await assertSucceeds(latest('bob'));
+    await assertFails(latest('carol'));
+    await assertFails(getDocs(query(collection(anon(), M), orderBy('createdAt', 'desc'), limit(30))));
+  });
+});
+
+describe('chat state', () => {
+  const S = (uid) => `couples/c1/chatState/${uid}`;
+  beforeEach(() => seed());
+
+  it('you write your own read time (server time) and mute; the partner can read both', async () => {
+    await assertSucceeds(setDoc(doc(db('alice'), S('alice')), { lastReadAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(db('alice'), S('alice')), { muted: true }, { merge: true }));
+    await assertSucceeds(updateDoc(doc(db('alice'), S('alice')), { lastReadAt: serverTimestamp(), muted: false }));
+    const seen = await getDoc(doc(db('bob'), S('alice')));
+    if (seen.data().muted !== false || !seen.data().lastReadAt) throw new Error('the partner sees Seen and mute');
+    await assertSucceeds(setDoc(doc(db('bob'), S('bob')), { muted: true })); // a fresh document without a read time
+  });
+
+  it('you cannot write the partner\'s state, a made-up read time, extra fields, or a non-boolean mute', async () => {
+    await assertFails(setDoc(doc(db('alice'), S('bob')), { lastReadAt: serverTimestamp() })); // pretending bob read it
+    await assertFails(setDoc(doc(db('alice'), S('bob')), { muted: true }));
+    await assertFails(setDoc(doc(db('alice'), S('alice')), { lastReadAt: Timestamp.now() })); // client clock
+    await assertFails(setDoc(doc(db('alice'), S('alice')), { lastReadAt: Timestamp.fromMillis(Date.now() + 3600_000) })); // the future
+    await assertFails(setDoc(doc(db('alice'), S('alice')), { lastReadAt: serverTimestamp(), lastMessageId: 'm9' }));
+    await assertFails(setDoc(doc(db('alice'), S('alice')), { muted: 'yes' }));
+    await assertFails(setDoc(doc(db('alice'), S('alice')), { muted: null }));
+    await assertSucceeds(setDoc(doc(db('alice'), S('alice')), { lastReadAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db('alice'), S('alice')), { lastReadAt: Timestamp.fromMillis(5) })); // moving it back
+    await assertFails(updateDoc(doc(db('alice'), S('alice')), { lastReadAt: deleteField() })); // clearing it
+    await assertFails(updateDoc(doc(db('bob'), S('alice')), { muted: true })); // the partner muting for you
+    await assertFails(deleteDoc(doc(db('alice'), S('alice'))));
+  });
+
+  it('outsiders, guests and ended couples have no access', async () => {
+    await assertSucceeds(setDoc(doc(db('alice'), S('alice')), { muted: true }));
+    await assertFails(getDoc(doc(db('carol'), S('alice'))));
+    await assertFails(getDoc(doc(anon(), S('alice'))));
+    await assertFails(setDoc(doc(db('carol'), S('carol')), { muted: true }));
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'couples/c1'), { status: 'ended' }));
+    await assertFails(getDoc(doc(db('alice'), S('alice'))));
+    await assertFails(setDoc(doc(db('alice'), S('alice')), { muted: false }));
+  });
+});
+
+describe('chat unread count from the live latest-30 page', () => {
+  // The app shows an unread badge without any extra index or counter: it counts, in the latest 30
+  // messages it already listens to, the partner's messages newer than my lastReadAt ("30+" if all 30 are).
+  // Unsend deletes the document with no placeholder, so a deleted message must simply drop out of the page.
+  // This is the contract the repository in the app implements (and tests again on its own).
+  const M = 'couples/c1/messages';
+  const T0 = 1_700_000_000_000;
+  const at = (i) => Timestamp.fromMillis(T0 + i * 1000);
+  function unreadInPage(docs, me, lastReadMillis) {
+    const count = docs.filter((d) => d.authorId !== me && d.createdAt.toMillis() > lastReadMillis).length;
+    return { count, capped: docs.length === 30 && count === 30 };
+  }
+  const latest30 = async (uid) => (await getDocs(query(collection(db(uid), M), orderBy('createdAt', 'desc'), limit(30)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+  // 35 messages from bob (m0 oldest … m34 newest) and, as if alice had read up to m9, her marker.
+  const seedChat = (author = () => 'bob') => seed(async (a) => {
+    for (let i = 0; i < 35; i++) await setDoc(doc(a, `${M}/m${i}`), { authorId: author(i), kind: 'text', text: `t${i}`, createdAt: at(i) });
+  });
+  const readUpToM9 = T0 + 9 * 1000 + 500;
+
+  it('counts the partner\'s newer messages in the page, and ignores my own', async () => {
+    await seedChat((i) => (i % 5 === 0 ? 'alice' : 'bob')); // every fifth is mine
+    const page = await latest30('alice');
+    if (page.length !== 30 || page[0].id !== 'm34') throw new Error('page is the newest 30');
+    // unread = bob's messages among m10..m34 (25) minus alice's own among them (m10,m15,m20,m25,m30 = 5)
+    if (unreadInPage(page, 'alice', readUpToM9).count !== 20) throw new Error('expected 20 unread');
+  });
+
+  it('unsending an unread message in the page lowers the badge by exactly one (no phantom)', async () => {
+    await seedChat();
+    if (unreadInPage(await latest30('alice'), 'alice', readUpToM9).count !== 25) throw new Error('25 unread before');
+    await assertSucceeds(deleteDoc(doc(db('bob'), `${M}/m20`)));
+    const after = await latest30('alice');
+    if (after.some((d) => d.id === 'm20')) throw new Error('deleted message must be gone from the page');
+    if (after.length !== 30) throw new Error('the page refills from older messages');
+    // m4 (read) entered the page from below: the badge must be 24, not 25 and not 26.
+    if (unreadInPage(after, 'alice', readUpToM9).count !== 24) throw new Error('expected 24 after unsend');
+  });
+
+  it('unsending the newest unread message, then all of them, ends at zero', async () => {
+    await seedChat();
+    await assertSucceeds(deleteDoc(doc(db('bob'), `${M}/m34`)));
+    if (unreadInPage(await latest30('alice'), 'alice', readUpToM9).count !== 24) throw new Error('expected 24');
+    for (let i = 10; i <= 33; i++) await assertSucceeds(deleteDoc(doc(db('bob'), `${M}/m${i}`)));
+    const page = await latest30('alice');
+    if (unreadInPage(page, 'alice', readUpToM9).count !== 0) throw new Error('nothing unread is left, so the badge is 0');
+    if (page.length !== 10) throw new Error('only m0..m9 remain');
+  });
+
+  it('when more than 30 are unread the badge stays "30+" after one is unsent, and drops only once fewer remain', async () => {
+    await seedChat();
+    const longAgo = T0 - 1000; // alice has read nothing
+    let page = await latest30('alice');
+    if (!unreadInPage(page, 'alice', longAgo).capped) throw new Error('30+ before');
+    await assertSucceeds(deleteDoc(doc(db('bob'), `${M}/m30`)));
+    page = await latest30('alice');
+    if (!unreadInPage(page, 'alice', longAgo).capped) throw new Error('an older unread message refills the page: still 30+');
+    for (const i of [31, 32, 33, 34]) await assertSucceeds(deleteDoc(doc(db('bob'), `${M}/m${i}`)));
+    for (let i = 0; i < 4; i++) await assertSucceeds(deleteDoc(doc(db('bob'), `${M}/m${i}`)));
+    page = await latest30('alice'); // 35 - 9 = 26 left, all unread
+    const r = unreadInPage(page, 'alice', longAgo);
+    if (r.count !== 26 || r.capped) throw new Error('26 left, no longer capped');
+  });
+
+  it('unsending my own message never changes my badge, and a partner cannot unsend mine', async () => {
+    await seedChat((i) => (i === 25 ? 'alice' : 'bob'));
+    const before = unreadInPage(await latest30('alice'), 'alice', readUpToM9).count; // 24 (m25 is mine)
+    await assertFails(deleteDoc(doc(db('bob'), `${M}/m25`))); // bob cannot remove alice's message
+    await assertSucceeds(deleteDoc(doc(db('alice'), `${M}/m25`)));
+    const after = unreadInPage(await latest30('alice'), 'alice', readUpToM9).count;
+    if (before !== 24 || after !== 24) throw new Error(`own messages are not unread: ${before} → ${after}`);
+  });
+
+  it('"Seen" does not depend on messages that were unsent', async () => {
+    await seedChat();
+    await assertSucceeds(setDoc(doc(db('alice'), 'couples/c1/chatState/alice'), { lastReadAt: serverTimestamp() }));
+    await assertSucceeds(deleteDoc(doc(db('bob'), `${M}/m34`)));
+    const state = await getDoc(doc(db('bob'), 'couples/c1/chatState/alice'));
+    if (!state.data().lastReadAt) throw new Error('the read marker is untouched by an unsend');
   });
 });
 
