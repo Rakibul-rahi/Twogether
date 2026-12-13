@@ -30,7 +30,8 @@ class _DoodleScreenState extends ConsumerState<DoodleScreen> {
   late final DoodleController _doodle = widget.controller ?? DoodleController();
   final _caption = TextEditingController();
   bool _busy = false;
-  bool _drawing = false; // while a finger is on the canvas the page must not scroll
+  bool _drawing =
+      false; // while a finger is on the canvas the page must not scroll
 
   @override
   void dispose() {
@@ -43,22 +44,28 @@ class _DoodleScreenState extends ConsumerState<DoodleScreen> {
     final coupleId = ref.read(currentCoupleIdProvider);
     final uid = ref.read(currentUidProvider);
     if (coupleId == null || uid == null || _doodle.isEmpty) return;
-    final partner = ref.read(partnerProfileProvider).value?.firstName ?? 'your partner';
+    final partner =
+        ref.read(partnerProfileProvider).value?.firstName ?? 'your partner';
     final messenger = ScaffoldMessenger.of(context);
     final router = GoRouter.maybeOf(context);
     final nav = Navigator.of(context);
     HapticFeedback.mediumImpact();
     setState(() => _busy = true);
     File? file;
-    final ok = await guarded(
-      context,
-      () async {
-        final png = await _doodle.toPng();
-        file = File('${Directory.systemTemp.path}/doodle_${DateTime.now().microsecondsSinceEpoch}.png')..writeAsBytesSync(png);
-        await ref.read(doodleRepositoryProvider).send(coupleId: coupleId, uid: uid, png: file!, caption: _caption.text);
-      },
-      action: 'send your doodle',
-    );
+    final ok = await guarded(context, () async {
+      final png = await _doodle.toPng();
+      file = File(
+        '${Directory.systemTemp.path}/doodle_${DateTime.now().microsecondsSinceEpoch}.png',
+      )..writeAsBytesSync(png);
+      await ref
+          .read(doodleRepositoryProvider)
+          .send(
+            coupleId: coupleId,
+            uid: uid,
+            png: file!,
+            caption: _caption.text,
+          );
+    }, action: 'send your doodle');
     try {
       file?.deleteSync();
     } catch (_) {}
@@ -66,7 +73,9 @@ class _DoodleScreenState extends ConsumerState<DoodleScreen> {
     setState(() => _busy = false);
     if (!ok) return;
     ref.read(analyticsProvider).doodleSent();
-    messenger.showSnackBar(SnackBar(content: Text('Sent. It\'s on $partner\'s home screen.')));
+    messenger.showSnackBar(
+      SnackBar(content: Text('Sent. It\'s on $partner\'s home screen.')),
+    );
     if (router != null && router.canPop()) {
       router.pop();
     } else {
@@ -77,20 +86,29 @@ class _DoodleScreenState extends ConsumerState<DoodleScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final partner = ref.watch(partnerProfileProvider).value?.firstName ?? 'your partner';
+    final partner =
+        ref.watch(partnerProfileProvider).value?.firstName ?? 'your partner';
     return Scaffold(
       appBar: AppBar(title: const Text('Draw a doodle')),
       body: ScreenBody(
         physics: _drawing ? const NeverScrollableScrollPhysics() : null,
         children: [
-          Text('It appears on $partner\'s home-screen widget.', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          Text(
+            'It appears on $partner\'s home-screen widget.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
           const SizedBox(height: AppSpacing.md),
           ListenableBuilder(
             listenable: _doodle,
             builder: (context, _) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Board(controller: _doodle, onTouch: (down) => setState(() => _drawing = down)),
+                _Board(
+                  controller: _doodle,
+                  onTouch: (down) => setState(() => _drawing = down),
+                ),
                 const SizedBox(height: AppSpacing.md),
                 _Tools(controller: _doodle),
               ],
@@ -101,7 +119,9 @@ class _DoodleScreenState extends ConsumerState<DoodleScreen> {
             controller: _caption,
             maxLength: 80,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(hintText: 'Add a few words (optional)'),
+            decoration: const InputDecoration(
+              hintText: 'Add a few words (optional)',
+            ),
           ),
           const SizedBox(height: AppSpacing.xs),
           ListenableBuilder(
@@ -137,28 +157,36 @@ class _Board extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.hero),
         child: AspectRatio(
           aspectRatio: 1,
-          child: LayoutBuilder(builder: (context, box) {
-            Offset frac(Offset p) => Offset(p.dx / box.maxWidth, p.dy / box.maxHeight);
-            // Raw pointer events: a stroke starts the instant the finger lands (a tap leaves a dot) and
-            // the page never scrolls under it.
-            return Semantics(
-              label: 'Drawing area',
-              child: Listener(
-                behavior: HitTestBehavior.opaque,
-                onPointerDown: (e) {
-                  onTouch(true);
-                  controller.start(frac(e.localPosition));
-                },
-                onPointerMove: (e) => controller.extend(frac(e.localPosition)),
-                onPointerUp: (_) => onTouch(false),
-                onPointerCancel: (_) => onTouch(false),
-                child: CustomPaint(
-                  painter: _BoardPainter(controller.strokes, controller.strokes.length, controller.strokes.fold(0, (n, s) => n + s.points.length)),
-                  size: Size.infinite,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              Offset frac(Offset p) =>
+                  Offset(p.dx / box.maxWidth, p.dy / box.maxHeight);
+              // Raw pointer events: a stroke starts the instant the finger lands (a tap leaves a dot) and
+              // the page never scrolls under it.
+              return Semantics(
+                label: 'Drawing area',
+                child: Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (e) {
+                    onTouch(true);
+                    controller.start(frac(e.localPosition));
+                  },
+                  onPointerMove: (e) =>
+                      controller.extend(frac(e.localPosition)),
+                  onPointerUp: (_) => onTouch(false),
+                  onPointerCancel: (_) => onTouch(false),
+                  child: CustomPaint(
+                    painter: _BoardPainter(
+                      controller.strokes,
+                      controller.strokes.length,
+                      controller.strokes.fold(0, (n, s) => n + s.points.length),
+                    ),
+                    size: Size.infinite,
+                  ),
                 ),
-              ),
-            );
-          }),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -179,7 +207,8 @@ class _BoardPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BoardPainter old) => old.strokeCount != strokeCount || old.pointCount != pointCount;
+  bool shouldRepaint(_BoardPainter old) =>
+      old.strokeCount != strokeCount || old.pointCount != pointCount;
 }
 
 class _Tools extends StatelessWidget {
@@ -212,7 +241,12 @@ class _Tools extends StatelessWidget {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: c,
-                      border: Border.all(color: controller.color == c ? theme.colorScheme.onSurface : Colors.transparent, width: 2.5),
+                      border: Border.all(
+                        color: controller.color == c
+                            ? theme.colorScheme.onSurface
+                            : Colors.transparent,
+                        width: 2.5,
+                      ),
                     ),
                   ),
                 ),
@@ -240,20 +274,33 @@ class _Tools extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: controller.width == w ? theme.colorScheme.primary.withValues(alpha: 0.16) : Colors.transparent,
+                      color: controller.width == w
+                          ? theme.colorScheme.primary.withValues(alpha: 0.16)
+                          : Colors.transparent,
                     ),
                     // A dot as big as the pen itself.
                     child: Container(
                       width: 6.0 + i * 7,
                       height: 6.0 + i * 7,
-                      decoration: BoxDecoration(shape: BoxShape.circle, color: controller.color),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: controller.color,
+                      ),
                     ),
                   ),
                 ),
               ),
             const Spacer(),
-            IconButton(tooltip: 'Undo', onPressed: controller.isEmpty ? null : controller.undo, icon: const Icon(Icons.undo_rounded)),
-            IconButton(tooltip: 'Clear', onPressed: controller.isEmpty ? null : controller.clear, icon: const Icon(Icons.delete_sweep_outlined)),
+            IconButton(
+              tooltip: 'Undo',
+              onPressed: controller.isEmpty ? null : controller.undo,
+              icon: const Icon(Icons.undo_rounded),
+            ),
+            IconButton(
+              tooltip: 'Clear',
+              onPressed: controller.isEmpty ? null : controller.clear,
+              icon: const Icon(Icons.delete_sweep_outlined),
+            ),
           ],
         ),
       ],

@@ -8,8 +8,19 @@ import '../data/doodle_repository.dart';
 import '../domain/doodle.dart';
 
 final doodleRepositoryProvider = Provider<DoodleRepository>(
-  (ref) => DoodleRepository(ref.watch(firestoreProvider), ref.watch(backendProvider)),
+  (ref) => DoodleRepository(
+    ref.watch(firestoreProvider),
+    ref.watch(backendProvider),
+  ),
 );
+
+/// The latest doodle I sent my partner.
+final myDoodleProvider = StreamProvider<Doodle?>((ref) {
+  final coupleId = ref.watch(currentCoupleIdProvider);
+  final uid = ref.watch(currentUidProvider);
+  if (coupleId == null || uid == null) return Stream.value(null);
+  return ref.watch(doodleRepositoryProvider).watch(coupleId, uid);
+});
 
 /// The latest doodle the partner sent me.
 final partnerDoodleProvider = StreamProvider<Doodle?>((ref) {

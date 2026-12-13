@@ -17,25 +17,42 @@ class DoodleRepository {
   final FirebaseFirestore _db;
   final BackendClient _backend;
 
-  DocumentReference<Map<String, dynamic>> _doc(String coupleId, String authorUid) =>
-      _db.doc(FirestorePaths.doodle(coupleId, authorUid));
+  DocumentReference<Map<String, dynamic>> _doc(
+    String coupleId,
+    String authorUid,
+  ) => _db.doc(FirestorePaths.doodle(coupleId, authorUid));
 
-  Stream<Doodle?> watch(String coupleId, String authorUid) =>
-      _doc(coupleId, authorUid).snapshots().map((s) => s.exists ? Doodle.fromJson(s.dataWithId()) : null);
+  Stream<Doodle?> watch(String coupleId, String authorUid) => _doc(
+    coupleId,
+    authorUid,
+  ).snapshots().map((s) => s.exists ? Doodle.fromJson(s.dataWithId()) : null);
 
   static String newId() {
     const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
     final r = Random.secure();
-    return String.fromCharCodes(List.generate(20, (_) => chars.codeUnitAt(r.nextInt(chars.length))));
+    return String.fromCharCodes(
+      List.generate(20, (_) => chars.codeUnitAt(r.nextInt(chars.length))),
+    );
   }
 
   /// Uploads [png], retires the previous doodle's image, then publishes the new one and pushes the partner.
-  Future<void> send({required String coupleId, required String uid, required File png, String? caption}) async {
+  Future<void> send({
+    required String coupleId,
+    required String uid,
+    required File png,
+    String? caption,
+  }) async {
     final id = newId();
-    final signed = await _backend.post('/media/sign', {'coupleId': coupleId, 'doodleId': id});
+    final signed = await _backend.post('/media/sign', {
+      'coupleId': coupleId,
+      'doodleId': id,
+    });
     final url = await uploadSigned(signed, png);
     try {
-      await _backend.post('/media/delete', {'coupleId': coupleId, 'doodle': true}); // the one being replaced
+      await _backend.post('/media/delete', {
+        'coupleId': coupleId,
+        'doodle': true,
+      }); // the one being replaced
     } catch (_) {
       // Leftover media is cleaned up when the couple is purged; never block sending.
     }

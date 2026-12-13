@@ -6,7 +6,8 @@ import 'package:flutter/painting.dart';
 /// One pen stroke. Points and width are stored as fractions of the canvas side, so the same
 /// drawing renders identically on screen and in the exported image, at any size.
 class Stroke {
-  Stroke({required this.color, required this.width, List<Offset>? points}) : points = points ?? [];
+  Stroke({required this.color, required this.width, List<Offset>? points})
+    : points = points ?? [];
 
   final Color color;
 
@@ -72,7 +73,8 @@ class DoodleController extends ChangeNotifier {
     notifyListeners();
   }
 
-  static Offset _clamp(Offset o) => Offset(o.dx.clamp(0.0, 1.0), o.dy.clamp(0.0, 1.0));
+  static Offset _clamp(Offset o) =>
+      Offset(o.dx.clamp(0.0, 1.0), o.dy.clamp(0.0, 1.0));
 
   /// Renders the drawing on paper as a square PNG [side] pixels wide.
   Future<Uint8List> toPng({int side = 900}) async {
@@ -99,14 +101,19 @@ void paintStrokes(Canvas canvas, Size size, List<Stroke> strokes) {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..isAntiAlias = true;
-    final pts = [for (final p in s.points) Offset(p.dx * size.width, p.dy * size.height)];
+    final pts = [
+      for (final p in s.points) Offset(p.dx * size.width, p.dy * size.height),
+    ];
     if (pts.length < 2) {
       canvas.drawCircle(pts.first, w / 2, paint..style = PaintingStyle.fill);
       continue;
     }
     final path = Path()..moveTo(pts.first.dx, pts.first.dy);
     for (var i = 1; i < pts.length - 1; i++) {
-      final mid = Offset((pts[i].dx + pts[i + 1].dx) / 2, (pts[i].dy + pts[i + 1].dy) / 2);
+      final mid = Offset(
+        (pts[i].dx + pts[i + 1].dx) / 2,
+        (pts[i].dy + pts[i + 1].dy) / 2,
+      );
       path.quadraticBezierTo(pts[i].dx, pts[i].dy, mid.dx, mid.dy);
     }
     path.lineTo(pts.last.dx, pts.last.dy);

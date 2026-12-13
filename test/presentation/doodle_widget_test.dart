@@ -8,6 +8,7 @@ import 'package:couple/features/doodle/data/doodle_repository.dart';
 import 'package:couple/features/doodle/domain/doodle.dart';
 import 'package:couple/features/doodle/domain/doodle_canvas.dart';
 import 'package:couple/features/doodle/presentation/doodle_screen.dart';
+import 'package:couple/features/doodle/presentation/doodles_screen.dart';
 import 'package:couple/features/home_widget/home_widget_sync.dart';
 import 'package:couple/features/home_widget/pinned_photo.dart';
 import 'package:couple/features/home_widget/widget_content.dart';
@@ -226,6 +227,42 @@ void main() {
         expect(drawn.sublist(0, 8), [137, 80, 78, 71, 13, 10, 26, 10]); // PNG signature
         expect(drawn.length, isNot(empty.length)); // the line changed the picture
       });
+    });
+  });
+
+  group('doodles tab', () {
+    Future<void> pump(WidgetTester tester, {Doodle? theirs, Doodle? mine}) async {
+      tester.view.physicalSize = const Size(780, 1688);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          partnerDoodleProvider.overrideWith((ref) => Stream.value(theirs)),
+          myDoodleProvider.overrideWith((ref) => Stream.value(mine)),
+          partnerProfileProvider.overrideWith((ref) => Stream.value(const AppUser(id: 'you', displayName: 'Sara'))),
+        ],
+        child: MaterialApp(theme: AppTheme.light(), home: const DoodlesScreen()),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows what Sara sent and what I sent, with captions', (tester) async {
+      await pump(
+        tester,
+        theirs: Doodle(id: 'you', authorId: 'you', mediaUrl: 'https://img/a', caption: 'miss u', createdAt: DateTime(2026, 12, 13, 9, 30)),
+        mine: Doodle(id: 'me', authorId: 'me', mediaUrl: 'https://img/b', caption: 'me too', createdAt: DateTime(2026, 12, 13, 10)),
+      );
+      expect(find.text('FROM SARA'), findsOneWidget);
+      expect(find.text('FROM YOU'), findsOneWidget);
+      expect(find.text('miss u'), findsOneWidget);
+      expect(find.text('me too'), findsOneWidget);
+      expect(find.text('Draw a doodle'), findsOneWidget);
+    });
+
+    testWidgets('says so when nothing has been sent yet', (tester) async {
+      await pump(tester);
+      expect(find.text("Sara hasn't sent you a doodle yet."), findsOneWidget);
+      expect(find.textContaining('Draw something for Sara'), findsOneWidget);
     });
   });
 

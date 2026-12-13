@@ -14,7 +14,9 @@ import 'widget_content.dart';
 
 /// Must match the App Group configured for the iOS widget extension.
 const _iOSAppGroup = 'group.com.couple.couple';
-const _androidProvider = 'CoupleWidgetProvider';
+// Fully qualified: the dev flavor's application id (com.couple.couple.dev) differs from the package the
+// provider class lives in, so the plugin's default lookup would fail silently and the widget never redraw.
+const _androidProvider = 'com.couple.couple.CoupleWidgetProvider';
 const _iOSWidget = 'CoupleWidget';
 
 /// How the app hands data to the platform widget (a seam so tests don't need the plugin).
@@ -35,7 +37,7 @@ class PluginWidgetBridge implements WidgetBridge {
 
   @override
   Future<void> refresh() => HomeWidget.updateWidget(
-    androidName: _androidProvider,
+    qualifiedAndroidName: _androidProvider,
     iOSName: _iOSWidget,
   );
 }
