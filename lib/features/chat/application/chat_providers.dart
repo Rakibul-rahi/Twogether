@@ -130,8 +130,12 @@ class ChatHistoryController extends Notifier<ChatHistory> {
   @override
   ChatHistory build() => const ChatHistory();
 
-  Future<void> loadOlder() async {
-    if (state.loading || !state.hasMore) return;
+  /// Loads the next older page. After a failure it waits for an explicit [retry] (the "Try again" button):
+  /// scrolling alone must not hammer the server while the connection is down.
+  Future<void> loadOlder({bool retry = false}) async {
+    if (state.loading || !state.hasMore || (state.error != null && !retry)) {
+      return;
+    }
     final coupleId = ref.read(currentCoupleIdProvider);
     final head = ref.read(chatHeadProvider).value;
     if (coupleId == null || head == null) return;

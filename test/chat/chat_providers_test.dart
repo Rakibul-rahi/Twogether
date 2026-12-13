@@ -327,7 +327,12 @@ void main() {
         expect(c.read(chatHistoryProvider).loading, isFalse);
         expect(items(), hasLength(30));
         chat.failFetch = null;
+        // Scrolling on its own does not hammer a connection that just failed…
         await c.read(chatHistoryProvider.notifier).loadOlder();
+        expect(chat.fetchCalls, 1);
+        expect(c.read(chatHistoryProvider).error, isNotNull);
+        // …only an explicit "Try again" does.
+        await c.read(chatHistoryProvider.notifier).loadOlder(retry: true);
         await settle();
         expect(c.read(chatHistoryProvider).error, isNull);
         expect(items(), hasLength(60));
