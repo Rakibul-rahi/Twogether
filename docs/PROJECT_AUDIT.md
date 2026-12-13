@@ -51,12 +51,12 @@ Legend: ✅ implemented and plausible · 🟡 partial · ❌ missing · 🔴 bro
 | Social sign-in (Google/Apple) | ❌ | Apple sign-in becomes mandatory on iOS if any other social login is added. |
 | Account deletion | ❌ | **Required by App Store & Google Play** for apps with account creation. |
 | Guest browsing | ✅ | Tabs open to guests with `LockedFeature` explainer cards (`core/widgets/access_gate.dart`). |
-| Onboarding | ❌ | Only a welcome card + feature tour on Home. |
+| Onboarding | ✅ | M1: intro pages, name, sleep window, time zone, notification permission with context, then pairing. Only for accounts created on the phone. |
 | Pairing (invite code, sealed first letter, deep link) | 🟡 | Client-side transactions validated by rules. Deep links not wired natively; link domain is a placeholder (`couple.app`). |
 | Unpairing (30-day grace, then purge) | 🟡 | Works client-side; purge depends on undeployed Worker cron. |
 | Home (partner time, sleep, countdown, days together, tap, latest moment) | ✅ | |
 | Moments ("Our Day" split view, photo/video, reactions) | 🟡 | No video playback, no delete UI, no remove-reaction UI, no pagination. |
-| **Chat** | ❌ | Not started. Spec tab #3. |
+| **Chat** | ❌ | Placeholder tab only ("coming soon"). Spec tab #3. |
 | **Memories** | ❌ | Not started. Spec tab #4. |
 | Together: daily question with hidden answers | ✅ | Reveal enforced by rules. UTC day boundary. "Plan our next visit" is a "Coming soon" placeholder. Couple quizzes: built, see DEVELOPMENT_ROADMAP. |
 | "Open When" letters (mood / date) | ✅ | Currently its own tab; spec has no Letters tab. |

@@ -41,13 +41,14 @@ android {
     productFlavors {
         create("prod") {
             dimension = "env"
-            manifestPlaceholders["appName"] = "Couple"
+            manifestPlaceholders["appName"] = "Twogether"
         }
         create("dev") {
             dimension = "env"
-            applicationIdSuffix = ".dev"
+            // Dev switched to the final id first; prod follows once its Firebase app is registered (PO approval).
+            applicationId = "com.twogether.app.dev"
             versionNameSuffix = "-dev"
-            manifestPlaceholders["appName"] = "Couple Dev"
+            manifestPlaceholders["appName"] = "Twogether Dev"
         }
     }
 

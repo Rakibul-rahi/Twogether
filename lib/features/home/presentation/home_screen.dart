@@ -443,9 +443,10 @@ class _FeatureTour extends StatelessWidget {
 
   static const _features = [
     (Icons.favorite_border_rounded, 'Home', 'See their mood and local time, and send love.'),
-    (Icons.view_agenda_outlined, 'Our Day', 'Share photo and video moments, lined up by each of your local times.'),
-    (Icons.forum_outlined, 'Together', 'Answer a daily question. Answers stay hidden until you have both replied.'),
-    (Icons.mail_outline_rounded, 'Letters', 'Write "Open when..." letters that unlock on a date or whenever they are needed.'),
+    (Icons.photo_library_outlined, 'Moments', 'Share photo and video moments, lined up by each of your local times.'),
+    (Icons.chat_bubble_outline, 'Chat', 'A private place to talk, coming soon.'),
+    (Icons.auto_stories_outlined, 'Memories', 'Write "Open when..." letters and keep doodles for each other.'),
+    (Icons.people_outline, 'Together', 'Daily question, quizzes, albums and your timeline.'),
   ];
 
   @override

@@ -29,7 +29,7 @@ class OurDayScreen extends ConsumerWidget {
 
     if (ref.watch(accessProvider) != Access.paired) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Our Day')),
+        appBar: AppBar(title: const Text('Moments')),
         body: const LockedFeature(
           icon: Icons.view_agenda_outlined,
           title: 'Your days, side by side',
@@ -41,7 +41,7 @@ class OurDayScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isToday ? 'Our Day' : DateFormat.MMMEd().format(DateTime.parse(day))),
+        title: Text(isToday ? 'Moments' : DateFormat.MMMEd().format(DateTime.parse(day))),
         actions: [
           IconButton(icon: const Icon(Icons.chevron_left), onPressed: () => ref.read(selectedDayProvider.notifier).shift(-1)),
           IconButton(

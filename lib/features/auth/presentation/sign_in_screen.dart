@@ -7,6 +7,7 @@ import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../application/auth_providers.dart';
+import '../../onboarding/application/onboarding_providers.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({super.key, this.startWithSignUp = true});
@@ -39,6 +40,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     final repo = ref.read(authRepositoryProvider);
     try {
       if (_isSignUp) {
+        await expectNewAccount();
         await repo.signUp(name: _name.text.trim(), email: _email.text.trim(), password: _password.text);
         ref.read(analyticsProvider).signUp();
       } else {
@@ -49,6 +51,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       // screen (see test/app/router_push_redirect_test.dart), so leave explicitly.
       if (mounted) context.go(Routes.home);
     } catch (e, st) {
+      if (_isSignUp) await cancelExpectedAccount();
       logHandledError(e, st);
       if (mounted) showSnack(context, friendlyError(e, action: _isSignUp ? 'create your account' : 'sign in'));
     } finally {

@@ -14,7 +14,7 @@ import 'widget_content.dart';
 
 /// Must match the App Group configured for the iOS widget extension.
 const _iOSAppGroup = 'group.com.couple.couple';
-// Fully qualified: the dev flavor's application id (com.couple.couple.dev) differs from the package the
+// Fully qualified: the dev flavor's application id (com.twogether.app.dev) differs from the package the
 // provider class lives in, so the plugin's default lookup would fail silently and the widget never redraw.
 const _androidProvider = 'com.couple.couple.CoupleWidgetProvider';
 const _iOSWidget = 'CoupleWidget';

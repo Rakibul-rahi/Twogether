@@ -19,11 +19,12 @@ A private mobile space for two people in a long-distance relationship to communi
 | Paired | Everything below. |
 
 ## 4. Navigation (target)
-Five tabs: **Home · Moments · Chat · Memories · Together**. Settings/Profile from the Home app bar.
+Five tabs: **Home · Moments · Chat · Memories · Together**. Settings/Profile from the Home app bar. _(Built in Milestone 1, 2026-12-14.)_
 
-Current app: Home · Our Day · Together · Letters. Mapping proposal _(decision)_:
-- "Our Day" → **Moments** (rename).
-- "Letters" (Open When) → moves under **Memories** _(proposed)_ or **Together** — your call.
+- "Our Day" → **Moments** (`/moments`; `/our-day` redirects).
+- **Chat** is a "coming soon" placeholder until Milestone 2.
+- **Memories** (`/memories`) holds the Open When letters (`/memories/letters`, `/letters/<id>` redirects) and **Doodles** (`/memories/doodles`; PO decision 2026-12-14).
+- **Together** holds the daily question, quizzes, albums and timeline.
 
 ## 5. Feature requirements
 
@@ -33,8 +34,8 @@ Current app: Home · Our Day · Together · Letters. Mapping proposal _(decision
 - Google / Apple sign-in _(decision; Apple required on iOS if Google is added)_.
 - **Account deletion** in-app (store requirement): deletes profile, unpairs, schedules shared-data purge.
 
-### 5.2 Onboarding (missing)
-- 3–4 intro screens, name, time zone (auto), sleep window, notification permission with context, then pairing.
+### 5.2 Onboarding (built, M1)
+- Three intro screens (skippable), then name, sleep window and time zone (from the phone), then the notification permission with an explanation, then pairing. Shown once, only to accounts created on this phone (remembered on the phone, no server data). "Not now" on notifications means the app doesn't ask again on its own.
 
 ### 5.3 Partner pairing (exists, hardening needed)
 - Inviter generates a one-time 6-character code, valid 48 h, optionally with a sealed first letter. ✅
@@ -90,7 +91,7 @@ _(proposed — decision)_:
 - Data export _(proposed)_.
 
 ### 5.11 Notifications
-Events: paired, tap, new moment, new message, new letter, letter opened, letter unlocked, partner answered / answers revealed. Tapping a notification opens the relevant screen ❌. In-app notification list _(decision)_.
+Events: paired, tap, new moment, new message, new letter, letter opened, letter unlocked, partner answered / answers revealed. Tapping a notification opens the relevant screen ✅ (M1: tap, paired, doodle, moment, letter, letter opened, question, quiz; Android doodle/quiz handled natively). In-app notification list _(decision)_.
 
 ## 6. Non-functional requirements
 - Security: see `FIRESTORE_SECURITY.md`. No secrets in the app.

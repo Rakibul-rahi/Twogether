@@ -33,6 +33,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Links into the app (our own notifications use them to open the right screen). -->
+        <meta-data android:name="flutter_deeplinking_enabled" android:value="true" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

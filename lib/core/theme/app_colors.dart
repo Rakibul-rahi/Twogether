@@ -15,6 +15,10 @@ abstract final class AppColors {
   static const darkText = Color(0xFFF3EBE6);
   static const darkTextSecondary = Color(0xFFA89B95);
 
+  /// Brand: the night violet behind the logo (also the native launch screen colour) and its heart.
+  static const brandNight = Color(0xFF1B0A4B);
+  static const brandHeart = Color(0xFFFF5FA0);
+
   /// Used when no mood is active.
   static const neutralAccent = Color(0xFFD9647E);
   static const error = Color(0xFFBA3B3B);

@@ -15,7 +15,7 @@ Firebase Analytics, privacy first. Code: `lib/core/analytics/analytics.dart`. Te
 |---|---|---|
 | `sign_up` | `method=email` | account created |
 | `login` | `method=email` | signed in |
-| `screen_view` | `firebase_screen` ∈ `home`,`our_day`,`together`,`letters`; `firebase_screen_class=Flutter` | a tab is selected (not on the first launch screen, not for pushed screens) |
+| `screen_view` | `firebase_screen` ∈ `home`,`moments`,`chat`,`memories`,`together`; `firebase_screen_class=Flutter` | a tab is selected (not on the first launch screen, not for pushed screens) |
 | `pair_code_created` | `has_message` 0/1 | an invite code was created |
 | `pairing_completed` | `had_message` 0/1 | the joiner paired (logged on the joiner's device only) |
 | `unpaired` | – | unpair succeeded |

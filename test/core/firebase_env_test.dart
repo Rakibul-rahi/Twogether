@@ -19,7 +19,7 @@ void main() {
   });
 
   test('dev apps use the .dev identifiers', () {
-    expect(dev.DefaultFirebaseOptions.ios.iosBundleId, 'com.couple.couple.dev');
+    expect(dev.DefaultFirebaseOptions.ios.iosBundleId, 'com.twogether.app.dev');
     expect(dev.DefaultFirebaseOptions.android.appId, contains(':android:'));
     expect(dev.DefaultFirebaseOptions.ios.appId, contains(':ios:'));
   });

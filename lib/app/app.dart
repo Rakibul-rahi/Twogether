@@ -48,7 +48,7 @@ class _CoupleAppState extends ConsumerState<CoupleApp> {
     // The partner's mood tints the whole app; MaterialApp animates the change (themeAnimationDuration).
     final mood = MoodTheme.forMood(ref.watch(appMoodProvider));
     return MaterialApp.router(
-      title: 'Couple',
+      title: 'Twogether',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(mood),
       darkTheme: AppTheme.dark(mood),
