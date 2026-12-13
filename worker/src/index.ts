@@ -7,11 +7,13 @@ import { firstName, notifyUser } from "./push";
  * The couple app's only server, on Cloudflare's free plan. The app calls it with the user's
  * Firebase ID token; it checks the caller belongs to the couple before doing anything.
  *
- *   POST /notify        { coupleId, event, id? }      push to the partner after an action (incl. quiz, quiz_remind, quiz_answered)
+ *   POST /notify        { coupleId, event, id? }      push to the partner after an action (incl. quiz, quiz_remind, quiz_answered, message)
  *   POST /media/sign    { coupleId, momentId, type }  signature for a direct Cloudinary upload
  *   POST /media/delete  { coupleId, momentId }        delete a moment's media (author only)
  *   POST /media/sign    { coupleId, doodleId }          sign an upload into the caller's own doodle folder (image)
  *   POST /media/delete  { coupleId, doodle: true }      delete the media of the caller's current doodle
+ *   POST /media/sign    { coupleId, messageId }          sign an upload into the caller's own chat folder (image)
+ *   POST /media/delete  { coupleId, messageId }          delete the caller's chat photo for that message id
  *   POST /media/sign    { coupleId, albumId, photoId }   same, for an album photo (always an image)
  *   POST /media/delete  { coupleId, albumId, photoId }   delete an album photo's media (either partner)
  *   POST /couple/reconnect { code }                   re-open the space of two people who unpaired < 30 days ago
@@ -132,6 +134,12 @@ function time(v: unknown): number {
   return v instanceof Date ? v.getTime() : 0;
 }
 
+/** First ~80 characters of a message for the lock screen: line breaks become spaces, emoji are never split. */
+function chatPreview(text: string): string {
+  const chars = Array.from(text.replace(/\s+/g, " ").trim());
+  return chars.length > 80 ? chars.slice(0, 80).join("").trimEnd() + "…" : chars.join("");
+}
+
 function partnerOf(couple: Doc, uid: string): string {
   return ((couple.members as string[]) ?? []).find((m) => m !== uid) ?? "";
 }
@@ -201,6 +209,20 @@ async function handleNotify(env: Env, db: Firestore, couple: Doc, uid: string, e
       { type: "quiz", sessionId: id });
     }
 
+    case "message": {
+      const message = await db.get(`couples/${coupleId}/messages/${id}`);
+      if (!message || message.authorId !== uid) throw new HttpError(403, "Not your message");
+      // The app announces a message right after sending it: refuse to replay an old one.
+      const sentAt = message.createdAt instanceof Date ? message.createdAt.getTime() : 0;
+      if (Date.now() - sentAt > 2 * 60_000) throw new HttpError(403, "Too late to announce this message");
+      // Muted chat: no push (the unread badge in the app still counts it).
+      const state = await db.get(`couples/${coupleId}/chatState/${partner}`);
+      if (state?.muted === true) return;
+      const body = message.kind === "photo" ? "Sent you a photo" : chatPreview(String(message.text ?? ""));
+      // One tag for the whole chat, so a burst of messages replaces itself in the tray instead of piling up.
+      return notifyUser(env, db, partner, { title: name, body }, { type: "message", messageId: id }, false, "chat");
+    }
+
     case "moment": {
       const moment = await db.get(`couples/${coupleId}/moments/${id}`);
       if (moment?.authorId !== uid) throw new HttpError(403, "Not your moment");
@@ -251,6 +273,13 @@ async function handleSign(env: Env, couple: Doc, uid: string, body: Record<strin
     if (!/^[A-Za-z0-9]{1,40}$/.test(doodleId)) throw new HttpError(400, "Bad doodleId");
     return signUpload(env, `couples/${couple._id}/doodles/${uid}/${doodleId}`, "image");
   }
+  // Chat photo: always inside the caller's own chat folder, image only; the rules pin the same path (and the
+  // message id) on the message document.
+  if (body.messageId !== undefined) {
+    const messageId = str(body.messageId, "messageId");
+    if (!/^[A-Za-z0-9]{1,40}$/.test(messageId)) throw new HttpError(400, "Bad messageId");
+    return signUpload(env, `couples/${couple._id}/chat/${uid}/${messageId}`, "image");
+  }
   // Album photo. The path must match the mediaPath the Firestore rules require on the photo document.
   if (body.albumId !== undefined) {
     const albumId = str(body.albumId, "albumId");
@@ -271,6 +300,15 @@ async function handleDelete(env: Env, db: Firestore, coupleId: string, uid: stri
     const path = doodle.mediaPath as string;
     if (!path.startsWith(`couples/${coupleId}/doodles/${uid}/`)) throw new HttpError(403, "Not your doodle");
     await destroy(env, path, "image");
+    return;
+  }
+  if (body.messageId !== undefined) {
+    // A chat photo is removed by its author. The path is built from the caller's own uid, so nobody can ever
+    // destroy anything outside their own chat folder, and it works whether or not the message document still
+    // exists (unsend deletes it first; a photo that never got sent leaves a file behind).
+    const messageId = str(body.messageId, "messageId");
+    if (!/^[A-Za-z0-9]{1,40}$/.test(messageId)) throw new HttpError(400, "Bad messageId");
+    await destroy(env, `couples/${coupleId}/chat/${uid}/${messageId}`, "image");
     return;
   }
   if (body.albumId !== undefined) {

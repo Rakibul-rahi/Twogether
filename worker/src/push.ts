@@ -10,6 +10,8 @@ export async function notifyUser(
   data: Record<string, string> = {},
   /** Android gets a data-only message (title/body travel in `data`) so the app can act even when closed. */
   dataOnlyOnAndroid = false,
+  /** Notifications with the same key replace each other (in the tray, and while the phone is offline). */
+  collapse?: string,
 ): Promise<void> {
   // Devices live in users/{uid}/devices/{token}, private to the user. The legacy `fcmTokens`
   // array on the user document is still read until every install has migrated.
@@ -48,8 +50,12 @@ export async function notifyUser(
               token,
               notification,
               data,
-              android: { priority: "HIGH" },
-              apns: { payload: { aps: { sound: "default" } } },
+              android: collapse
+                ? { priority: "HIGH", collapse_key: collapse, notification: { tag: collapse } }
+                : { priority: "HIGH" },
+              apns: collapse
+                ? { headers: { "apns-collapse-id": collapse }, payload: { aps: { sound: "default" } } }
+                : { payload: { aps: { sound: "default" } } },
             },
       }),
     });

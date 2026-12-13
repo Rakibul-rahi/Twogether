@@ -160,6 +160,94 @@ describe("POST /notify", () => {
     expect(backend.pushes()).toHaveLength(2);
   });
 
+  describe("message", () => {
+    const sentNow = (over: Record<string, unknown> = {}) => ({ authorId: "alice", kind: "text", text: "miss you already", createdAt: new Date(), ...over });
+
+    it("pushes the sender's first name and the message text to the partner, tagged so a burst replaces itself", async () => {
+      backend.set("couples/c1/messages/m1", sentNow());
+      const res = await send("message", "m1", "alice", { title: "Evil", body: "Evil" });
+      expect(res.status).toBe(200);
+      const [push] = backend.pushes() as any[];
+      expect(push).toEqual(expect.objectContaining({
+        token: "tokB",
+        notification: { title: "Alice", body: "miss you already" }, // built from the stored message, never from the request
+        data: { type: "message", messageId: "m1" },
+      }));
+      // Tray replacement: Android tag + collapse key, iOS collapse id.
+      expect(push.android).toEqual({ priority: "HIGH", collapse_key: "chat", notification: { tag: "chat" } });
+      expect(push.apns.headers).toEqual({ "apns-collapse-id": "chat" });
+    });
+
+    it("a photo says so instead of showing anything", async () => {
+      backend.set("couples/c1/messages/p1", sentNow({ kind: "photo", text: undefined, mediaPath: "couples/c1/chat/alice/p1" }));
+      await send("message", "p1");
+      expect((backend.pushes()[0] as any).notification).toEqual({ title: "Alice", body: "Sent you a photo" });
+    });
+
+    it("shortens long text to about 80 characters, flattens line breaks, and never splits an emoji", async () => {
+      backend.set("couples/c1/messages/m1", sentNow({ text: "line one\n\nline   two " + "x".repeat(200) }));
+      await send("message", "m1");
+      const body = (backend.pushes()[0] as any).notification.body as string;
+      expect(body.startsWith("line one line two xxx")).toBe(true);
+      expect(Array.from(body)).toHaveLength(81); // 80 characters plus the ellipsis
+      expect(body.endsWith("…")).toBe(true);
+
+      backend.set("couples/c1/messages/m2", sentNow({ text: "💞".repeat(100) }));
+      await send("message", "m2");
+      const emoji = (backend.pushes()[1] as any).notification.body as string;
+      expect(emoji).toBe("💞".repeat(80) + "…");
+      expect(emoji).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/); // no lone surrogate
+    });
+
+    it("sends nothing when the RECIPIENT has muted chat, but still says OK (and pushes again once unmuted)", async () => {
+      backend.set("couples/c1/messages/m1", sentNow());
+      backend.set("couples/c1/chatState/bob", { muted: true });
+      expect((await send("message", "m1")).status).toBe(200);
+      expect(backend.pushes()).toHaveLength(0);
+      backend.set("couples/c1/chatState/bob", { muted: false });
+      await send("message", "m1");
+      expect(backend.pushes()).toHaveLength(1);
+    });
+
+    it("a mute only silences the person who set it: bob muting does not stop bob's own messages reaching alice", async () => {
+      backend.set("couples/c1/chatState/bob", { muted: true });
+      backend.set("couples/c1/messages/m2", sentNow({ authorId: "bob" }));
+      await send("message", "m2", "bob");
+      expect(backend.pushes()).toHaveLength(1);
+      expect((backend.pushes()[0] as any).token).toBe("tokA");
+      // And alice muting means bob's messages to her stay quiet while hers to bob still ring.
+      backend.set("couples/c1/chatState/alice", { muted: true });
+      backend.set("couples/c1/messages/m3", sentNow({ authorId: "bob" }));
+      await send("message", "m3", "bob");
+      backend.set("couples/c1/messages/m4", sentNow());
+      backend.set("couples/c1/chatState/bob", { muted: false });
+      await send("message", "m4", "alice");
+      expect(backend.pushes()).toHaveLength(2);
+      expect((backend.pushes()[1] as any).token).toBe("tokB");
+    });
+
+    it("refuses messages that are not yours, missing, too old to announce, or missing an id", async () => {
+      backend.set("couples/c1/messages/m1", sentNow());
+      expect((await send("message", "m1", "bob")).status).toBe(403); // bob did not write it
+      expect((await send("message", "ghost")).status).toBe(403);
+      backend.set("couples/c1/messages/old", sentNow({ createdAt: new Date(Date.now() - 5 * 60_000) }));
+      expect((await send("message", "old")).status).toBe(403); // an old message cannot be replayed as a new push
+      backend.set("couples/c1/messages/nodate", sentNow({ createdAt: undefined }));
+      expect((await send("message", "nodate")).status).toBe(403);
+      expect((await send("message", undefined)).status).toBe(400);
+      expect((await send("message", "a/b")).status).toBe(400);
+      expect(backend.pushes()).toHaveLength(0);
+    });
+
+    it("other pushes are untouched: no collapse key or tag on taps, doodles or quizzes", async () => {
+      backend.set("couples/c1/taps/t1", { fromUid: "alice" });
+      await send("tap", "t1");
+      const tap = backend.pushes()[0] as any;
+      expect(tap.android).toEqual({ priority: "HIGH" });
+      expect(tap.apns).toEqual({ payload: { aps: { sound: "default" } } });
+    });
+  });
+
   it("rejects unknown events", async () => {
     expect((await send("explode", "x")).status).toBe(400);
   });
@@ -333,6 +421,71 @@ describe("doodles", () => {
     backend.set("couples/c1/doodles/alice", { authorId: "alice", mediaPath: "couples/c1/doodles/bob/d1" });
     expect((await del("alice")).status).toBe(403);
     expect(backend.cloudinary()).toHaveLength(0);
+  });
+});
+
+describe("chat photos", () => {
+  const sign = async (body: object, uid = "alice") => call(await post("/media/sign", { coupleId: "c1", ...body }, { uid }));
+  const del = async (body: object, uid = "alice") => call(await post("/media/delete", { coupleId: "c1", ...body }, { uid }));
+
+  it("signs an image upload inside the CALLER's own chat folder, whoever the body names", async () => {
+    const out = await json(await sign({ messageId: "abc123", type: "video", userId: "bob", publicId: "x/y" }));
+    expect(out.uploadUrl).toBe("https://api.cloudinary.com/v1_1/demo-cloud/image/upload"); // never video
+    expect(out.fields.public_id).toBe("couples/c1/chat/alice/abc123");
+    expect(out.fields.overwrite).toBe("false");
+    expect(out.fields.signature).toBe(await sha1Hex(`overwrite=false&public_id=couples/c1/chat/alice/abc123&timestamp=${out.fields.timestamp}super-secret`));
+    expect((await json(await sign({ messageId: "abc123" }, "bob"))).fields.public_id).toBe("couples/c1/chat/bob/abc123");
+    expect(JSON.stringify(out)).not.toContain("super-secret");
+  });
+
+  it("tags dev uploads like every other kind", async () => {
+    const devEnv = { ...env, MEDIA_TAG: "couple-dev" };
+    const res = await worker.fetch!((await post("/media/sign", { coupleId: "c1", messageId: "m1" })) as any, devEnv, {} as ExecutionContext);
+    expect((await json(res)).fields.tags).toBe("couple-dev");
+  });
+
+  it("refuses ids that the rules would refuse, outsiders and ended couples", async () => {
+    for (const bad of ["a/b", "bad-id", "x".repeat(41), "", "..", "a b", "é"]) {
+      expect((await sign({ messageId: bad })).status).toBe(400);
+    }
+    expect((await sign({ messageId: 7 })).status).toBe(400);
+    expect((await sign({ messageId: "ok" }, "mallory")).status).toBe(403);
+    pairedCouple(backend, "ended");
+    expect((await sign({ messageId: "ok" })).status).toBe(403);
+  });
+
+  it("moment signing is exactly as before: the chat branch only applies when messageId is present", async () => {
+    const moment = await json(await sign({ momentId: "m1", type: "video" }));
+    expect(moment.uploadUrl).toContain("/video/upload");
+    expect(moment.fields.public_id).toBe("couples/c1/moments/m1/media");
+    expect((await json(await sign({ momentId: "m1", type: "photo" }))).fields.public_id).toBe("couples/c1/moments/m1/media");
+    expect((await sign({})).status).toBe(400); // still needs something to sign
+    // If both are sent, the chat id wins (a moment id can never turn into a chat path or the reverse).
+    expect((await json(await sign({ momentId: "m1", messageId: "c9" }))).fields.public_id).toBe("couples/c1/chat/alice/c9");
+  });
+
+  it("deletes only a file inside the caller's own chat folder, even if the message is gone or someone else's", async () => {
+    expect((await del({ messageId: "p1" })).status).toBe(200);
+    const [destroy] = backend.cloudinary();
+    expect(destroy.url).toBe("https://api.cloudinary.com/v1_1/demo-cloud/image/destroy");
+    expect((destroy.body as Record<string, string>).public_id).toBe("couples/c1/chat/alice/p1");
+
+    backend.set("couples/c1/messages/p2", { authorId: "alice", kind: "photo", mediaPath: "couples/c1/chat/alice/p2" });
+    expect((await del({ messageId: "p2" }, "bob")).status).toBe(200); // bob asks to delete alice's message id…
+    expect((backend.cloudinary()[1].body as Record<string, string>).public_id).toBe("couples/c1/chat/bob/p2"); // …and can only touch his own folder
+    expect(backend.cloudinary()).toHaveLength(2);
+  });
+
+  it("refuses odd ids and outsiders when deleting; after unpairing a member can still clean up their own file (like every other kind)", async () => {
+    expect((await del({ messageId: "a/b" })).status).toBe(400);
+    expect((await del({ messageId: "bad-id" })).status).toBe(400);
+    expect((await del({ messageId: 7 })).status).toBe(400);
+    expect((await del({ messageId: "p1" }, "mallory")).status).toBe(403);
+    expect(backend.cloudinary()).toHaveLength(0);
+    pairedCouple(backend, "ended");
+    expect((await del({ messageId: "p1" })).status).toBe(200);
+    expect((backend.cloudinary()[0].body as Record<string, string>).public_id).toBe("couples/c1/chat/alice/p1");
+    expect((await del({ messageId: "p1" }, "mallory")).status).toBe(403);
   });
 });
 

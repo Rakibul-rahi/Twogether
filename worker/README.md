@@ -7,6 +7,8 @@ The app's only server, on **Cloudflare Workers' free plan**. It replaces the Fir
 | Push notifications to the partner | `POST /notify`. The app calls it after each action; the Worker re-reads the document to build the message, then sends it with FCM |
 | Photo/video uploads | `POST /media/sign` returns a Cloudinary signature for exactly `couples/{coupleId}/moments/{momentId}/media` |
 | Deleting a moment's media | `POST /media/delete` (author only) |
+| Chat photos | `POST /media/sign {messageId}` / `POST /media/delete {messageId}`, always inside the caller's own `couples/{coupleId}/chat/{uid}/` folder |
+| Chat message push | `POST /notify {event: "message", id}`: text preview built from the stored message, replaces itself in the tray, skipped when the partner muted chat |
 | Date letters unlocking | Cron every 15 min: marks due letters `unlocked` and notifies the recipient |
 | Purge 30 days after unpairing | Same cron: deletes the couple's Firestore documents and Cloudinary folder |
 
