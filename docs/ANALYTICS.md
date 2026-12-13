@@ -28,6 +28,9 @@ Firebase Analytics, privacy first. Code: `lib/core/analytics/analytics.dart`. Te
 | `doodle_sent` | – | A doodle was sent |
 | `widget_photo_pinned` | – | A photo was pinned to the home-screen widget |
 | `answer_submitted` | – | daily answer saved |
+| `quiz_invited` | – | A couple quiz was sent to the partner (quiz id and title are never sent) |
+| `quiz_answered` | – | I finished and sent my answers to a couple quiz |
+| `quiz_reminded` | – | I sent my partner a reminder about a quiz |
 | `letter_sent` | `unlock_type` ∈ `mood`,`date` | letter sealed and sent |
 | `letter_opened` | – | recipient opened a letter |
 

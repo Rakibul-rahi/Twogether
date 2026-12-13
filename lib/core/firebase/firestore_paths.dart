@@ -20,6 +20,13 @@ abstract final class FirestorePaths {
   static String answer(String coupleId, String dateKey, String uid) =>
       'couples/$coupleId/questions/$dateKey/answers/$uid';
   static String taps(String coupleId) => 'couples/$coupleId/taps';
+  static String quizSessions(String coupleId) => 'couples/$coupleId/quizSessions';
+  static String quizSession(String coupleId, String sessionId) => 'couples/$coupleId/quizSessions/$sessionId';
+  static String quizAnswers(String coupleId, String sessionId, String uid) =>
+      'couples/$coupleId/quizSessions/$sessionId/answers/$uid';
+
+  /// Quizzes published for every couple (read-only for the app; written from the console).
+  static const quizzes = 'quizzes';
 
   static String invite(String code) => 'invites/$code';
   static String inviteLetter(String code) => 'invites/$code/sealed/letter';

@@ -8,6 +8,9 @@ import '../features/auth/application/auth_providers.dart';
 import '../features/auth/presentation/sign_in_screen.dart';
 import '../features/doodle/presentation/doodle_screen.dart';
 import '../features/doodle/presentation/doodles_screen.dart';
+import '../features/quiz/presentation/quiz_hub_screen.dart';
+import '../features/quiz/presentation/quiz_play_screen.dart';
+import '../features/quiz/presentation/quiz_result_screen.dart';
 import '../features/home/presentation/home_screen.dart';
 import '../features/letters/presentation/letter_detail_screen.dart';
 import '../features/letters/presentation/letters_screen.dart';
@@ -35,6 +38,9 @@ abstract final class Routes {
   static const timeline = '/timeline';
   static const doodle = '/doodle';
   static const doodles = '/doodles';
+  static const quizzes = '/quizzes';
+  static String quizPlay(String id) => '/quizzes/play/$id';
+  static String quizResult(String id) => '/quizzes/result/$id';
   static String album(String id) => '/albums/$id';
   static String letter(String id) => '/letters/$id';
 }
@@ -77,6 +83,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (!paired &&
           (loc.startsWith('${Routes.letters}/') ||
               loc.startsWith(Routes.albums) ||
+              loc.startsWith(Routes.quizzes) ||
               loc == Routes.timeline ||
               loc == Routes.doodle)) {
         return Routes.pair;
@@ -106,6 +113,22 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: Routes.timeline, builder: (_, _) => const TimelineScreen()),
       GoRoute(path: Routes.doodle, builder: (_, _) => const DoodleScreen()),
+      GoRoute(
+        path: Routes.quizzes,
+        builder: (_, _) => const QuizHubScreen(),
+        routes: [
+          GoRoute(
+            path: 'play/:id',
+            builder: (_, state) =>
+                QuizPlayScreen(sessionId: state.pathParameters['id']!),
+          ),
+          GoRoute(
+            path: 'result/:id',
+            builder: (_, state) =>
+                QuizResultScreen(sessionId: state.pathParameters['id']!),
+          ),
+        ],
+      ),
       GoRoute(
         path: Routes.writeLetter,
         builder: (_, _) => const WriteLetterScreen(),

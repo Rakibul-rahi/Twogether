@@ -31,6 +31,9 @@ void main() {
       ..doodleSent()
       ..widgetPhotoPinned()
       ..answerSubmitted()
+      ..quizInvited()
+      ..quizAnswered()
+      ..quizReminded()
       ..letterSent(unlockType: 'date')
       ..letterOpened();
     List<Object?> ev(String name, [Map<String, Object>? params]) => [name, params];
@@ -50,6 +53,9 @@ void main() {
       ev('doodle_sent'),
       ev('widget_photo_pinned'),
       ev('answer_submitted'),
+      ev('quiz_invited'),
+      ev('quiz_answered'),
+      ev('quiz_reminded'),
       ev('letter_sent', {'unlock_type': 'date'}),
       ev('letter_opened'),
     ]);

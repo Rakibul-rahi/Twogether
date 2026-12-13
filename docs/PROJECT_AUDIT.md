@@ -58,7 +58,7 @@ Legend: ✅ implemented and plausible · 🟡 partial · ❌ missing · 🔴 bro
 | Moments ("Our Day" split view, photo/video, reactions) | 🟡 | No video playback, no delete UI, no remove-reaction UI, no pagination. |
 | **Chat** | ❌ | Not started. Spec tab #3. |
 | **Memories** | ❌ | Not started. Spec tab #4. |
-| Together: daily question with hidden answers | ✅ | Reveal enforced by rules. UTC day boundary. "Quizzes" and "Plan our next visit" are "Coming soon" placeholders. |
+| Together: daily question with hidden answers | ✅ | Reveal enforced by rules. UTC day boundary. "Plan our next visit" is a "Coming soon" placeholder. Couple quizzes: built, see DEVELOPMENT_ROADMAP. |
 | "Open When" letters (mood / date) | ✅ | Currently its own tab; spec has no Letters tab. |
 | Profile (name, sleep window) | 🟡 | No photo, no timezone/city, no partner nickname. |
 | Settings & privacy (app lock, sign out, unpair) | 🟡 | App lock has gaps (H7). No notification preferences, no data export. |

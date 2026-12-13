@@ -18,6 +18,7 @@ import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../../timeline/application/timeline_providers.dart';
 import '../../timeline/presentation/timeline_screen.dart';
+import '../../quiz/application/quiz_providers.dart';
 import '../application/together_providers.dart';
 
 class TogetherScreen extends ConsumerWidget {
@@ -35,7 +36,8 @@ class TogetherScreen extends ConsumerWidget {
           const SizedBox(height: AppSpacing.md),
           const _TimelineCard(),
           const SizedBox(height: AppSpacing.md),
-          const _SoonRow(icon: Icons.quiz_outlined, title: 'Couple quizzes'),
+          const _QuizzesCard(),
+          const SizedBox(height: AppSpacing.md),
           const _SoonRow(icon: Icons.flight_takeoff_rounded, title: 'Plan our next visit'),
         ],
       ),
@@ -165,6 +167,40 @@ class _TimelineCard extends ConsumerWidget {
                   Text(DateFormat.yMMMd().format(e.date), style: theme.textTheme.bodySmall),
                 ]),
               ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Entry to the couple quizzes: says how many are waiting for you.
+class _QuizzesCard extends ConsumerWidget {
+  const _QuizzesCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final waiting = ref.watch(quizHubSessionsProvider).forMe.length;
+    return PremiumCard(
+      delay: const Duration(milliseconds: 240),
+      onTap: () {
+        if (ensurePaired(context, ref)) context.push(Routes.quizzes);
+      },
+      semanticLabel: waiting == 0 ? 'Couple quizzes' : 'Couple quizzes, $waiting waiting for you',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Expanded(child: _Eyebrow('Quizzes')),
+            Icon(Icons.chevron_right_rounded, color: theme.colorScheme.onSurfaceVariant),
+          ]),
+          const SizedBox(height: AppSpacing.xs),
+          Text('How alike are you?', style: theme.textTheme.headlineSmall),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            waiting == 0 ? 'Answer on your own, then see your answers side by side.' : '$waiting waiting for you',
+            style: theme.textTheme.bodyMedium?.copyWith(color: waiting == 0 ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.primary),
+          ),
         ],
       ),
     );

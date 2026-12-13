@@ -64,7 +64,8 @@ _Progress 2026-12-11:_ done: migration committed on `milestone-0/stabilise`; leg
 
 ## Milestone 5 — Together
 - Couple-local day boundary for the daily question, question history, Firestore-hosted question bank.
-- Visit planner; quizzes.
+- Visit planner.
+- Couple quizzes: built on branch `feature/couple-quizzes` (data, rules, screens, push, mood nudge); rules not deployed, no device run yet.
 
 ## Milestone 6 — Account, privacy, settings
 - Account deletion (store requirement), email verification, Google/Apple sign-in (D9), profile photo, notification preferences, data export, App Check.

@@ -1,3 +1,5 @@
+import 'package:couple/features/quiz/application/quiz_providers.dart';
+import 'package:couple/features/quiz/domain/quiz_session.dart';
 import 'package:couple/core/analytics/analytics.dart';
 import 'package:couple/core/theme/app_theme.dart';
 import 'package:couple/core/utils/cloudinary_url.dart';
@@ -318,7 +320,7 @@ void main() {
 
   group('Together tab', () {
     testWidgets('shows the albums and timeline previews with real counts', (tester) async {
-      tester.view.physicalSize = const Size(780, 1688);
+      tester.view.physicalSize = const Size(780, 3600); // tall enough to build every card
       tester.view.devicePixelRatio = 2;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(ProviderScope(
@@ -331,6 +333,11 @@ void main() {
           albumCoverProvider.overrideWith((ref, id) => Stream.value(photo('p1'))),
           milestonesProvider.overrideWith((ref) => Stream.value([Milestone(id: 'm1', title: 'First date', date: DateTime(2024, 2, 14))])),
           currentCoupleProvider.overrideWith((ref) => Stream.value(const Couple(id: 'c1', members: ['me', 'you']))),
+          quizSessionsProvider.overrideWith(
+            (ref) => Stream.value([
+              QuizSession(id: 'q1', quizId: 'deep_talk_v1', quizTitle: 'Deep talk', questionCount: 8, invitedBy: 'you', createdAt: DateTime.now()),
+            ]),
+          ),
         ],
         child: MaterialApp(theme: AppTheme.light(), home: const TogetherScreen()),
       ));
@@ -341,6 +348,8 @@ void main() {
       expect(find.text('2 albums shared between you'), findsOneWidget);
       expect(find.text('Our story'), findsOneWidget);
       expect(find.text('First date'), findsOneWidget);
+      expect(find.text('How alike are you?'), findsOneWidget);
+      expect(find.text('1 waiting for you'), findsOneWidget);
     });
   });
 }

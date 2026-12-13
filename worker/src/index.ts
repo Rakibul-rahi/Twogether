@@ -7,7 +7,7 @@ import { firstName, notifyUser } from "./push";
  * The couple app's only server, on Cloudflare's free plan. The app calls it with the user's
  * Firebase ID token; it checks the caller belongs to the couple before doing anything.
  *
- *   POST /notify        { coupleId, event, id? }      push to the partner after an action
+ *   POST /notify        { coupleId, event, id? }      push to the partner after an action (incl. quiz, quiz_remind, quiz_answered)
  *   POST /media/sign    { coupleId, momentId, type }  signature for a direct Cloudinary upload
  *   POST /media/delete  { coupleId, momentId }        delete a moment's media (author only)
  *   POST /media/sign    { coupleId, doodleId }          sign an upload into the caller's own doodle folder (image)
@@ -167,6 +167,38 @@ async function handleNotify(env: Env, db: Firestore, couple: Doc, uid: string, e
         caption: (doodle.caption as string | null) ?? "",
         from: name,
       }, true);
+    }
+
+    case "quiz": {
+      const session = await db.get(`couples/${coupleId}/quizSessions/${id}`);
+      if (!session || session.invitedBy !== uid || session.revealed === true) throw new HttpError(403, "Not your quiz invite");
+      return notifyUser(env, db, partner, {
+        title: `${name} sent you a quiz`,
+        body: String(session.quizTitle ?? "A quiz for the two of you"),
+      }, { type: "quiz", sessionId: id });
+    }
+
+    case "quiz_remind": {
+      const session = await db.get(`couples/${coupleId}/quizSessions/${id}`);
+      // The rules allow one reminder a day and stamp `remindedAt`; only push right after it was stamped.
+      const stamped = session?.remindedAt instanceof Date ? session.remindedAt.getTime() : 0;
+      if (!session || session.invitedBy !== uid || session.revealed === true || Date.now() - stamped > 2 * 60_000) {
+        throw new HttpError(403, "No reminder to send");
+      }
+      return notifyUser(env, db, partner, {
+        title: `${name} is waiting for your answers`,
+        body: String(session.quizTitle ?? "A quiz for the two of you"),
+      }, { type: "quiz", sessionId: id });
+    }
+
+    case "quiz_answered": {
+      const session = await db.get(`couples/${coupleId}/quizSessions/${id}`);
+      const answeredBy = (session?.answeredBy as string[] | undefined) ?? [];
+      if (!session || !answeredBy.includes(uid)) throw new HttpError(403, "You haven't answered");
+      return notifyUser(env, db, partner, session.revealed === true
+        ? { title: "Your quiz results are ready", body: `See how alike you and ${name} are` }
+        : { title: `${name} answered a quiz`, body: `${String(session.quizTitle ?? "A quiz")}: your turn` },
+      { type: "quiz", sessionId: id });
     }
 
     case "moment": {

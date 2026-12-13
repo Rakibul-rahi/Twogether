@@ -15,6 +15,9 @@ rules_version = '2';
 //     questions/{dateKey}                         daily question; answeredBy / revealed kept by the answering clients
 //       answers/{uid}                             partner's answer readable only after you answered too
 //     taps/{id}                                   "thinking of you" pings
+//     quizSessions/{id}                           a quiz sent to the partner (answers hidden until you answered too)
+//       answers/{uid}                             one person's answers
+// quizzes/{id}                                  quiz content published for every couple (read-only)
 //
 // The app runs on the free Spark plan, so there are no Cloud Functions: pairing, answer reveal and
 // letter unlocking are done by the clients and every step is checked here. Push notifications and
@@ -417,6 +420,62 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time;
         allow update, delete: if false;
       }
+
+      // Quizzes: one quiz sent to the partner. As with the daily question, a partner's answers stay
+      // hidden until you have answered too, and the second answer flips `revealed`. The score is not
+      // stored: both clients compute it from the two answers.
+      match /quizSessions/{sid} {
+        function sessionPath() { return docPath('couples/' + cid + '/quizSessions/' + sid); }
+        function quizAnswerPath(u) { return docPath('couples/' + cid + '/quizSessions/' + sid + '/answers/' + u); }
+        allow read: if isActiveMember(cid);
+        allow create: if isActiveMember(cid)
+          && request.resource.data.keys().hasOnly(['quizId', 'quizTitle', 'questionCount', 'invitedBy', 'answeredBy', 'revealed', 'createdAt'])
+          && isStr(request.resource.data.quizId, 1, 60)
+          && isStr(request.resource.data.quizTitle, 1, 80)
+          && isInt(request.resource.data.questionCount, 1, 30)
+          && request.resource.data.invitedBy == uid()
+          && request.resource.data.answeredBy == []
+          && request.resource.data.revealed == false
+          && request.resource.data.createdAt == request.time;
+        allow update: if isActiveMember(cid) && (
+          // my answers are in: record it (the second one reveals)
+          (onlyChanges(['answeredBy', 'revealed'])
+            && !(uid() in resource.data.answeredBy)
+            && request.resource.data.answeredBy == resource.data.answeredBy.concat([uid()])
+            && request.resource.data.revealed == (request.resource.data.answeredBy.size() >= 2)
+            && !exists(quizAnswerPath(uid()))
+            && existsAfter(quizAnswerPath(uid())))
+          // the inviter reminds the partner, at most once a day
+          || (onlyChanges(['remindedAt'])
+            && resource.data.invitedBy == uid()
+            && resource.data.revealed == false
+            && request.resource.data.remindedAt == request.time
+            && (resource.data.get('remindedAt', null) == null
+                || resource.data.remindedAt + duration.value(1, 'd') < request.time))
+        );
+        // The inviter can withdraw an invite nobody has answered yet.
+        allow delete: if isActiveMember(cid)
+          && resource.data.invitedBy == uid()
+          && resource.data.answeredBy.size() == 0;
+
+        match /answers/{answerUid} {
+          allow read: if isActiveMember(cid) && (answerUid == uid() || exists(quizAnswerPath(uid())));
+          allow create: if isActiveMember(cid)
+            && answerUid == uid()
+            && uid() in getAfter(sessionPath()).data.answeredBy
+            && request.resource.data.keys().hasOnly(['choices', 'createdAt'])
+            && request.resource.data.choices is map
+            && request.resource.data.choices.size() == getAfter(sessionPath()).data.questionCount
+            && request.resource.data.createdAt == request.time;
+          allow update, delete: if false;
+        }
+      }
+    }
+
+    // Quizzes published for everyone (content only). Written from the Firebase console, never by the app.
+    match /quizzes/{quizId} {
+      allow read: if signedIn();
+      allow write: if false;
     }
   }
 }

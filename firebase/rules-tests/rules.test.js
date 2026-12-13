@@ -462,6 +462,121 @@ describe('daily question', () => {
   });
 });
 
+describe('quizzes', () => {
+  const S = 'couples/c1/quizSessions/s1';
+  const invite = (over = {}) => ({
+    quizId: 'deep_talk_v1', quizTitle: 'Deep talk', questionCount: 3, invitedBy: 'alice',
+    answeredBy: [], revealed: false, createdAt: serverTimestamp(), ...over,
+  });
+  const choices = (n = 3) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`q${i + 1}`, i % 2 ? 'words' : 1]));
+  const answer = (uid, answeredBy, over = {}) => {
+    const d = db(uid);
+    const b = writeBatch(d);
+    b.update(doc(d, S), { answeredBy, revealed: answeredBy.length >= 2, ...over.session });
+    b.set(doc(d, `${S}/answers/${uid}`), { choices: choices(), createdAt: serverTimestamp(), ...over.answer });
+    return b.commit();
+  };
+  const seedInvite = (extra = {}) => seed((a) => setDoc(doc(a, S), { ...invite({ createdAt: Timestamp.now() }), ...extra }));
+  const seedAliceAnswered = () => seed(async (a) => {
+    await setDoc(doc(a, S), invite({ answeredBy: ['alice'], createdAt: Timestamp.now() }));
+    await setDoc(doc(a, `${S}/answers/alice`), { choices: choices(), createdAt: Timestamp.now() });
+  });
+
+  it('a member invites the partner as themself; the session starts empty and hidden', async () => {
+    await seed();
+    await assertSucceeds(setDoc(doc(db('alice'), S), invite()));
+    await seed();
+    await assertFails(setDoc(doc(db('alice'), S), invite({ invitedBy: 'bob' })));
+    await assertFails(setDoc(doc(db('alice'), S), invite({ revealed: true })));
+    await assertFails(setDoc(doc(db('alice'), S), invite({ answeredBy: ['alice'] })));
+    await assertFails(setDoc(doc(db('alice'), S), invite({ questionCount: 0 })));
+    await assertFails(setDoc(doc(db('alice'), S), invite({ questionCount: 31 })));
+    await assertFails(setDoc(doc(db('alice'), S), invite({ score: 100 })));
+    await assertFails(setDoc(doc(db('alice'), S), invite({ createdAt: Timestamp.fromMillis(1) })));
+    await assertFails(setDoc(doc(db('carol'), S), invite({ invitedBy: 'carol' })));
+  });
+
+  it("each person's answers are recorded; the partner's stay hidden until you answer too; the second reveals", async () => {
+    await seedInvite();
+    await assertSucceeds(answer('alice', ['alice']));
+    await assertFails(getDoc(doc(db('bob'), `${S}/answers/alice`)));
+    await assertSucceeds(getDoc(doc(db('alice'), `${S}/answers/alice`)));
+    await assertSucceeds(answer('bob', ['alice', 'bob']));
+    await assertSucceeds(getDoc(doc(db('bob'), `${S}/answers/alice`)));
+    await assertSucceeds(getDoc(doc(db('alice'), `${S}/answers/bob`)));
+    const done = await getDoc(doc(db('alice'), S));
+    if (done.data().revealed !== true) throw new Error('should be revealed');
+  });
+
+  it('cannot reveal early, answer twice, answer for the partner, or edit or delete an answer', async () => {
+    await seedAliceAnswered();
+    const bob = db('bob');
+    await assertFails(updateDoc(doc(bob, S), { revealed: true }));
+    await assertFails(setDoc(doc(bob, `${S}/answers/alice`), { choices: choices(), createdAt: serverTimestamp() }));
+    await assertFails(answer('alice', ['alice', 'alice']));
+    await assertFails(answer('bob', ['alice', 'bob'], { session: { revealed: false } }));
+    await assertFails(answer('bob', ['bob']));
+    await assertFails(updateDoc(doc(db('alice'), `${S}/answers/alice`), { choices: choices() }));
+    await assertFails(deleteDoc(doc(db('alice'), `${S}/answers/alice`)));
+  });
+
+  it('answers must cover every question and carry nothing else', async () => {
+    await seedInvite();
+    await assertFails(answer('alice', ['alice'], { answer: { choices: choices(2) } }));
+    await assertFails(answer('alice', ['alice'], { answer: { choices: choices(4) } }));
+    await assertFails(answer('alice', ['alice'], { answer: { choices: 'nope' } }));
+    await assertFails(answer('alice', ['alice'], { answer: { score: 100 } }));
+    await assertSucceeds(answer('alice', ['alice']));
+  });
+
+  it('the inviter can remind once a day, only while unrevealed; the partner cannot', async () => {
+    await seedInvite();
+    await assertFails(updateDoc(doc(db('bob'), S), { remindedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db('alice'), S), { remindedAt: Timestamp.fromMillis(1) }));
+    await assertSucceeds(updateDoc(doc(db('alice'), S), { remindedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db('alice'), S), { remindedAt: serverTimestamp() })); // too soon
+    await seedInvite({ remindedAt: Timestamp.fromMillis(Date.now() - 25 * 3600_000) });
+    await assertSucceeds(updateDoc(doc(db('alice'), S), { remindedAt: serverTimestamp() }));
+    await seedInvite({ revealed: true, answeredBy: ['alice', 'bob'] });
+    await assertFails(updateDoc(doc(db('alice'), S), { remindedAt: serverTimestamp() }));
+  });
+
+  it('the inviter can withdraw an invite nobody has answered; not after, and not the partner', async () => {
+    await seedInvite();
+    await assertFails(deleteDoc(doc(db('bob'), S)));
+    await assertSucceeds(deleteDoc(doc(db('alice'), S)));
+    await seedAliceAnswered();
+    await assertFails(deleteDoc(doc(db('alice'), S)));
+  });
+
+  it('the invite fields cannot be rewritten', async () => {
+    await seedInvite();
+    await assertFails(updateDoc(doc(db('alice'), S), { quizId: 'other' }));
+    await assertFails(updateDoc(doc(db('alice'), S), { invitedBy: 'bob' }));
+    await assertFails(updateDoc(doc(db('bob'), S), { questionCount: 1 }));
+  });
+
+  it('outsiders and ended couples see nothing', async () => {
+    await seedAliceAnswered();
+    await assertFails(getDoc(doc(db('carol'), S)));
+    await assertFails(getDoc(doc(db('carol'), `${S}/answers/alice`)));
+    await assertFails(getDocs(collection(db('carol'), 'couples/c1/quizSessions')));
+    await assertFails(getDoc(doc(anon(), S)));
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'couples/c1'), { status: 'ended' }));
+    await assertFails(getDoc(doc(db('alice'), S)));
+  });
+
+  it('published quizzes: any signed-in user reads, nobody writes', async () => {
+    await seed((a) => setDoc(doc(a, 'quizzes/deep_talk_v1'), { title: 'Deep talk', questions: [] }));
+    await assertSucceeds(getDoc(doc(db('carol'), 'quizzes/deep_talk_v1')));
+    await assertSucceeds(getDocs(collection(db('alice'), 'quizzes')));
+    await assertFails(getDoc(doc(anon(), 'quizzes/deep_talk_v1')));
+    await assertFails(setDoc(doc(db('alice'), 'quizzes/x'), { title: 'x' }));
+    await assertFails(updateDoc(doc(db('alice'), 'quizzes/deep_talk_v1'), { title: 'hacked' }));
+    await assertFails(deleteDoc(doc(db('alice'), 'quizzes/deep_talk_v1')));
+  });
+});
+
 describe('taps', () => {
   beforeEach(() => seed());
   it('member sends a tap as themself; immutable; outsiders blocked', async () => {

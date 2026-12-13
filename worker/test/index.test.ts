@@ -121,6 +121,45 @@ describe("POST /notify", () => {
     expect(backend.pushes()).toHaveLength(0);
   });
 
+  it("quiz: the inviter's invite pushes the stored title to the partner, nothing else, and only for your own open invite", async () => {
+    backend.set("couples/c1/quizSessions/s1", { invitedBy: "alice", quizTitle: "Deep talk", answeredBy: [], revealed: false });
+    const res = await send("quiz", "s1", "alice", { title: "Evil" });
+    expect(res.status).toBe(200);
+    expect(backend.pushes()).toEqual([
+      expect.objectContaining({ token: "tokB", notification: { title: "Alice sent you a quiz", body: "Deep talk" }, data: { type: "quiz", sessionId: "s1" } }),
+    ]);
+    expect((await send("quiz", "s1", "bob")).status).toBe(403); // bob did not send it
+    expect((await send("quiz", "ghost")).status).toBe(403);
+    expect((await send("quiz", undefined)).status).toBe(400);
+    backend.set("couples/c1/quizSessions/s2", { invitedBy: "alice", quizTitle: "x", answeredBy: ["alice", "bob"], revealed: true });
+    expect((await send("quiz", "s2")).status).toBe(403); // already revealed: nothing to invite to
+    expect(backend.pushes()).toHaveLength(1);
+  });
+
+  it("quiz_remind: only right after the app stamped a reminder, only by the inviter", async () => {
+    backend.set("couples/c1/quizSessions/s1", { invitedBy: "alice", quizTitle: "Deep talk", answeredBy: ["alice"], revealed: false, remindedAt: new Date() });
+    expect((await send("quiz_remind", "s1")).status).toBe(200);
+    expect(backend.pushes().at(-1)!.notification).toEqual({ title: "Alice is waiting for your answers", body: "Deep talk" });
+    expect((await send("quiz_remind", "s1", "bob")).status).toBe(403);
+    backend.set("couples/c1/quizSessions/s1", { invitedBy: "alice", quizTitle: "Deep talk", answeredBy: ["alice"], revealed: false, remindedAt: new Date(Date.now() - 10 * 60_000) });
+    expect((await send("quiz_remind", "s1")).status).toBe(403); // an old reminder cannot be replayed
+    backend.set("couples/c1/quizSessions/s3", { invitedBy: "alice", quizTitle: "Deep talk", answeredBy: ["alice"], revealed: false });
+    expect((await send("quiz_remind", "s3")).status).toBe(403); // never stamped
+    expect(backend.pushes()).toHaveLength(1);
+  });
+
+  it("quiz_answered: tells the partner it is their turn, or that the results are ready, and needs you to have answered", async () => {
+    backend.set("couples/c1/quizSessions/s1", { invitedBy: "bob", quizTitle: "Deep talk", answeredBy: ["alice"], revealed: false });
+    expect((await send("quiz_answered", "s1")).status).toBe(200);
+    expect(backend.pushes().at(-1)!.notification).toEqual({ title: "Alice answered a quiz", body: "Deep talk: your turn" });
+    backend.set("couples/c1/quizSessions/s1", { invitedBy: "bob", quizTitle: "Deep talk", answeredBy: ["bob", "alice"], revealed: true });
+    expect((await send("quiz_answered", "s1")).status).toBe(200);
+    expect(backend.pushes().at(-1)!.notification).toEqual({ title: "Your quiz results are ready", body: "See how alike you and Alice are" });
+    backend.set("couples/c1/quizSessions/s2", { invitedBy: "bob", quizTitle: "x", answeredBy: ["bob"], revealed: false });
+    expect((await send("quiz_answered", "s2")).status).toBe(403); // alice has not answered
+    expect(backend.pushes()).toHaveLength(2);
+  });
+
   it("rejects unknown events", async () => {
     expect((await send("explode", "x")).status).toBe(400);
   });

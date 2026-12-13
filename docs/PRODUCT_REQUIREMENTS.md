@@ -74,7 +74,8 @@ _(proposed — decision)_:
 - Daily question, both answers hidden until both have answered (server-enforced). ✅
 - Day boundary should follow the couple, not UTC _(proposed)_.
 - Question history.
-- Couple quizzes, visit planner, shared lists _(future — placeholders exist)_.
+- Visit planner, shared lists _(future — placeholders exist)_.
+- Couple quizzes _(built, awaiting device QA)_: invite the partner to a quiz (bundled or published in Firestore); each answers alone; results revealed side by side with a compatibility score (written answers shown, not scored); invites expire after 3 days ("Send again"); a perfect match (90%+) offers to set your mood to Loved; invite banner + push.
 
 ### 5.9 Open When letters (exists)
 - Mood letters: openable any time. Date letters: openable once the date passes. ✅

@@ -53,6 +53,9 @@ class AppAnalytics {
   void doodleSent() => _log('doodle_sent');
   void widgetPhotoPinned() => _log('widget_photo_pinned');
   void answerSubmitted() => _log('answer_submitted');
+  void quizInvited() => _log('quiz_invited');
+  void quizAnswered() => _log('quiz_answered');
+  void quizReminded() => _log('quiz_reminded');
   void letterSent({required String unlockType}) => _log('letter_sent', {'unlock_type': _oneOf(unlockType, {'mood', 'date'})});
   void letterOpened() => _log('letter_opened');
 }
