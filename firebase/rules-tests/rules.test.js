@@ -612,6 +612,14 @@ describe('chat messages', () => {
     await assertFails(send('alice', 'b3', textMsg({ width: 10 })));
   });
 
+  it('the length limit counts UTF-16 code units, exactly like Dart\'s String.length: an emoji counts as two', async () => {
+    await assertSucceeds(send('alice', 'e1', textMsg({ text: 'a'.repeat(2000) })));
+    await assertSucceeds(send('alice', 'e2', textMsg({ text: 'অ'.repeat(2000) }))); // Bengali: one unit per letter
+    await assertSucceeds(send('alice', 'e3', textMsg({ text: '💞'.repeat(1000) }))); // 1000 emoji = 2000 units
+    await assertFails(send('alice', 'e4', textMsg({ text: '💞'.repeat(1001) })));
+    await assertFails(send('alice', 'e5', textMsg({ text: 'a'.repeat(2001) })));
+  });
+
   it('outsiders, guests and ended couples cannot send or read', async () => {
     await assertFails(send('carol', 'c1', textMsg({ authorId: 'carol' })));
     await assertFails(setDoc(doc(anon(), `${M}/c2`), textMsg()));
