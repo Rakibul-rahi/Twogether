@@ -245,7 +245,7 @@ void main() {
           router.routerDelegate.currentConfiguration.uri.path,
           Routes.chat,
         );
-        expect(find.text('Chat is coming soon'), findsOneWidget);
+        expect(find.text('Chat with your partner'), findsOneWidget); // the Chat tab, for someone not paired yet
       },
     );
   });
