@@ -20,6 +20,9 @@
 - `lib/firebase_options_dev.dart`: **placeholder** that throws until step 2 below overwrites it. A dev build shows "Firebase is not configured" until then.
 - `.firebaserc`: alias `prod` only (no dev alias until the dev project exists).
 
+## Chat deploy to dev, 2026-12-14 (PO approved)
+`firestore.rules` with `messages` and `chatState` released to `couple-dev-j9ul6` (no index change), and the dev Worker redeployed (`c4988239-4f53-4171-9a2e-cef6190725c4`): `/media/sign` and `/media/delete` with `messageId`, `/notify` event `message`. Prod untouched. Not yet exercised on devices (see `docs/CHAT_QA_CHECKLIST.md`).
+
 ## App id change (D3), 2026-12-14
 - Dev: new apps registered in `couple-dev-j9ul6` with PO approval: Android `com.twogether.app.dev` (`1:203397299488:android:340b0afbadef56b5346b45`) and iOS `com.twogether.app.dev` (`1:203397299488:ios:2fffe6f9c46c91fe346b45`). `android/app/src/dev/google-services.json`, `ios/config/dev/GoogleService-Info.plist` and `lib/firebase_options_dev.dart` use them. The dev APK is `com.twogether.app.dev` ("Twogether Dev") and installs next to the old "Couple Dev".
 - Prod: **not done, needs PO approval**: register `com.twogether.app` (Android + iOS) in `couple-a988a`, replace `android/app/src/prod/google-services.json`, update `lib/firebase_options.dart` and the iOS bundle id, then set the prod `applicationId`. The Kotlin `namespace` stays `com.couple.couple` (the widget class path depends on it); the iOS App Group `group.com.couple.couple` is renamed when the iOS widget is built.

@@ -3,8 +3,8 @@
 Chat is built and tested in code (see the test counts in the Milestone 2 notes of `DEVELOPMENT_ROADMAP.md`), but **nothing in it has run on a real phone**. This list is what to run, riskiest first.
 
 ## Before you start (needs PO approval, dev only)
-- [ ] Dev **Firestore rules** deployed (`firebase deploy --only firestore:rules --project dev`; dry run first). Dev currently has the quiz-era rules, which do not know `messages` or `chatState`: every send will be refused until this is done.
-- [ ] Dev **Worker** deployed (`wrangler deploy --env dev` from `worker/`). Dev currently runs the quiz-era version: no chat photo signing, no chat push.
+- [x] Dev **Firestore rules** deployed 2026-12-14 with PO approval (`firebase deploy --only firestore:rules --project dev`, dry run first, project `couple-dev-j9ul6` only). No new index was needed.
+- [x] Dev **Worker** deployed 2026-12-14 with PO approval (`wrangler deploy --env dev`, version `c4988239-4f53-4171-9a2e-cef6190725c4`). Only checked so far: the new routes answer 401 without a token.
 - [ ] A dev APK built from branch `feature/chat` installed on **both** phones (`flutter build apk --release --flavor dev --dart-define=WORKER_URL=https://couple-worker-dev.rakibulislam-rahi-rir.workers.dev`), both signed in and paired. Call them **A** and **B**.
 - [ ] Notifications allowed for "Twogether Dev" on both phones (Android settings).
 
