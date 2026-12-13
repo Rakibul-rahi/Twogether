@@ -46,6 +46,7 @@ void main() {
       expect(routeForNotification({'type': 'tap'}), Routes.home);
       expect(routeForNotification({'type': 'paired'}), Routes.home);
       expect(routeForNotification({'type': 'doodle'}), '/memories/doodles');
+      expect(routeForNotification({'type': 'message', 'messageId': 'm1'}), Routes.chat); // Chat, whichever message it was
       expect(
         routeForNotification({'type': 'moment', 'momentId': 'm1'}),
         Routes.moments,

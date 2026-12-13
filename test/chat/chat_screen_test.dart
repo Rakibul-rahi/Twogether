@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:couple/core/analytics/analytics.dart';
 import 'package:couple/core/theme/app_theme.dart';
 import 'package:couple/core/theme/mood_theme.dart';
 import 'package:couple/core/widgets/access_gate.dart';
@@ -75,6 +76,7 @@ void main() {
             ),
           ),
           chatRepositoryProvider.overrideWithValue(chat),
+          analyticsProvider.overrideWithValue(AppAnalytics((n, p) async {})),
           chatPhotoPickerProvider.overrideWithValue(
             picker ??
                 (source) async =>

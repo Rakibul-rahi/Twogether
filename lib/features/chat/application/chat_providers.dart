@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/analytics/analytics.dart';
 import '../../../core/backend/backend_client.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/firebase/firebase_providers.dart';
@@ -214,11 +215,15 @@ class ChatSendController extends Notifier<List<OutgoingMessage>> {
     _put(m.copyWith(failed: false));
     try {
       await send(coupleId, uid);
-      _drop(m.id);
     } catch (e, st) {
       logHandledError(e, st);
       _fail(m.id);
+      return;
     }
+    _drop(m.id);
+    ref
+        .read(analyticsProvider)
+        .messageSent(kind: m.kind == ChatMessageKind.photo ? 'photo' : 'text');
   }
 
   /// Sends [raw] as a text message. Returns false (and sends nothing) if it is blank or too long.
@@ -419,6 +424,7 @@ class ChatActions {
         );
     // Also drop it from any older pages already loaded (reading the notifier is harmless if the screen is closed).
     _ref.read(chatHistoryProvider.notifier).remove(item.id);
+    _ref.read(analyticsProvider).messageUnsent();
   }
 
   /// Call while the chat is open and visible: if anything new from my partner is unread, mark it read now
@@ -437,13 +443,14 @@ class ChatActions {
     _ref.read(chatReadMarkerProvider).request();
   }
 
-  Future<void> setMuted(bool muted) {
+  Future<void> setMuted(bool muted) async {
     final coupleId = _ref.read(currentCoupleIdProvider),
         uid = _ref.read(currentUidProvider);
     if (coupleId == null || uid == null) throw StateError('Not paired');
-    return _ref
+    await _ref
         .read(chatRepositoryProvider)
         .setMuted(coupleId: coupleId, uid: uid, muted: muted);
+    _ref.read(analyticsProvider).chatMuted(muted: muted);
   }
 }
 

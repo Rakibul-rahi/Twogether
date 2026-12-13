@@ -24,6 +24,8 @@ String? routeForNotification(Map<String, dynamic> data) {
     case 'letter' || 'letter_opened':
       final letter = id('letterId');
       return letter.isEmpty ? Routes.letters : Routes.letter(letter);
+    case 'message':
+      return Routes.chat;
     case 'question':
       return Routes.together;
     case 'quiz':

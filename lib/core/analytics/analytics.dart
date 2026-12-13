@@ -56,6 +56,9 @@ class AppAnalytics {
   void quizInvited() => _log('quiz_invited');
   void quizAnswered() => _log('quiz_answered');
   void quizReminded() => _log('quiz_reminded');
+  void messageSent({required String kind}) => _log('message_sent', {'kind': _oneOf(kind, {'text', 'photo'})});
+  void messageUnsent() => _log('message_unsent');
+  void chatMuted({required bool muted}) => _log('chat_muted', {'muted': _flag(muted)});
   void letterSent({required String unlockType}) => _log('letter_sent', {'unlock_type': _oneOf(unlockType, {'mood', 'date'})});
   void letterOpened() => _log('letter_opened');
 }

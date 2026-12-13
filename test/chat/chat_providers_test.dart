@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:couple/core/analytics/analytics.dart';
 import 'package:couple/features/chat/application/chat_providers.dart';
 import 'package:couple/features/chat/domain/chat_item.dart';
 import 'package:couple/features/chat/domain/chat_message.dart';
@@ -21,6 +22,7 @@ Future<void> settle() async {
 void main() {
   late FakeChat chat;
   late ProviderContainer c;
+  late List<String> analytics;
 
   ProviderContainer make({String? coupleId = 'c1'}) {
     final container = ProviderContainer(
@@ -29,6 +31,12 @@ void main() {
         currentCoupleIdProvider.overrideWithValue(coupleId),
         partnerIdProvider.overrideWithValue('you'),
         chatRepositoryProvider.overrideWithValue(chat),
+        analyticsProvider.overrideWithValue(
+          AppAnalytics(
+            (name, params) async =>
+                analytics.add(params == null ? name : '$name $params'),
+          ),
+        ),
       ],
     );
     addTearDown(container.dispose);
@@ -37,6 +45,7 @@ void main() {
 
   setUp(() {
     chat = FakeChat();
+    analytics = [];
     c = make();
   });
 
@@ -621,6 +630,58 @@ void main() {
         expect(ids(), ['mine']);
       },
     );
+  });
+
+  group('analytics', () {
+    test('a sent message is counted once it is confirmed, with its kind and never its content', () async {
+      chat.offline = true;
+      await open();
+      final send = c.read(chatSendProvider.notifier).sendText('a secret');
+      await settle();
+      expect(analytics, isEmpty); // not counted while it is only sending
+      chat.goOnline();
+      await send;
+      await c
+          .read(chatSendProvider.notifier)
+          .sendPhoto('/tmp/p.jpg', width: 10, height: 10);
+      await settle();
+      expect(analytics, [
+        'message_sent {kind: text}',
+        'message_sent {kind: photo}',
+      ]);
+      expect(analytics.join(), isNot(contains('secret')));
+    });
+
+    test('a message that fails is not counted, and is counted when its retry succeeds', () async {
+      chat.failSends = StateError('nope');
+      await open();
+      await c.read(chatSendProvider.notifier).sendText('hello');
+      expect(analytics, isEmpty);
+      chat.failSends = null;
+      await c.read(chatSendProvider.notifier).retry('id1');
+      expect(analytics, ['message_sent {kind: text}']);
+    });
+
+    test('unsending and muting are counted after they worked, not when they failed', () async {
+      chat.seed('a', 'me', 10);
+      chat.seedMany(0);
+      await open();
+      chat.failUnsend = StateError('offline');
+      await expectLater(
+        c.read(chatActionsProvider).unsend(item('a')),
+        throwsStateError,
+      );
+      expect(analytics, isEmpty);
+      chat.failUnsend = null;
+      await c.read(chatActionsProvider).unsend(item('a'));
+      await c.read(chatActionsProvider).setMuted(true);
+      await c.read(chatActionsProvider).setMuted(false);
+      expect(analytics, [
+        'message_unsent',
+        'chat_muted {muted: 1}',
+        'chat_muted {muted: 0}',
+      ]);
+    });
   });
 
   group('states', () {

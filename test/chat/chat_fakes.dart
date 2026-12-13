@@ -71,6 +71,39 @@ class FakeChat implements ChatRepository {
     );
   }
 
+  /// A message that arrived at [at] (e.g. "just now"), published to the live page at once.
+  void arrive(
+    String id,
+    String author,
+    DateTime at, {
+    String? text,
+    ChatMessageKind kind = ChatMessageKind.text,
+  }) {
+    _messages[id] = ChatMessage(
+      id: id,
+      authorId: author,
+      kind: kind,
+      text: text ?? 't$id',
+      createdAt: at,
+    );
+    _publish();
+  }
+
+  /// Several messages that show up in the same update of the live page.
+  void arriveTogether(
+    List<(String id, String author, DateTime at, String text)> list,
+  ) {
+    for (final (id, author, at, text) in list) {
+      _messages[id] = ChatMessage(
+        id: id,
+        authorId: author,
+        text: text,
+        createdAt: at,
+      );
+    }
+    _publish();
+  }
+
   void seedMany(int count, {String Function(int i)? author}) {
     for (var i = 0; i < count; i++) {
       seed('m$i', author == null ? 'you' : author(i), i);
