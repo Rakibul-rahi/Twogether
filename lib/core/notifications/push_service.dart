@@ -1,6 +1,7 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../features/profile/application/profile_providers.dart';
 import '../firebase/firebase_providers.dart';
@@ -10,11 +11,28 @@ Future<void> _onBackgroundMessage(RemoteMessage message) async {
   // Notification payloads are displayed by the OS. Add data-only handling here if needed.
 }
 
+const _kPushAsked = 'push_permission_asked';
+
+/// Whether this phone has already shown the notification permission prompt (onboarding does it with an
+/// explanation; older installs ask on first launch).
+Future<bool> pushPermissionAsked() async {
+  try {
+    return (await SharedPreferences.getInstance()).getBool(_kPushAsked) ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<void> markPushPermissionAsked() async {
+  try {
+    await (await SharedPreferences.getInstance()).setBool(_kPushAsked, true);
+  } catch (_) {}
+}
+
 void registerBackgroundMessageHandler() =>
     FirebaseMessaging.onBackgroundMessage(_onBackgroundMessage);
 
-/// Asks for permission, stores the FCM token on the user doc, and buzzes on a
-/// "thinking of you" tap received while the app is open.
+/// Asks for permission and registers this device's FCM token under users/{uid}/devices.
 final pushSetupProvider = Provider<void>((ref) {
   final messaging = ref.watch(messagingProvider);
   final repo = ref.watch(userRepositoryProvider);
@@ -22,21 +40,24 @@ final pushSetupProvider = Provider<void>((ref) {
   if (uid == null) return;
 
   Future<void> setup() async {
-    await messaging.requestPermission();
+    // Asked once, with an explanation, during onboarding. Anyone who skipped it there isn't asked again here.
+    if (!await pushPermissionAsked()) {
+      await markPushPermissionAsked();
+      await messaging.requestPermission();
+    }
     // TODO: migrate to register()/onRegistered (FID direct-send) once the Admin SDK side is updated.
     // ignore: deprecated_member_use
     final token = await messaging.getToken();
-    if (token != null) await repo.addFcmToken(uid, token);
+    if (token != null) await repo.registerDevice(uid, token);
+    await repo.removeLegacyTokens(uid);
   }
 
-  setup();
+  setup().catchError((Object e) => debugPrint('Push setup failed: $e'));
   // ignore: deprecated_member_use
-  final refreshSub = messaging.onTokenRefresh.listen((t) => repo.addFcmToken(uid, t));
-  final messageSub = FirebaseMessaging.onMessage.listen((m) {
-    if (m.data['type'] == 'tap') HapticFeedback.heavyImpact();
-  });
+  final refreshSub = messaging.onTokenRefresh.listen((t) => repo.registerDevice(uid, t));
+  // Love received while the app is open is handled by the in-app banner (features/love), which
+  // listens to Firestore directly: it doesn't depend on a push arriving.
   ref.onDispose(() {
     refreshSub.cancel();
-    messageSub.cancel();
   });
 });

@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "203397299488",
+    "project_id": "couple-dev-j9ul6",
+    "storage_bucket": "couple-dev-j9ul6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:203397299488:android:e3c39d59dcebd451346b45",
+        "android_client_info": {
+          "package_name": "com.couple.couple.dev"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC15IRwpGDIBifk_AOEW4mUguGk6hFIZIQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:203397299488:android:340b0afbadef56b5346b45",
+        "android_client_info": {
+          "package_name": "com.twogether.app.dev"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC15IRwpGDIBifk_AOEW4mUguGk6hFIZIQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

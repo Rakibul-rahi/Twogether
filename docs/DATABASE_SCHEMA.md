@@ -1,0 +1,91 @@
+# Database Schema (Cloud Firestore, `(default)`, us-east1)
+
+Source of truth for paths: `lib/core/firebase/firestore_paths.dart`. Rules: `firebase/firestore.rules`. Indexes: `firebase/firestore.indexes.json`.
+"Writer" = who writes the field: **C** client (rules-validated), **W** Worker (admin, bypasses rules).
+
+## `users/{uid}`
+| Field | Type | Writer | Notes |
+|---|---|---|---|
+| displayName | string | C | set at sign-up, editable |
+| photoUrl | string? | — | in model, never written |
+| utcOffsetMinutes | int | C | refreshed by presence heartbeat |
+| sleepStartMinutes / sleepEndMinutes | int? | C | minutes since local midnight |
+| createdAt / lastActiveAt | timestamp | C | server timestamps |
+| fcmTokens | string[] | legacy | **Deprecated.** Rules no longer accept writes (delete only); the app deletes it on start. Worker still reads it until all installs migrate. Moved to `devices` (S8). |
+| coupleId | string? | C (pair/unpair only) | rules forbid other changes |
+| inviteCode / inviteExpiresAt / inviteHasLetter | string / ts / bool | C | the user's live invite |
+| mood / moodUpdatedAt | string / ts | C | how they feel (one of happy, loved, excited, calm, tired, missing, sad, angry) and when; both set together, `moodUpdatedAt` = server time. Partner-readable. The app ignores a mood older than 24 h and tints its colour with the partner's current mood |
+
+Model: `AppUser` (`features/profile/domain/app_user.dart`).
+
+### `users/{uid}/devices/{token}` (S8)
+One document per signed-in device; **id = the FCM token**. Owner-only: the partner cannot read it. Fields: `token` (== id), `platform` (`android`|`ios`), `updatedAt` (server time). The app writes it on start and on token refresh and deletes it on sign-out; the Worker reads the 5 most recently updated (admin access) and deletes ones FCM reports as unregistered. Stale tokens from refreshes linger until FCM rejects them.
+
+## `invites/{code}` — code matches `^[A-HJ-NP-Z2-9]{6}$`
+| Field | Type | Notes |
+|---|---|---|
+| inviterUid | string | |
+| createdAt / expiresAt | timestamp | TTL ≤ 49 h (app uses 48 h) |
+| hasLetter | bool | |
+| usedBy / usedAt / coupleId | string / ts / string | set once on accept |
+
+### `invites/{code}/sealed/letter`
+`title` (≤120), `body` (≤20 000). **Never deleted** after use (audit H5).
+
+No Freezed model (raw maps in `PairingRepository`; `Invite` is a plain class).
+
+## `couples/{coupleId}`
+| Field | Type | Notes |
+|---|---|---|
+| members | string[2] | `[inviterUid, joinerUid]` |
+| status | `active` \| `ended` | |
+| createdAt | timestamp | |
+| inviteCode | string | code used to create it |
+| relationshipStart / nextVisitAt | timestamp? | |
+| endedBy / endedAt / purgeAfter | string / ts / ts | set on unpair |
+
+Model: `Couple`.
+
+### `couples/{cid}/moments/{momentId}`
+`authorId`, `type` (`photo`|`video`), `storagePath` (= Cloudinary public_id `couples/{cid}/moments/{id}/media`), `mediaUrl` (Cloudinary `secure_url`), `caption?`, `localDateKey` (author-local `yyyy-MM-dd`), `localMinutes` (0–1439), `reactions` (map uid → emoji), `createdAt`. Model: `Moment`.
+
+### `couples/{cid}/letters/{letterId}` (envelope)
+`authorId`, `recipientId`, `title`, `unlockType` (`date`|`mood`), `unlockAt?`, `status` (`sealed`→`unlocked`→`opened`), `fromInvite` (bool; id = invite code when true), `createdAt`, `openedAt?`, `unlockedAt?` (W). Model: `Letter`.
+
+### `couples/{cid}/letterContents/{letterId}`
+`authorId`, `body` (≤20 000). Model: `LetterContent`. Readable by author, or by recipient once envelope `status == opened`.
+
+### `couples/{cid}/questions/{yyyy-MM-dd}` (UTC date)
+`text`, `answeredBy` (string[]), `revealed` (bool), `createdAt`. Model: `DailyQuestion`.
+
+#### `.../answers/{uid}`
+`text` (≤2000), `createdAt`. Model: `Answer`.
+
+### `couples/{cid}/taps/{tapId}`
+`fromUid`, `createdAt`. No model. Grows unbounded.
+
+## Indexes
+| Collection | Scope | Fields | Used by |
+|---|---|---|---|
+| moments | collection | authorId ↑, createdAt ↓ | `watchLatestBy` |
+| letters | collection group | status ↑, unlockType ↑, unlockAt ↑ | Worker `unlockDueLetters` |
+| couples | collection | status ↑, purgeAfter ↑ | Worker `purgeEndedCouples` |
+
+## Planned additions _(proposals, not implemented)_
+- `couples/{cid}/messages/{messageId}`: `authorId`, `type` (`text`|`image`), `text?`, `mediaPublicId?`, `createdAt`, `replyTo?`, `reactions`, `deletedAt?`. Read state in `couples/{cid}/chatState/{uid}` { `lastReadAt` } to avoid per-message writes.
+- `couples/{cid}/milestones/{id}` for Memories.
+- Firestore TTL policy on `invites.expiresAt` + `taps.createdAt` (verify availability on the Spark plan before relying on it; otherwise the Worker cron deletes them).
+
+## Albums, album photos and timeline milestones (added 2026-12-12)
+`couples/{cid}/albums/{albumId}`: `name` (1-60), `createdBy`, `createdAt`. Either partner may create, rename (name only) and delete.
+`couples/{cid}/albums/{albumId}/photos/{photoId}`: `authorId`, `mediaPath` (= `couples/{cid}/albums/{albumId}/{photoId}`, the Cloudinary public id), `mediaUrl` (must be that asset's Cloudinary image URL), `caption?` (<=200), `createdAt`. Either partner reads/adds/deletes; only the author edits the caption. Photos only (no video), 10 MB max.
+`couples/{cid}/milestones/{id}`: `title` (1-80), `date` (timestamp), `note?` (<=1000), `photoUrl?` (a Cloudinary image of one of this couple's album photos), `createdBy`, `createdAt`. Either partner adds, edits (not createdBy/createdAt) and deletes.
+The timeline also shows `couples.relationshipStart` ("We became a couple") and a future `nextVisitAt`; neither is stored as a milestone.
+
+## Doodles (added 2026-12-12)
+`couples/{cid}/doodles/{authorUid}`: one document per sender, replaced by each new doodle (no history): `authorId`, `mediaPath` (`couples/{cid}/doodles/{authorUid}/{doodleId}`, doodleId alphanumeric <=40), `mediaUrl` (that asset's Cloudinary image URL), `caption?` (<=80), `createdAt`. Only the author writes or deletes; both read. The partner's Android home-screen widget shows it (phone-local pinned photos are stored in SharedPreferences, not Firestore).
+
+## Couple quizzes (branch `feature/couple-quizzes`; rules not deployed yet)
+`couples/{cid}/quizSessions/{sid}`: one quiz sent to the partner: `quizId` (versioned, e.g. `deep_talk_v1`), `quizTitle` (<=80), `questionCount` (1..30), `invitedBy` (uid), `answeredBy` (uids), `revealed`, `createdAt`, `remindedAt?`. Status is derived, not stored: open (0 answered) / halfway (1) / revealed (2) / expired (not revealed after 3 days).
+`couples/{cid}/quizSessions/{sid}/answers/{uid}`: `choices` (map questionId -> option position int, or text string; exactly `questionCount` entries), `createdAt`. Immutable. The score is not stored: both phones compute it from the two answers (`computeResult`): share of matching choice answers; written answers are shown but never scored. Bands: 90+ perfect, 70-89 close, 40-69 growing, below different.
+`quizzes/{quizId}` (top level): quiz content published for every couple (`title, description, category, version, supersedes?, active, order, questions[{id,text,type: mcq|text,options[]}]`). Read-only for the app (written from the Firebase console). The app also bundles quizzes (`quiz_bank.dart`); a published quiz with the same id overrides the bundled one. Never edit a quiz that has been sent: publish a new id and set `supersedes`, so old results still open.

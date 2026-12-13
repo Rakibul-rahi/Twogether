@@ -2,6 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/analytics/analytics.dart';
+import '../../../core/errors/friendly_error.dart';
+import '../../../core/widgets/access_gate.dart';
 import '../../../core/utils/dates.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../auth/application/auth_providers.dart';
@@ -19,6 +22,8 @@ class SettingsScreen extends ConsumerWidget {
     final couple = ref.watch(currentCoupleProvider).value;
     final lock = ref.watch(appLockEnabledProvider).value ?? false;
     final uid = ref.watch(currentUidProvider);
+    // Couple-only settings (anniversary, unpair) make no sense without a partner, so they are hidden.
+    final paired = ref.watch(accessProvider) == Access.paired;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Profile & settings')),
@@ -31,7 +36,12 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () async {
               final name = await _prompt(context, 'Your name', me?.displayName ?? '');
               if (name != null && name.trim().isNotEmpty && uid != null) {
-                await ref.read(userRepositoryProvider).updateProfile(uid, displayName: name.trim());
+                if (!context.mounted) return;
+                await guarded(
+                  context,
+                  () => ref.read(userRepositoryProvider).updateProfile(uid, displayName: name.trim()),
+                  action: 'save your name',
+                );
               }
             },
           ),
@@ -54,14 +64,20 @@ class SettingsScreen extends ConsumerWidget {
                 helpText: 'Usually awake at',
               );
               if (end == null || uid == null) return;
-              await ref.read(userRepositoryProvider).updateProfile(
-                    uid,
-                    sleepStart: start.hour * 60 + start.minute,
-                    sleepEnd: end.hour * 60 + end.minute,
-                  );
+              if (!context.mounted) return;
+              await guarded(
+                context,
+                () => ref.read(userRepositoryProvider).updateProfile(
+                      uid,
+                      sleepStart: start.hour * 60 + start.minute,
+                      sleepEnd: end.hour * 60 + end.minute,
+                    ),
+                action: 'save your sleep schedule',
+              );
             },
           ),
-          ListTile(
+          if (paired)
+            ListTile(
             leading: const Icon(Icons.cake_outlined),
             title: const Text('Together since'),
             subtitle: Text(couple?.relationshipStart == null
@@ -75,7 +91,12 @@ class SettingsScreen extends ConsumerWidget {
                 lastDate: DateTime.now(),
                 initialDate: couple.relationshipStart ?? DateTime.now(),
               );
-              if (d != null) await ref.read(coupleRepositoryProvider).setRelationshipStart(couple.id, d);
+              if (d == null || !context.mounted) return;
+              await guarded(
+                context,
+                () => ref.read(coupleRepositoryProvider).setRelationshipStart(couple.id, d),
+                action: 'save the date',
+              );
             },
           ),
           SwitchListTile(
@@ -85,19 +106,28 @@ class SettingsScreen extends ConsumerWidget {
             value: lock,
             onChanged: (v) => ref.read(appLockEnabledProvider.notifier).setEnabled(v),
           ),
+          SwitchListTile(
+            secondary: const Icon(Icons.insights_outlined),
+            title: const Text('Share anonymous usage data'),
+            subtitle: const Text('Which features get used. Never your messages, photos or names.'),
+            value: ref.watch(analyticsEnabledProvider).value ?? true,
+            onChanged: (v) => ref.read(analyticsEnabledProvider.notifier).setEnabled(v),
+          ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.logout),
             title: const Text('Sign out'),
             onTap: () async {
+              final auth = ref.read(authRepositoryProvider);
               Navigator.of(context).pop();
-              await ref.read(authRepositoryProvider).signOut();
+              await auth.signOut();
             },
           ),
-          ListTile(
+          if (paired)
+            ListTile(
             leading: Icon(Icons.heart_broken_outlined, color: Theme.of(context).colorScheme.error),
             title: const Text('Unpair'),
-            subtitle: const Text('Shared space is kept for 30 days, then deleted'),
+            subtitle: const Text('Reconnect within 30 days to get everything back'),
             onTap: () => _confirmUnpair(context, ref),
           ),
         ],
@@ -111,7 +141,9 @@ class SettingsScreen extends ConsumerWidget {
       builder: (context) => AlertDialog(
         title: const Text('Unpair?'),
         content: const Text(
-            'You will both lose access to your shared space. It will be permanently deleted after 30 days.'),
+            'You will both lose access to your shared space right away.\n\n'
+            'Your moments, letters and answers are kept for 30 days. If you and your partner connect again '
+            'with a new code within those 30 days, everything comes back. After that it is permanently deleted.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Unpair')),
@@ -119,11 +151,14 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
     if (ok != true) return;
+    final analytics = ref.read(analyticsProvider); // read before the await: this screen closes itself
     try {
       await ref.read(pairingRepositoryProvider).unpair();
+      analytics.unpaired();
       if (context.mounted) Navigator.of(context).pop();
-    } catch (e) {
-      if (context.mounted) showSnack(context, 'Could not unpair: $e');
+    } catch (e, st) {
+      logHandledError(e, st);
+      if (context.mounted) showSnack(context, friendlyError(e, action: 'unpair'));
     }
   }
 
@@ -133,7 +168,12 @@ class SettingsScreen extends ConsumerWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: TextField(controller: c, autofocus: true),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          maxLength: 60, // matches firestore.rules
+          buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(context, c.text), child: const Text('Save')),

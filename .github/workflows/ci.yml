@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Cancel superseded runs of the same branch / PR.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  flutter:
+    name: Flutter (codegen, analyze, test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.2 # keep in sync with the version the team develops on
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      # Generated *.g.dart / *.freezed.dart are committed; fail if they are out of date.
+      - name: Generated code is up to date
+        run: |
+          dart run build_runner build --delete-conflicting-outputs
+          if [ -n "$(git status --porcelain lib)" ]; then
+            echo "::error::Generated files are stale. Run: dart run build_runner build --delete-conflicting-outputs"
+            git status --porcelain lib
+            git diff -- lib | head -80
+            exit 1
+          fi
+      - run: flutter analyze
+      - run: flutter test
+
+  worker:
+    name: Worker (typecheck, tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+
+  rules:
+    name: Firestore rules (emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: firebase/rules-tests/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21 # the Firestore emulator needs Java 21+
+      - name: Cache Firestore emulator
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-v1
+      - run: npm ci
+        working-directory: firebase/rules-tests
+      # Runs against firebase/firestore.rules via the root firebase.json. No credentials or real project needed.
+      - name: Rules tests
+        run: >
+          npx --yes firebase-tools@15.38.1 emulators:exec --only firestore --project rules-test
+          "npm --prefix firebase/rules-tests test"

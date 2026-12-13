@@ -1,0 +1,82 @@
+# Firestore Security
+
+File: `firebase/firestore.rules` (rules_version 2). **Rules are the authorization layer**: pairing, answer reveal and letter opening are performed by clients and validated here. The Worker uses a service account and bypasses rules, so it re-checks membership itself.
+
+> Hardened and tested 2026-12-11 (56 emulator tests); **not yet deployed**. Open: S9, rate-limit part of S6, pinning the Cloudinary cloud name (S5).
+>
+> Changing rules requires product-owner approval (CLAUDE.md). Every change must ship with emulator tests.
+
+## 1. Helper functions
+`signedIn()`, `uid()`, `coupleDoc(cid)`, `isMember(cid)` (any status), `isActiveMember(cid)` (status `active`), `onlyChanges(keys)`, `changed()`, `unpaired(userId)`.
+
+## 2. Business rules and how they're enforced
+
+### Two-person pairing
+| Requirement | Enforcement |
+|---|---|
+| Codes are one-time, expire, can't be listed | `invites`: `get` only, `list: false`; `update` only when `usedBy == null`, before `expiresAt`, by someone other than inviter |
+| Invite can only be created by an unpaired user for themself | `inviterUid == uid()`, `unpaired(uid())`, `createdAt == request.time`, TTL < 49 h |
+| A couple can only contain the inviter + the code user | `couples.create`: `members.size()==2`, `members[1]==uid()`, `joinedWithInvite()` checks via `getAfter` that the invite is marked used by caller with this `coupleId`, both users were unpaired before and both get this `coupleId` after |
+| Only pairing/unpairing can touch `coupleId` | `users.update`: self-edits exclude `coupleId`; `pairingUpdate` requires a brand-new active couple containing both; `unpairUpdate` requires the couple to become `ended` in the same write |
+| Sealed invite letter readable only by inviter and (after use) the joiner | `invites/{code}/sealed/{doc}` read rule |
+
+### Partner-only access
+`couples/{cid}` read: `uid() in members`. All subcollections use `isMember(cid)` for read and `isActiveMember(cid)` for writes. `users/{uid}` readable by self or by a member of the user's current couple.
+
+### Answer visibility / reveal
+- Answer doc id must equal the caller's uid; answers immutable.
+- Partner's answer readable only if `exists(answers/{myUid})`.
+- `questions/{date}`: first answerer creates with `answeredBy == [uid]`, `revealed == false`; second appends and must set `revealed == (size >= 2)`; both checked against `existsAfter` of their own answer.
+
+### Open When letters
+- Envelope create: author = caller, recipient = the other member, `status == 'sealed'`, unlock type valid, body doc created in same write.
+- Body (`letterContents`) readable by the author, or by the recipient only when envelope `status == 'opened'`.
+- Open: only recipient, only `status/openedAt` change, allowed if `unlocked`, or `mood`, or `unlockAt <= request.time`.
+- Invite letter claim: id == invite code, invite used by caller for this couple, body must equal the sealed body.
+
+### Shared content
+- Moments: author = caller; `storagePath` fixed to the Cloudinary public_id; `mediaUrl` must be on `res.cloudinary.com`; reactions start empty; each user may only change their own reaction key; author may edit caption; author may delete.
+- Taps: `fromUid == uid()`; immutable.
+
+## 3. Known gaps (from the audit) and proposed fixes
+
+**S0 · BUG (found by the new tests, 2026-12-11), FIXED: the `path(p)` helper was broken.** `function path(p) { return /databases/$(database)/documents/$(p); }` turns `p = 'couples/c1'` into one segment named `couples/c1`, so every `get()`, `getAfter()`, `exists()` and `existsAfter()` that uses it errors and the request is denied. The original rules (`91de3ab`) used direct paths and worked. Proposed fix, no policy change (every call site renamed `path(` to `docPath(`):
+```
+function docPath(p) { return path('/databases/' + database + '/documents/' + p); }
+```
+**Fixed 2026-12-11 with product-owner approval** (every call site now uses `docPath`). The rules are **not deployed**: deploy only after your explicit OK, to the dev project first.
+
+| # | Gap | Status / proposed fix |
+|---|---|---|
+| S1 | No `keys().hasOnly()` on `users` create/update, `moments` create, `letters` create, `taps` create; couple date fields untyped | ✅ Done 2026-12-11: exact key sets on users, moments, letters, taps, questions, answers; typed couple dates |
+| S2 | Unbounded strings (`caption`, `title`, `displayName`, question `text`) | ✅ Done: displayName 1-60, caption ≤200, letter title 1-120, body 1-20000, question 1-300, answer 1-2000, reaction ≤16 chars; UI limits mirror them |
+| S3 | Empty answer allowed → peek at partner's answer | ✅ Done: answers need ≥1 character |
+| S4 | Author can delete + recreate `letterContents` → rewrite a delivered letter | ✅ Done: a body can only be created while its envelope does not exist yet, and deleted only together with an unopened envelope |
+| S5 | `mediaUrl` matches any Cloudinary account | 🟡 Verified against a real Cloudinary upload on 2026-12-11 (the real `secure_url` matches). Cloud name still not pinned: URL must be `https://res.cloudinary.com/<any>/(image|video)/upload/[v123/]couples/<cid>/moments/<id>/media[.ext]`. Pin `<any>` once the Cloudinary cloud name is known (dev vs prod differ) |
+| S6 | `taps` unthrottled | 🟡 `createdAt == request.time` and key set done; a rate throttle is still open (needs a `lastTapAt` write) |
+| S7 | Ended couples still readable/deletable by members for 30 days | ✅ Done per decision D8: reads/writes of everything under an ended couple are denied immediately |
+| S8 | Partner can read `fcmTokens`, `inviteCode` | ✅ Done 2026-12-11: tokens moved to owner-only `users/{uid}/devices/{token}`; `fcmTokens` can only be deleted, never written. `inviteCode` stays on the user doc but is deleted at pairing, so a partner never sees one |
+| S9 | Invite brute force | Enable **Firebase App Check** (Play Integrity / App Attest) on Firestore; consider 8-char codes |
+| S10 | `moments.create` doesn't verify `localDateKey`/`localMinutes` shape | ✅ Done: `localDateKey` regex, `localMinutes` 0-1439 |
+| S11 | `createdAt` client-controlled on answers, letters | ✅ Done: `createdAt == request.time` on answers, questions, taps, moments, letters, users |
+
+## 4. Testing requirements
+- Suite under `firebase/rules-tests/` using `@firebase/rules-unit-testing` against the Firestore emulator (`firebase emulators:exec`).
+- Minimum cases: pairing happy path; reuse of a used code; expired code; self-pairing; pairing when either side already paired; forged couple members; outsider read of every collection; reveal before/after answering; empty answer (after S3); open date letter early; recipient reading body before opening; author rewriting body (after S4); reactions on someone else's key; unpair by non-member.
+- Run on every PR in CI.
+
+## 5. Deployment
+`firebase deploy --only firestore:rules` and `firestore:indexes` — **only with product-owner approval**, staging project first.
+
+## Mood (added 2026-12-12; dev deployed, prod NOT deployed)
+`users/{uid}` accepts `mood` (allow-listed key) together with `moodUpdatedAt` (must equal `request.time` when written). The partner can already read the profile. Allowed moods: happy, loved, calm, tired, sad, excited, missing, angry (stressed was retired before any release). Covered by two rules tests (58 total). Deploying this rules change needs PO approval (dev first); the app works against old rules except that saving a mood is refused.
+
+## Albums and timeline (added 2026-12-12; dev deployed, prod NOT deployed)
+Rules for `albums`, `albums/*/photos` and `milestones` (see DATABASE_SCHEMA.md): active members only, exact key sets and bounds, server timestamps, photo media path/URL pinned to the photo's own id, milestone photo URL pinned to this couple's album area. Shared-space choice: either partner can delete any album or photo (author-only caption edits). 5 rules tests; mutation-checked (removing the album-exists check and making delete author-only both fail tests).
+Worker: `/media/sign` and `/media/delete` accept `{albumId, photoId}` (image only; delete refuses a mediaPath outside `couples/{cid}/albums/`). Deployed to dev only.
+
+## Doodles (added 2026-12-12; dev deployed, prod NOT deployed)
+`doodles/{authorUid}`: write/delete only by that user (doc id = uid), media path pinned to the caller's own folder, URL pinned to that exact asset, caption <= 80, server timestamp. Worker: `/media/sign {doodleId}` signs only inside the caller's own folder; `/media/delete {doodle:true}` removes the caller's own current doodle media; `/notify doodle` builds the push text from the stored doc and sends it to Android as a data-only message (`type, imageUrl, caption, from, title, body`; the image URL is the one the rules pin) so `DoodleMessagingService.kt` can update the widget and show the notification while the app is closed; iOS gets a normal alert. 4 rules tests (mutation-checked) + Worker tests.
+
+## Couple quizzes (not deployed)
+`quizSessions/{sid}`: members read; create only as `invitedBy == you`, empty `answeredBy`, `revealed == false`, server `createdAt`, `questionCount` 1..30, no other fields. Update is exactly one of: (a) record my answers: `answeredBy` gains my uid, `revealed == (answeredBy.size() >= 2)`, my answers doc is written in the same batch and did not exist before; (b) the inviter's `remindedAt == request.time`, at most once a day, only while not revealed. Delete: the inviter, only while nobody has answered. `answers/{uid}`: readable by its owner, or by the partner once they have answered themselves; create only as yourself with `choices` a map of exactly `questionCount` entries; never updated or deleted. `quizzes/{id}`: any signed-in user reads, nobody writes. 9 rules tests (mutation-checked: opening the answer read, dropping the answer-count check, the reminder rate limit, and the delete guard each fails a test). Known limit: the rules cannot check the values inside `choices` (types/length); the app limits text to 300 chars and a partner can only fill their own document.

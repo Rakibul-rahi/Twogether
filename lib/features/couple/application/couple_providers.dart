@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/backend/backend_client.dart';
 import '../../../core/firebase/firebase_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../../profile/domain/app_user.dart';
@@ -7,7 +8,7 @@ import '../data/couple_repository.dart';
 import '../domain/couple.dart';
 
 final coupleRepositoryProvider = Provider<CoupleRepository>(
-  (ref) => CoupleRepository(ref.watch(firestoreProvider)),
+  (ref) => CoupleRepository(ref.watch(firestoreProvider), ref.watch(backendProvider)),
 );
 
 final currentCoupleProvider = StreamProvider<Couple?>((ref) {

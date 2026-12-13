@@ -1,0 +1,56 @@
+# Cloudflare Worker Architecture
+
+Code: `worker/` (TypeScript, `jose` only runtime dependency). Name `couple-worker`. Status: **dev deployed and verified end to end (2026-12-11)**: `couple-worker-dev`, see `docs/ENVIRONMENTS.md`. Production Worker: not deployed (prod vars/secrets not set).
+
+## 1. Responsibilities today
+| Endpoint / trigger | Purpose | Auth & validation |
+|---|---|---|
+| `POST /notify {coupleId, event, id?}` | Push to partner for `paired`, `tap`, `moment`, `letter`, `letter_opened`, `answer` | Firebase ID token verified against Google JWKS (issuer/audience = project). Caller must be in `couples/{coupleId}.members`. Worker re-reads the referenced doc and checks the caller authored it, then builds the text server-side. |
+| `POST /media/sign {coupleId, momentId, type}` | Cloudinary signed-upload params for public_id `couples/{cid}/moments/{mid}/media`, `overwrite=false` | Member + couple `active` |
+| `POST /media/delete {coupleId, momentId}` | Destroy a moment's asset | Member + moment author |
+| `POST /couple/reconnect {code}` | If the code's owner and the caller were a couple that was unpaired < 30 days ago, re-open that couple (status active, both `coupleId`s restored, code marked used) in ONE atomic commit with updateTime preconditions. Otherwise `{reconnected:false}` and the app pairs normally | Signed-in caller; everything re-checked from stored documents: code valid, unused, unexpired and not the caller's own; both users unpaired; an ended couple with exactly these two members and `purgeAfter` in the future. Malformed codes are "nothing to restore", never an error |
+| cron `*/15 * * * *` | `unlockDueLetters` (8/run) and `purgeEndedCouples` (2/run: Cloudinary prefix delete + all Firestore descendants) | — |
+
+Push targets: `notifyUser` reads `users/{uid}/devices` (5 most recently updated, via Firestore REST `runQuery`, shape verified against the emulator) plus the legacy `fcmTokens` array until migrated, and deletes devices FCM reports as unregistered.
+
+Modules: `index.ts` (routing, handlers, jobs) · `google.ts` (Env, service-account OAuth token cached per isolate, ID-token verification, `HttpError`) · `firestore.ts` (minimal REST client) · `push.ts` (FCM v1 send, dead-token pruning) · `cloudinary.ts` (sign, destroy, delete-by-prefix).
+
+Config: optional var `MEDIA_TAG` (dev only: added to every signed upload, covered by the signature; see ENVIRONMENTS.md); vars `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`; secrets `FIREBASE_PRIVATE_KEY`, `CLOUDINARY_API_SECRET` (via `wrangler secret put`; local `.dev.vars`, git-ignored).
+
+## 2. Ownership boundary: Cloudflare Worker vs Firebase Cloud Functions
+
+Overlap: both could send pushes, run schedules, react to data, and hold the Firebase admin credential.
+
+**Rule: one owner per capability. The Worker owns everything server-side today.**
+
+| Capability | Owner | Why |
+|---|---|---|
+| Push notification sending (FCM v1) | **Worker** | Specified in brief; works on Spark |
+| Cloudinary signing / deletion / purge | **Worker** | Cloudinary secret must live in one place |
+| Scheduled jobs (letter unlock, purge, cleanup of invites/taps) | **Worker** (Cron Triggers) | Specified in brief; Functions schedules need Blaze |
+| Short-lived signed media URLs (if authenticated delivery adopted) | **Worker** | Cloudinary secret |
+| Authorization of client writes | **Firestore rules** | Not a server job |
+| Firebase-event reactions (Auth user deleted, Firestore onWrite integrity, counters) | **Cloud Functions — only if Blaze is approved** (TD-1) | Requires Eventarc triggers the Worker can't receive |
+| Server-authoritative callables (e.g. pairing, account deletion) | Worker by default; Functions only if Blaze is approved and we move pairing server-side | Keep one HTTP API surface |
+
+If Functions are adopted: they **must not** send pushes or touch Cloudinary directly — they call the Worker (internal shared-secret endpoint) or write a doc the Worker processes. Legacy Functions in `us-east1` must be confirmed deleted to avoid double pushes (audit H2).
+
+## 3. Known gaps
+| # | Gap | Fix |
+|---|---|---|
+| W1 | Not deployed; app has placeholder `WORKER_URL` | Create `dev` + `production` envs in `wrangler.toml`; pass URL via `--dart-define` per flavor |
+| W2 | Media delivered as public `upload` type | Switch to `type=authenticated` + Worker-issued signed delivery URLs (or token-based auth); decide with PO |
+| W3 | Upload signature does not restrict formats/size | Sign `allowed_formats` and use an upload preset with max file size / eager transforms |
+| W4 | No rate limiting | Cloudflare Rate Limiting binding or Durable Object/KV counter per uid on `/notify` & `/media/sign` |
+| W5 | Purge misses `invites/*` and `sealed/letter` for the couple's code; taps never cleaned | Extend cron |
+| W6 | Cron throughput (8 letters / 2 couples per run) | Batch writes, paginate until the subrequest budget is used; Paid plan if needed |
+| W7 | Free-plan CPU limit vs RS256 signing on a cold isolate | ✅ Double signing fixed 2026-12-11: concurrent callers now share one in-flight token exchange, and a failed exchange is retried by the next caller (tested). Still unmeasured on the real runtime: check `wrangler tail --env dev` for "exceeded CPU"; cache in KV if needed |
+| W8 | ✅ Unit tests added 2026-12-11 (`worker/test`, vitest in plain Node with a fake Google/FCM/Cloudinary backend; 37 tests). Not covered: behaviour inside the real Workers runtime (CPU limits, `wrangler dev`); consider `@cloudflare/vitest-pool-workers` later | |
+| W9 | `scheduled` swallows per-job failures silently | `Promise.allSettled` + structured `console.error` |
+| W10 | Ended couples can still trigger `/notify` | Require `status == active` except for system events |
+
+## 4. Deploy (approval required)
+```powershell
+cd worker; npm install; npx wrangler deploy --env dev
+```
+Production deploy only after PO approval. Logs: `npx wrangler tail`.

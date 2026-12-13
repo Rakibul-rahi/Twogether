@@ -4,10 +4,15 @@ import 'package:app_links/app_links.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/config/app_env.dart';
+import '../core/theme/app_theme.dart';
+import '../core/widgets/animated_gradient_background.dart';
+import '../core/theme/mood_theme.dart';
+import '../features/mood/application/mood_providers.dart';
 import '../features/pairing/application/pending_invite.dart';
 import '../features/settings/presentation/app_lock_gate.dart';
 import 'router.dart';
-import 'theme.dart';
+
 
 class CoupleApp extends ConsumerStatefulWidget {
   const CoupleApp({super.key});
@@ -40,13 +45,22 @@ class _CoupleAppState extends ConsumerState<CoupleApp> {
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
+    // The partner's mood tints the whole app; MaterialApp animates the change (themeAnimationDuration).
+    final mood = MoodTheme.forMood(ref.watch(appMoodProvider));
     return MaterialApp.router(
-      title: 'Couple',
+      title: 'Twogether',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: AppTheme.light(mood),
+      darkTheme: AppTheme.dark(mood),
+      themeAnimationDuration: AppMotion.mood,
+      themeAnimationCurve: Curves.easeInOut,
       routerConfig: router,
-      builder: (context, child) => AppLockGate(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) {
+        // One gradient behind every screen (screens are transparent); it follows the animated theme.
+        final app = AnimatedGradientBackground(child: AppLockGate(child: child ?? const SizedBox.shrink()));
+        // Make a non-production build unmistakable.
+        return appEnv.isProd ? app : Banner(message: 'DEV', location: BannerLocation.topEnd, child: app);
+      },
     );
   }
 }

@@ -1,0 +1,79 @@
+# Development Roadmap (proposal)
+
+Status: **Approved 2026-12-11** — the product owner accepted every recommendation below (D3 app name/ids still to be chosen before Milestone 1).
+
+### Decisions (approved 2026-12-11)
+- D1 Spark plan, no Cloud Functions; Worker owns server work.
+- D2 Check legacy Functions read-only; delete only after PO confirms. **Done: none deployed.**
+- D3 App name / ids: **open** — PO to choose before M1.
+- D4 Open When letters move under Memories.
+- D5 Chat v1 = text + photos + read receipts; voice later.
+- D6 Media becomes private (authenticated Cloudinary delivery).
+- D7 Invite link domain: none yet → "Copy invite link" hidden; codes typed by hand.
+- D8 Unpair ends access immediately; data kept 30 days only for undo/purge.
+- D9 Google + Apple sign-in in M6.
+- D10 Separate dev Firebase project + dev Worker env.
+
+Original decision table (kept for context): Each feature follows the workflow in `CLAUDE.md` (requirements → inspect → plan → implement → codegen → format/analyze → test → review → docs).
+
+## Decisions needed before Milestone 1
+
+| # | Question | My recommendation |
+|---|---|---|
+| D1 | Stay on Firebase **Spark** (no Cloud Functions) or move to **Blaze**? | Stay on Spark for now; Worker owns server work (see CLOUDFLARE_ARCHITECTURE §2). Revisit when we need Auth-delete triggers. |
+| D2 | Are the legacy Cloud Functions in `us-east1` still deployed? May I run `firebase functions:list` (read-only) and, if present, delete them? | Yes — check, then delete with your approval. |
+| D3 | Final app name, Android `applicationId` / iOS bundle id (today `com.couple.couple`, label "Couple"). | Decide now; it can't change after the first store upload. |
+| D4 | Tab mapping: "Our Day" → Moments; where do "Open When" letters live? | Letters under **Memories**. |
+| D5 | Chat v1 scope (text + photos + read receipts? voice? unsend?). | Text + photo + read state; voice later. |
+| D6 | Media privacy: keep public Cloudinary URLs or move to authenticated delivery? | Authenticated delivery (privacy is the product). |
+| D7 | Invite link domain (App Links / Universal Links). | Buy/assign a domain we control; until then hide "Copy invite link". |
+| D8 | After unpair: lose access immediately, or 30-day read-only grace? | Lose access immediately; keep data 30 days only for "undo unpair". |
+| D9 | Social sign-in (Google/Apple)? | Add both in M6 (Apple required on iOS if Google added). |
+| D10 | Separate dev/staging Firebase project + Worker env? | Yes. |
+
+## Milestone 0 — Stabilise the foundation (no new features)
+**CLOSED 2026-12-14 by the PO.** The PO ran the dev build (`--flavor dev`, dev Firebase project + dev Worker) on real Android devices: the QA checklist for the work so far (incl. couple quizzes) and doodles + home-screen widget pass. Carried forward, not blocking: the first GitHub Actions CI run (branches are still local, push needs PO approval); deploying rules, Worker and app to **prod** (PO approval, dev first; order: rules, Worker, app); iOS flavors (need a Mac).
+_Progress 2026-12-11:_ done: migration committed on `milestone-0/stabilise`; legacy Functions confirmed absent; rules test suite (40 tests); H3 sign-out token, H7 app lock, M5 stale daily key. Rules fix S0 and hardening S1–S7/S10/S11 applied and tested (not deployed). **Next, needs PO approval:** deploy rules (dev first); S8 per-device tokens is done (app, rules, Worker); deploy order matters: rules, then Worker, then app. Dev environment: Worker `[env.dev]`, `APP_ENV` switch and runbook are done (`docs/ENVIRONMENTS.md`); **needs PO:** create the dev Firebase project (or let me), Cloudinary and Cloudflare accounts. CI workflow written (first GitHub run pending). Friendly-error pass (M13) and Crashlytics non-fatals done (not yet seen in the console; needs a release build on dev). Analytics events done (`docs/ANALYTICS.md`; default-on vs opt-in is a PO decision). Milestone 0 code work is complete. Dev project `couple-dev-j9ul6` is live with the hardened rules and indexes, verified by a 43-check real-service smoke test. Still needs PO accounts: Cloudinary + Cloudflare + service-account key for the dev Worker; Dev Worker deployed and verified end to end (22 checks). Android dev/prod flavors are done and build (not yet run on a device); iOS flavors need a Mac (steps in `docs/ENVIRONMENTS.md`).
+
+1. Commit the current Spark/Worker migration on branch `chore/spark-worker-migration`, PR to `main`.
+2. Dev environment: `couple-dev` Firebase project, `wrangler.toml [env.dev]`, Flutter flavors / `--dart-define` for `WORKER_URL`. Deploy Worker to dev (approval).
+3. Firestore rules test suite (emulator) covering current behaviour; then rules hardening S1–S5, S11 (approval to deploy).
+4. Fix H3 sign-out token removal (move to `users/{uid}/devices/{id}`), H7 app-lock gaps, M5 stale daily-question key, M13 friendly errors.
+5. CI (GitHub Actions): `flutter analyze`, `dart format --set-exit-if-changed`, `flutter test`, Worker `tsc` + tests, rules tests.
+6. Crashlytics non-fatals + basic Analytics events.
+**Exit:** CI green; rules tests ≥ the case list in FIRESTORE_SECURITY §4; Worker running in dev; app works end-to-end on a real Android device against dev.
+
+## Milestone 1 — Information architecture & identity
+_Progress 2026-12-14:_ done (not yet device-tested): five-tab shell Home · Moments · Chat (placeholder) · Memories · Together with redirects from the old paths; Doodles moved into Memories (PO decision); launcher/app name "Twogether", launcher icon, native + in-app splash; onboarding (intro, name, sleep window, time zone, notification permission with context, then pairing); notification taps open the right screen (FCM payloads via `getInitialMessage` / `onMessageOpenedApp`, Android doodle notification via a link intent), links survive the splash. **Open, needs PO approval:** change ids to `com.twogether.app` (register new Android + iOS apps in the dev, then prod, Firebase projects; replace `google-services.json` / iOS plist; update `firebase_options*.dart`). iOS splash and name need a Mac to verify.
+- Five-tab shell: Home · Moments · Chat (placeholder) · Memories · Together; route renames with redirects.
+- App name / ids (D3), launcher icon, splash.
+- Onboarding flow (name, time zone, sleep window, notification permission with context, pairing).
+- Notification tap → deep route.
+
+## Milestone 2 — Chat
+- `messages` + `chatState` schema, rules + tests.
+- Real-time list with pagination, composer, send states, read receipts.
+- Photo messages via Worker signing (generalise `/media/sign` to `kind: moment|message`).
+- `/notify event: message` with collapse key; mute.
+
+## Milestone 3 — Moments polish
+- Video playback (`video_player` — new dependency, will ask), full-screen viewer, delete own moment, remove reaction, pagination.
+- Authenticated media delivery (D6).
+
+## Milestone 4 — Memories
+- Timeline by month, "on this day", milestones (anniversary, visits), Open When letters moved here.
+- Letter body immutability (S4) already in M0.
+
+## Milestone 5 — Together
+- Couple-local day boundary for the daily question, question history, Firestore-hosted question bank.
+- Visit planner.
+- Couple quizzes: built on branch `feature/couple-quizzes` (data, rules, screens, push, mood nudge); rules not deployed, no device run yet.
+
+## Milestone 6 — Account, privacy, settings
+- Account deletion (store requirement), email verification, Google/Apple sign-in (D9), profile photo, notification preferences, data export, App Check.
+
+## Milestone 7 — Release readiness
+- Release signing, iOS setup (Push, Associated Domains, widget extension), store listings, privacy labels, accessibility & performance pass, production deploy plan.
+
+## Suggested order
+M0 → M1 → M2 → M3 → M6 (account deletion can't wait for the end if we ship early) → M4 → M5 → M7.

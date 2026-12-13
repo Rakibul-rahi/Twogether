@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/backend/backend_client.dart';
 import '../../../core/firebase/firebase_providers.dart';
+import '../../../core/utils/clock.dart';
 import '../../../core/utils/dates.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
@@ -9,10 +11,12 @@ import '../data/questions_repository.dart';
 import '../domain/daily_question.dart';
 
 final questionsRepositoryProvider = Provider<QuestionsRepository>(
-  (ref) => QuestionsRepository(ref.watch(firestoreProvider)),
+  (ref) => QuestionsRepository(ref.watch(firestoreProvider), ref.watch(backendProvider)),
 );
 
-final todayKeyProvider = Provider<String>((ref) => utcDateKey());
+/// Today's UTC date key. Follows [clockProvider] so the question rolls over at UTC midnight
+/// while the app is open; the String only notifies listeners when the day actually changes.
+final todayKeyProvider = Provider<String>((ref) => utcDateKey(ref.watch(clockProvider).value));
 
 final todayQuestionTextProvider = Provider<String>((ref) => questionFor(ref.watch(todayKeyProvider)));
 

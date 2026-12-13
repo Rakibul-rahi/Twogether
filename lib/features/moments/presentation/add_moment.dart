@@ -4,13 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/analytics/analytics.dart';
+import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/text_prompt.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/moments_providers.dart';
 import '../domain/moment.dart';
 
-/// Pick → caption → upload. Images are downscaled on-device and videos capped at 30s
-/// to keep Storage bandwidth costs low.
+/// Pick → caption → upload. Images are downscaled on-device and videos capped at 15s
+/// to stay within Cloudinary's free plan.
 Future<void> addMoment(BuildContext context, WidgetRef ref) async {
   final choice = await showModalBottomSheet<(ImageSource, MomentType)>(
     context: context,
@@ -40,7 +43,7 @@ Future<void> addMoment(BuildContext context, WidgetRef ref) async {
   final (source, type) = choice;
   final XFile? picked = type == MomentType.photo
       ? await picker.pickImage(source: source, maxWidth: 1600, imageQuality: 80)
-      : await picker.pickVideo(source: source, maxDuration: const Duration(seconds: 30));
+      : await picker.pickVideo(source: source, maxDuration: const Duration(seconds: 15));
   if (picked == null || !context.mounted) return;
 
   final caption = await _askCaption(context);
@@ -59,28 +62,13 @@ Future<void> addMoment(BuildContext context, WidgetRef ref) async {
           type: type,
           caption: caption,
         );
+    ref.read(analyticsProvider).momentShared(type: type.name, hasCaption: caption.trim().isNotEmpty);
     if (context.mounted) showSnack(context, 'Moment shared 💛');
-  } catch (e) {
-    if (context.mounted) showSnack(context, 'Upload failed: $e');
+  } catch (e, st) {
+    logHandledError(e, st);
+    if (context.mounted) showSnack(context, friendlyError(e, action: 'share your moment'));
   }
 }
 
-Future<String?> _askCaption(BuildContext context) {
-  final controller = TextEditingController();
-  return showDialog<String>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Add a caption'),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        maxLength: 200,
-        decoration: const InputDecoration(hintText: 'What\'s happening?'),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Share')),
-      ],
-    ),
-  ).whenComplete(controller.dispose);
-}
+Future<String?> _askCaption(BuildContext context) =>
+    promptText(context, title: 'Add a caption', confirm: 'Share', hint: 'What\'s happening?', maxLength: 200, allowEmpty: true);

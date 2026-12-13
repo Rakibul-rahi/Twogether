@@ -1,36 +1,97 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Home-screen widget. Shows a picture (the partner's doodle, or a photo pinned in the app) with an
+     optional caption, or - when there is none - the partner's name and the visit countdown. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/couple_widget_background"
-    android:orientation="vertical"
-    android:padding="16dp">
+    android:clipToOutline="true">
 
-    <TextView
-        android:id="@+id/partner_name"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Your partner"
-        android:textColor="#FF8A1C3B"
-        android:textSize="18sp"
-        android:textStyle="bold" />
+    <!-- A doodle is shown whole, on its paper. -->
+    <ImageView
+        android:id="@+id/widget_doodle"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#FFFFFDF9"
+        android:contentDescription="@string/widget_doodle_description"
+        android:scaleType="fitCenter"
+        android:visibility="gone" />
 
-    <TextView
-        android:id="@+id/visit_countdown"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:textColor="#FF3B2A2F"
-        android:textSize="14sp" />
+    <!-- A photo fills the widget. -->
+    <ImageView
+        android:id="@+id/widget_photo"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/widget_photo_description"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
 
-    <TextView
-        android:id="@+id/latest_caption"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:id="@+id/widget_caption_bar"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:maxLines="2"
-        android:ellipsize="end"
-        android:textColor="#FF6B5A5F"
-        android:textSize="13sp" />
-</LinearLayout>
+        android:layout_gravity="bottom"
+        android:background="@drawable/couple_widget_caption_shade"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="28dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="12dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/widget_caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="#FFFFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_from"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#CCFFFFFF"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- Nothing to show yet: names and countdown. -->
+    <LinearLayout
+        android:id="@+id/widget_text_state"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:id="@+id/partner_name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Your partner"
+            android:textColor="#FF8A1C3B"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/visit_countdown"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="#FF3B2A2F"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/latest_caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:text="Open the app to send a doodle or pin a photo"
+            android:textColor="#FF6B5A5F"
+            android:textSize="13sp" />
+    </LinearLayout>
+</FrameLayout>

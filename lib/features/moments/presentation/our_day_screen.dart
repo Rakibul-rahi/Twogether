@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/friendly_error.dart';
 import '../../../core/utils/dates.dart';
+import '../../../core/widgets/access_gate.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
@@ -25,9 +27,21 @@ class OurDayScreen extends ConsumerWidget {
     final partner = ref.watch(partnerProfileProvider).value;
     final isToday = day == localDateKey();
 
+    if (ref.watch(accessProvider) != Access.paired) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Moments')),
+        body: const LockedFeature(
+          icon: Icons.view_agenda_outlined,
+          title: 'Your days, side by side',
+          description: 'Share photos and short videos through the day. Yours and theirs line up by each person\'s local time, '
+              'and you can react to every moment.',
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
-        title: Text(isToday ? 'Our Day' : DateFormat.MMMEd().format(DateTime.parse(day))),
+        title: Text(isToday ? 'Moments' : DateFormat.MMMEd().format(DateTime.parse(day))),
         actions: [
           IconButton(icon: const Icon(Icons.chevron_left), onPressed: () => ref.read(selectedDayProvider.notifier).shift(-1)),
           IconButton(
@@ -43,6 +57,7 @@ class OurDayScreen extends ConsumerWidget {
       ),
       body: AsyncValueView(
         value: ref.watch(dayMomentsProvider),
+        onRetry: () => ref.invalidate(dayMomentsProvider),
         data: (moments) {
           final mine = moments.where((m) => m.authorId == uid).toList();
           final theirs = moments.where((m) => m.authorId != uid).toList();
@@ -151,6 +166,11 @@ class _MomentCard extends ConsumerWidget {
     final coupleId = ref.read(currentCoupleIdProvider);
     final uid = ref.read(currentUidProvider);
     if (emoji == null || coupleId == null || uid == null) return;
-    await ref.read(momentsRepositoryProvider).react(coupleId, moment.id, uid, emoji);
+    if (!context.mounted) return;
+    await guarded(
+      context,
+      () => ref.read(momentsRepositoryProvider).react(coupleId, moment.id, uid, emoji),
+      action: 'send your reaction',
+    );
   }
 }

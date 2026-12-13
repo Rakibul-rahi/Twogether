@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/analytics/analytics.dart';
+import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
@@ -43,6 +45,7 @@ class _WriteLetterScreenState extends ConsumerState<WriteLetterScreen> {
     final uid = ref.read(currentUidProvider);
     final partnerId = ref.read(partnerIdProvider);
     if (coupleId == null || uid == null || partnerId == null) return;
+    if (_title.text.trim().isEmpty) return showSnack(context, 'Give the envelope a title');
     if (_body.text.trim().isEmpty) return showSnack(context, 'Write something first');
     if (_unlockType == UnlockType.date && _unlockAt == null) return showSnack(context, 'Pick an unlock date');
 
@@ -57,9 +60,11 @@ class _WriteLetterScreenState extends ConsumerState<WriteLetterScreen> {
             unlockType: _unlockType,
             unlockAt: _unlockAt,
           );
+      ref.read(analyticsProvider).letterSent(unlockType: _unlockType.name);
       if (mounted) context.pop();
-    } catch (e) {
-      if (mounted) showSnack(context, 'Could not send: $e');
+    } catch (e, st) {
+      logHandledError(e, st);
+      if (mounted) showSnack(context, friendlyError(e, action: 'send your letter'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -103,12 +108,18 @@ class _WriteLetterScreenState extends ConsumerState<WriteLetterScreen> {
               },
             ),
           const SizedBox(height: 16),
-          TextField(controller: _title, decoration: const InputDecoration(labelText: 'Envelope title')),
+          TextField(
+            controller: _title,
+            maxLength: 120, // matches firestore.rules
+            decoration: const InputDecoration(labelText: 'Envelope title'),
+          ),
           const SizedBox(height: 16),
           TextField(
             controller: _body,
             minLines: 10,
             maxLines: null,
+            maxLength: 20000, // matches firestore.rules
+            buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
             decoration: const InputDecoration(hintText: 'Dear…', alignLabelWithHint: true),
           ),
         ],

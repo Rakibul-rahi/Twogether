@@ -1,22 +1,39 @@
 rules_version = '2';
 
 // Data model
-//   users/{uid}                                   profile, timezone, fcmTokens, coupleId (server-set)
-//   invites/{code}                                server-only (Cloud Functions)
+//   users/{uid}                                   profile, timezone, fcmTokens, live invite code; coupleId
+//   invites/{code}                                one-time pairing code (anyone holding the code can read it)
+//     sealed/letter                               optional message, readable by the inviter and, once used, the joiner
 //   couples/{coupleId}                            members[2], status, nextVisitAt, relationshipStart
-//     moments/{id}                                photo/video moments
+//     moments/{id}                                photo/video moments (media on Cloudinary)
+//     doodles/{uid}                               latest doodle each partner sent (shown on the other's widget)
+//     albums/{id}                                 shared photo albums
+//       photos/{id}                               album photos (media on Cloudinary)
+//     milestones/{id}                             relationship timeline entries
 //     letters/{id}                                "Open When" envelope (metadata)
-//     letterContents/{id}                         letter body — hidden from recipient until opened
-//     questions/{dateKey}                         daily question; `revealed` is server-set
-//       answers/{uid}                             partner's answer readable only after reveal
-//     taps/{id}                                   "thinking of you" pings → push via Function
+//     letterContents/{id}                         letter body: hidden from recipient until opened
+//     questions/{dateKey}                         daily question; answeredBy / revealed kept by the answering clients
+//       answers/{uid}                             partner's answer readable only after you answered too
+//     taps/{id}                                   "thinking of you" pings
+//     quizSessions/{id}                           a quiz sent to the partner (answers hidden until you answered too)
+//       answers/{uid}                             one person's answers
+// quizzes/{id}                                  quiz content published for every couple (read-only)
+//
+// The app runs on the free Spark plan, so there are no Cloud Functions: pairing, answer reveal and
+// letter unlocking are done by the clients and every step is checked here. Push notifications and
+// media signing go through the Cloudflare Worker in /worker, which uses a service account.
+//
+// Once a couple has ended, its members lose all access at once (the Worker purges the data later).
+// Every rule is covered by firebase/rules-tests; run them before changing this file.
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
     function uid() { return request.auth.uid; }
-    function coupleDoc(cid) { return get(/databases/$(database)/documents/couples/$(cid)).data; }
-    function isMember(cid) { return signedIn() && uid() in coupleDoc(cid).members; }
+    // Builds a document path from a string like 'couples/abc'. (Interpolating such a string
+    // with $() would make one path segment containing a slash, and every get()/exists() would error.)
+    function docPath(p) { return path('/databases/' + database + '/documents/' + p); }
+    function coupleDoc(cid) { return get(docPath('couples/' + cid)).data; }
     function isActiveMember(cid) {
       let c = coupleDoc(cid);
       return signedIn() && uid() in c.members && c.status == 'active';
@@ -24,110 +41,441 @@ service cloud.firestore {
     function onlyChanges(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function unpaired(userId) { return get(docPath('users/' + userId)).data.get('coupleId', null) == null; }
+
+    function isStr(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+    function optStr(v, max) { return v == null || (v is string && v.size() <= max); }
+    function optTs(v) { return v == null || v is timestamp; }
+    function isInt(v, min, max) { return v is int && v >= min && v <= max; }
 
     match /users/{userId} {
       allow read: if signedIn() && (
         uid() == userId ||
-        (resource.data.get('coupleId', null) != null && isMember(resource.data.coupleId))
+        (resource.data.get('coupleId', null) != null && isActiveMember(resource.data.coupleId))
       );
-      // coupleId can only be set by Cloud Functions (pairing / unpairing).
-      allow create: if signedIn() && uid() == userId && !('coupleId' in request.resource.data);
-      allow update: if signedIn() && uid() == userId
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['coupleId']);
+      allow create: if signedIn() && uid() == userId
+        && !('coupleId' in request.resource.data)
+        && !('fcmTokens' in request.resource.data)
+        && userFieldsOk(request.resource.data)
+        && (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time)
+        && (!('lastActiveAt' in request.resource.data) || request.resource.data.lastActiveAt == request.time);
+      allow update: if signedIn() && (
+        (uid() == userId && !changed().hasAny(['coupleId'])
+          // Legacy `fcmTokens` (partner-readable) may be deleted but never written again: tokens live in /devices.
+          && (!changed().hasAny(['fcmTokens']) || !('fcmTokens' in request.resource.data))
+          && userFieldsOk(request.resource.data)
+          && (!changed().hasAny(['createdAt']) || request.resource.data.createdAt == request.time)
+          && (!changed().hasAny(['lastActiveAt']) || request.resource.data.lastActiveAt == request.time)
+          && (!changed().hasAny(['moodUpdatedAt']) || !('moodUpdatedAt' in request.resource.data)
+              || request.resource.data.moodUpdatedAt == request.time))
+        || pairingUpdate(userId)
+        || unpairUpdate()
+      );
       allow delete: if false;
+
+      // One document per signed-in device, id = its FCM token. Owner-only: the partner can't read it,
+      // and the Worker (admin) reads it to send pushes. Sign-out deletes exactly this device's document.
+      match /devices/{deviceId} {
+        allow read: if signedIn() && uid() == userId;
+        allow create, update: if signedIn() && uid() == userId
+          && request.resource.data.keys().hasOnly(['token', 'platform', 'updatedAt'])
+          && request.resource.data.token == deviceId
+          && request.resource.data.platform in ['android', 'ios']
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if signedIn() && uid() == userId;
+      }
+
+      // Every field a user document may ever hold, with its type and bounds.
+      function userFieldsOk(d) {
+        return d.keys().hasOnly(['displayName', 'photoUrl', 'utcOffsetMinutes', 'sleepStartMinutes', 'sleepEndMinutes',
+                                 'createdAt', 'lastActiveAt', 'fcmTokens', 'coupleId',
+                                 'inviteCode', 'inviteExpiresAt', 'inviteHasLetter', 'mood', 'moodUpdatedAt'])
+          && (!('mood' in d) || d.mood in ['happy', 'loved', 'excited', 'calm', 'tired', 'missing', 'sad', 'angry'])
+          && (!('mood' in d) || ('moodUpdatedAt' in d))
+          && (!('moodUpdatedAt' in d) || ('mood' in d && d.moodUpdatedAt is timestamp))
+          && (!('displayName' in d) || isStr(d.displayName, 1, 60))
+          && (!('photoUrl' in d) || optStr(d.photoUrl, 500))
+          && (!('utcOffsetMinutes' in d) || isInt(d.utcOffsetMinutes, -840, 840))
+          && (!('sleepStartMinutes' in d) || isInt(d.sleepStartMinutes, 0, 1439))
+          && (!('sleepEndMinutes' in d) || isInt(d.sleepEndMinutes, 0, 1439))
+          && (!('fcmTokens' in d) || (d.fcmTokens is list && d.fcmTokens.size() <= 50))
+          && (!('inviteCode' in d) || (d.inviteCode is string && d.inviteCode.matches('^[A-HJ-NP-Z2-9]{6}$')))
+          && (!('inviteExpiresAt' in d) || d.inviteExpiresAt is timestamp)
+          && (!('inviteHasLetter' in d) || d.inviteHasLetter is bool);
+      }
+
+      // Joining: both users get the coupleId of a couple created in this same write, containing both of them.
+      function pairingUpdate(userId) {
+        let cid = request.resource.data.coupleId;
+        let c = getAfter(docPath('couples/' + cid)).data;
+        return resource.data.get('coupleId', null) == null
+          && cid is string
+          && changed().hasOnly(['coupleId', 'inviteCode', 'inviteExpiresAt', 'inviteHasLetter'])
+          && !exists(docPath('couples/' + cid))
+          && c.status == 'active'
+          && userId in c.members
+          && uid() in c.members;
+      }
+
+      // Unpairing: either partner clears both coupleIds while ending the couple in the same write.
+      function unpairUpdate() {
+        let cid = resource.data.get('coupleId', null);
+        return cid != null
+          && !('coupleId' in request.resource.data)
+          && changed().hasOnly(['coupleId'])
+          && uid() in coupleDoc(cid).members
+          && getAfter(docPath('couples/' + cid)).data.status == 'ended';
+      }
     }
 
     match /invites/{code} {
-      allow read, write: if false;
+      // The code itself is the secret: it can be fetched by code but never listed.
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && code.matches('^[A-HJ-NP-Z2-9]{6}$')
+        && request.resource.data.keys().hasOnly(['inviterUid', 'createdAt', 'expiresAt', 'hasLetter'])
+        && request.resource.data.inviterUid == uid()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt < request.time + duration.value(49, 'h')
+        && request.resource.data.hasLetter is bool
+        && unpaired(uid());
+      // Accepting: once, before expiry, by someone else, together with creating the couple.
+      allow update: if signedIn()
+        && resource.data.get('usedBy', null) == null
+        && resource.data.inviterUid != uid()
+        && resource.data.expiresAt > request.time
+        && changed().hasOnly(['usedBy', 'usedAt', 'coupleId'])
+        && request.resource.data.usedBy == uid()
+        && request.resource.data.usedAt == request.time
+        && getAfter(docPath('couples/' + request.resource.data.coupleId)).data.members
+             == [resource.data.inviterUid, uid()];
+      allow delete: if signedIn() && resource.data.inviterUid == uid() && resource.data.get('usedBy', null) == null;
+
+      match /sealed/{doc} {
+        function invite() { return get(docPath('invites/' + code)).data; }
+        allow read: if signedIn() && (invite().inviterUid == uid() || invite().get('usedBy', null) == uid());
+        allow create: if signedIn()
+          && doc == 'letter'
+          && getAfter(docPath('invites/' + code)).data.inviterUid == uid()
+          && request.resource.data.keys().hasOnly(['title', 'body'])
+          && request.resource.data.title is string && request.resource.data.title.size() <= 120
+          && request.resource.data.body is string && request.resource.data.body.size() <= 20000;
+        allow delete: if signedIn() && invite().inviterUid == uid();
+        allow update: if false;
+      }
     }
 
     match /couples/{cid} {
-      allow read: if signedIn() && uid() in resource.data.members;
-      allow update: if signedIn() && uid() in resource.data.members
-        && resource.data.status == 'active'
-        && onlyChanges(['nextVisitAt', 'relationshipStart']);
-      allow create, delete: if false;
+      allow read: if signedIn() && uid() in resource.data.members && resource.data.status == 'active';
+
+      // Created by the joiner, in the same write that marks the invite used and sets both coupleIds.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['members', 'status', 'createdAt', 'inviteCode'])
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.members.size() == 2
+        && request.resource.data.members[1] == uid()
+        && joinedWithInvite(request.resource.data);
+
+      function joinedWithInvite(c) {
+        let inviter = c.members[0];
+        let inv = getAfter(docPath('invites/' + c.inviteCode)).data;
+        return inv.inviterUid == inviter
+          && inv.usedBy == uid()
+          && inv.coupleId == cid
+          && unpaired(inviter)
+          && unpaired(uid())
+          && getAfter(docPath('users/' + inviter)).data.coupleId == cid
+          && getAfter(docPath('users/' + uid())).data.coupleId == cid;
+      }
+
+      allow update: if signedIn() && uid() in resource.data.members && resource.data.status == 'active' && (
+        (onlyChanges(['nextVisitAt', 'relationshipStart'])
+          && optTs(request.resource.data.get('nextVisitAt', null))
+          && optTs(request.resource.data.get('relationshipStart', null)))
+        // Unpair: data is kept for 30 days, then the Worker's daily job deletes it.
+        || (onlyChanges(['status', 'endedBy', 'endedAt', 'purgeAfter'])
+            && request.resource.data.status == 'ended'
+            && request.resource.data.endedBy == uid()
+            && request.resource.data.endedAt == request.time
+            && request.resource.data.purgeAfter is timestamp)
+      );
+      allow delete: if false;
 
       match /moments/{id} {
-        allow read: if isMember(cid);
+        allow read: if isActiveMember(cid);
         allow create: if isActiveMember(cid)
+          && request.resource.data.keys().hasOnly(['authorId', 'type', 'storagePath', 'mediaUrl', 'caption',
+                                                   'localDateKey', 'localMinutes', 'reactions', 'createdAt'])
           && request.resource.data.authorId == uid()
           && request.resource.data.type in ['photo', 'video']
-          && request.resource.data.storagePath.matches('couples/' + cid + '/moments/' + id + '/.*')
+          && request.resource.data.storagePath == 'couples/' + cid + '/moments/' + id + '/media'
+          // Cloudinary delivery URL of exactly this moment's asset (any cloud name: it is not secret and not configured here).
+          && request.resource.data.mediaUrl is string
+          && request.resource.data.mediaUrl.matches(
+               'https://res[.]cloudinary[.]com/[^/]+/(image|video)/upload/(v[0-9]+/)?couples/' + cid + '/moments/' + id + '/media([.][A-Za-z0-9]+)?')
+          && optStr(request.resource.data.get('caption', null), 200)
+          && request.resource.data.localDateKey is string
+          && request.resource.data.localDateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && isInt(request.resource.data.localMinutes, 0, 1439)
           && request.resource.data.reactions is map
-          && request.resource.data.reactions.size() == 0;
+          && request.resource.data.reactions.size() == 0
+          && request.resource.data.createdAt == request.time;
         allow update: if isActiveMember(cid) && (
           // anyone in the couple can set/clear only their own reaction
           (onlyChanges(['reactions'])
-            && request.resource.data.reactions.diff(resource.data.reactions).affectedKeys().hasOnly([uid()]))
+            && request.resource.data.reactions.diff(resource.data.reactions).affectedKeys().hasOnly([uid()])
+            && (!(uid() in request.resource.data.reactions) || isStr(request.resource.data.reactions[uid()], 1, 16)))
           // author can edit the caption
-          || (resource.data.authorId == uid() && onlyChanges(['caption']))
+          || (resource.data.authorId == uid() && onlyChanges(['caption'])
+              && optStr(request.resource.data.get('caption', null), 200))
         );
-        allow delete: if isMember(cid) && resource.data.authorId == uid();
+        allow delete: if isActiveMember(cid) && resource.data.authorId == uid();
+      }
+
+      // Doodles: one document per sender (id = their uid), overwritten by each new doodle. The partner's
+      // widget shows it. Media is on Cloudinary under couples/{cid}/doodles/{uid}/{doodleId}.
+      match /doodles/{authorUid} {
+        allow read: if isActiveMember(cid);
+        allow create, update: if isActiveMember(cid)
+          && authorUid == uid()
+          && request.resource.data.keys().hasOnly(['authorId', 'mediaPath', 'mediaUrl', 'caption', 'createdAt'])
+          && request.resource.data.authorId == uid()
+          && request.resource.data.mediaPath is string
+          && request.resource.data.mediaPath.matches('couples/' + cid + '/doodles/' + uid() + '/[A-Za-z0-9]{1,40}')
+          && request.resource.data.mediaUrl is string
+          && request.resource.data.mediaUrl.matches(
+               'https://res[.]cloudinary[.]com/[^/]+/image/upload/(v[0-9]+/)?' + request.resource.data.mediaPath + '([.][A-Za-z0-9]+)?')
+          && optStr(request.resource.data.get('caption', null), 80)
+          && request.resource.data.createdAt == request.time;
+        allow delete: if isActiveMember(cid) && authorUid == uid();
+      }
+
+      // Shared photo albums. Either partner can create, rename and delete albums and delete any photo
+      // (it is a shared space); only the author edits a photo's caption. Media is on Cloudinary under
+      // couples/{cid}/albums/{albumId}/{photoId}, signed by the Worker for exactly that path.
+      match /albums/{aid} {
+        allow read: if isActiveMember(cid);
+        allow create: if isActiveMember(cid)
+          && request.resource.data.keys().hasOnly(['name', 'createdBy', 'createdAt'])
+          && isStr(request.resource.data.name, 1, 60)
+          && request.resource.data.createdBy == uid()
+          && request.resource.data.createdAt == request.time;
+        allow update: if isActiveMember(cid) && onlyChanges(['name']) && isStr(request.resource.data.name, 1, 60);
+        allow delete: if isActiveMember(cid);
+
+        match /photos/{pid} {
+          allow read: if isActiveMember(cid);
+          allow create: if isActiveMember(cid)
+            && exists(docPath('couples/' + cid + '/albums/' + aid))
+            && request.resource.data.keys().hasOnly(['authorId', 'mediaPath', 'mediaUrl', 'caption', 'createdAt'])
+            && request.resource.data.authorId == uid()
+            && request.resource.data.mediaPath == 'couples/' + cid + '/albums/' + aid + '/' + pid
+            && request.resource.data.mediaUrl is string
+            && request.resource.data.mediaUrl.matches(
+                 'https://res[.]cloudinary[.]com/[^/]+/image/upload/(v[0-9]+/)?couples/' + cid + '/albums/' + aid + '/' + pid + '([.][A-Za-z0-9]+)?')
+            && optStr(request.resource.data.get('caption', null), 200)
+            && request.resource.data.createdAt == request.time;
+          allow update: if isActiveMember(cid) && resource.data.authorId == uid()
+            && onlyChanges(['caption']) && optStr(request.resource.data.get('caption', null), 200);
+          allow delete: if isActiveMember(cid);
+        }
+      }
+
+      // Relationship timeline: milestones either partner can add, edit and remove.
+      function milestoneOk(d) {
+        return d.keys().hasOnly(['title', 'date', 'note', 'photoUrl', 'createdBy', 'createdAt'])
+          && isStr(d.title, 1, 80)
+          && d.date is timestamp
+          && optStr(d.get('note', null), 1000)
+          && (d.get('photoUrl', null) == null
+              || (d.photoUrl is string && d.photoUrl.matches(
+                   'https://res[.]cloudinary[.]com/[^/]+/image/upload/(v[0-9]+/)?couples/' + cid + '/albums/[^/]+/[^/]+([.][A-Za-z0-9]+)?')));
+      }
+      match /milestones/{mid} {
+        allow read: if isActiveMember(cid);
+        allow create: if isActiveMember(cid) && milestoneOk(request.resource.data)
+          && request.resource.data.createdBy == uid()
+          && request.resource.data.createdAt == request.time;
+        allow update: if isActiveMember(cid) && milestoneOk(request.resource.data)
+          && onlyChanges(['title', 'date', 'note', 'photoUrl']);
+        allow delete: if isActiveMember(cid);
+      }
+
+      // The joiner copies the inviter's sealed invite message into the couple, under the invite code's id.
+      function inviteFor(id) { return get(docPath('invites/' + id)).data; }
+      function claimsInviteLetter(id) {
+        let inv = inviteFor(id);
+        return isActiveMember(cid)
+          && inv.get('usedBy', null) == uid()
+          && inv.coupleId == cid;
       }
 
       match /letters/{id} {
-        allow read: if isMember(cid);
-        allow create: if isActiveMember(cid)
-          && request.resource.data.authorId == uid()
-          && request.resource.data.recipientId != uid()
-          && request.resource.data.recipientId in coupleDoc(cid).members
-          && request.resource.data.status == 'sealed'
-          && request.resource.data.unlockType in ['date', 'mood']
-          && (request.resource.data.unlockType == 'mood' || request.resource.data.unlockAt is timestamp)
-          && existsAfter(/databases/$(database)/documents/couples/$(cid)/letterContents/$(id));
-        // Recipient opens: mood letters any time, date letters only after the server unlocks them.
+        allow read: if isActiveMember(cid);
+        allow create: if letterShapeOk(request.resource.data) && (
+          (isActiveMember(cid)
+            && request.resource.data.authorId == uid()
+            && request.resource.data.recipientId != uid()
+            && request.resource.data.recipientId in coupleDoc(cid).members
+            && request.resource.data.status == 'sealed'
+            && request.resource.data.get('fromInvite', false) == false
+            && request.resource.data.unlockType in ['date', 'mood']
+            && ((request.resource.data.unlockType == 'mood' && request.resource.data.get('unlockAt', null) == null)
+                || (request.resource.data.unlockType == 'date' && request.resource.data.unlockAt is timestamp))
+            && existsAfter(docPath('couples/' + cid + '/letterContents/' + id)))
+          || (claimsInviteLetter(id)
+            && request.resource.data.authorId == inviteFor(id).inviterUid
+            && request.resource.data.recipientId == uid()
+            && request.resource.data.fromInvite == true
+            && request.resource.data.status == 'sealed'
+            && request.resource.data.unlockType == 'mood'
+            && existsAfter(docPath('couples/' + cid + '/letterContents/' + id)))
+        );
+        // Recipient opens: mood letters any time, date letters once their date has passed.
         allow update: if isActiveMember(cid)
           && resource.data.recipientId == uid()
           && onlyChanges(['status', 'openedAt'])
           && request.resource.data.status == 'opened'
+          && request.resource.data.openedAt == request.time
           && (resource.data.status == 'unlocked'
-              || (resource.data.status == 'sealed' && resource.data.unlockType == 'mood'));
-        allow delete: if isMember(cid) && resource.data.authorId == uid() && resource.data.status != 'opened';
+              || (resource.data.status == 'sealed' && resource.data.unlockType == 'mood')
+              || (resource.data.status == 'sealed' && resource.data.unlockAt <= request.time));
+        allow delete: if isActiveMember(cid) && resource.data.authorId == uid() && resource.data.status != 'opened';
+
+        function letterShapeOk(d) {
+          return d.keys().hasOnly(['authorId', 'recipientId', 'title', 'unlockType', 'unlockAt', 'status', 'createdAt', 'fromInvite'])
+            && isStr(d.title, 1, 120)
+            && d.createdAt == request.time;
+        }
       }
 
       match /letterContents/{id} {
-        function letter() { return get(/databases/$(database)/documents/couples/$(cid)/letters/$(id)).data; }
-        allow read: if isMember(cid) && (
+        function letter() { return get(docPath('couples/' + cid + '/letters/' + id)).data; }
+        allow read: if isActiveMember(cid) && (
           resource.data.authorId == uid()
           || (letter().recipientId == uid() && letter().status == 'opened')
         );
-        allow create: if isActiveMember(cid)
-          && request.resource.data.authorId == uid()
-          && request.resource.data.body is string
-          && request.resource.data.body.size() <= 20000
-          && getAfter(/databases/$(database)/documents/couples/$(cid)/letters/$(id)).data.authorId == uid();
+        // A body can only be written in the same write that creates its envelope, so a delivered
+        // or opened letter can never be rewritten.
+        allow create: if request.resource.data.keys().hasOnly(['authorId', 'body'])
+          && !exists(docPath('couples/' + cid + '/letters/' + id))
+          && (
+            (isActiveMember(cid)
+              && request.resource.data.authorId == uid()
+              && isStr(request.resource.data.body, 1, 20000)
+              && getAfter(docPath('couples/' + cid + '/letters/' + id)).data.authorId == uid())
+            || (claimsInviteLetter(id)
+              && request.resource.data.authorId == inviteFor(id).inviterUid
+              && request.resource.data.body == get(docPath('invites/' + id + '/sealed/letter')).data.body)
+          );
         allow update: if false;
-        allow delete: if isMember(cid) && resource.data.authorId == uid();
+        // Only together with deleting its (unopened) envelope.
+        allow delete: if isActiveMember(cid) && resource.data.authorId == uid()
+          && !existsAfter(docPath('couples/' + cid + '/letters/' + id));
       }
 
       match /questions/{dateKey} {
-        allow read: if isMember(cid);
+        function answerPath(u) { return docPath('couples/' + cid + '/questions/' + dateKey + '/answers/' + u); }
+        allow read: if isActiveMember(cid);
+        // Whoever answers first creates the day's question; the second answer flips `revealed`.
         allow create: if isActiveMember(cid)
-          && request.resource.data.keys().hasOnly(['text', 'revealed', 'createdAt'])
-          && request.resource.data.revealed == false;
-        allow update, delete: if false; // `revealed` / `answeredBy` are server-managed
+          && request.resource.data.keys().hasOnly(['text', 'revealed', 'answeredBy', 'createdAt'])
+          && isStr(request.resource.data.text, 1, 300)
+          && request.resource.data.answeredBy == [uid()]
+          && request.resource.data.revealed == false
+          && request.resource.data.createdAt == request.time
+          && existsAfter(answerPath(uid()));
+        allow update: if isActiveMember(cid)
+          && onlyChanges(['answeredBy', 'revealed'])
+          && !(uid() in resource.data.get('answeredBy', []))
+          && request.resource.data.answeredBy == resource.data.get('answeredBy', []).concat([uid()])
+          && request.resource.data.revealed == (request.resource.data.answeredBy.size() >= 2)
+          && !exists(answerPath(uid()))
+          && existsAfter(answerPath(uid()));
+        allow delete: if false;
 
         match /answers/{answerUid} {
-          allow read: if isMember(cid) && (
-            answerUid == uid()
-            || get(/databases/$(database)/documents/couples/$(cid)/questions/$(dateKey)).data.revealed == true
-          );
+          // Your partner's answer becomes readable once you've answered too.
+          allow read: if isActiveMember(cid) && (answerUid == uid() || exists(answerPath(uid())));
           allow create: if isActiveMember(cid)
             && answerUid == uid()
-            && existsAfter(/databases/$(database)/documents/couples/$(cid)/questions/$(dateKey))
+            && uid() in getAfter(docPath('couples/' + cid + '/questions/' + dateKey)).data.answeredBy
             && request.resource.data.keys().hasOnly(['text', 'createdAt'])
-            && request.resource.data.text is string
-            && request.resource.data.text.size() <= 2000;
+            && isStr(request.resource.data.text, 1, 2000)
+            && request.resource.data.createdAt == request.time;
           allow update, delete: if false;
         }
       }
 
       match /taps/{id} {
-        allow read: if isMember(cid);
-        allow create: if isActiveMember(cid) && request.resource.data.fromUid == uid();
+        allow read: if isActiveMember(cid);
+        allow create: if isActiveMember(cid)
+          && request.resource.data.keys().hasOnly(['fromUid', 'createdAt'])
+          && request.resource.data.fromUid == uid()
+          && request.resource.data.createdAt == request.time;
         allow update, delete: if false;
       }
+
+      // Quizzes: one quiz sent to the partner. As with the daily question, a partner's answers stay
+      // hidden until you have answered too, and the second answer flips `revealed`. The score is not
+      // stored: both clients compute it from the two answers.
+      match /quizSessions/{sid} {
+        function sessionPath() { return docPath('couples/' + cid + '/quizSessions/' + sid); }
+        function quizAnswerPath(u) { return docPath('couples/' + cid + '/quizSessions/' + sid + '/answers/' + u); }
+        allow read: if isActiveMember(cid);
+        allow create: if isActiveMember(cid)
+          && request.resource.data.keys().hasOnly(['quizId', 'quizTitle', 'questionCount', 'invitedBy', 'answeredBy', 'revealed', 'createdAt'])
+          && isStr(request.resource.data.quizId, 1, 60)
+          && isStr(request.resource.data.quizTitle, 1, 80)
+          && isInt(request.resource.data.questionCount, 1, 30)
+          && request.resource.data.invitedBy == uid()
+          && request.resource.data.answeredBy == []
+          && request.resource.data.revealed == false
+          && request.resource.data.createdAt == request.time;
+        allow update: if isActiveMember(cid) && (
+          // my answers are in: record it (the second one reveals)
+          (onlyChanges(['answeredBy', 'revealed'])
+            && !(uid() in resource.data.answeredBy)
+            && request.resource.data.answeredBy == resource.data.answeredBy.concat([uid()])
+            && request.resource.data.revealed == (request.resource.data.answeredBy.size() >= 2)
+            && !exists(quizAnswerPath(uid()))
+            && existsAfter(quizAnswerPath(uid())))
+          // the inviter reminds the partner, at most once a day
+          || (onlyChanges(['remindedAt'])
+            && resource.data.invitedBy == uid()
+            && resource.data.revealed == false
+            && request.resource.data.remindedAt == request.time
+            && (resource.data.get('remindedAt', null) == null
+                || resource.data.remindedAt + duration.value(1, 'd') < request.time))
+        );
+        // The inviter can withdraw an invite nobody has answered yet.
+        allow delete: if isActiveMember(cid)
+          && resource.data.invitedBy == uid()
+          && resource.data.answeredBy.size() == 0;
+
+        match /answers/{answerUid} {
+          allow read: if isActiveMember(cid) && (answerUid == uid() || exists(quizAnswerPath(uid())));
+          allow create: if isActiveMember(cid)
+            && answerUid == uid()
+            && uid() in getAfter(sessionPath()).data.answeredBy
+            && request.resource.data.keys().hasOnly(['choices', 'createdAt'])
+            && request.resource.data.choices is map
+            && request.resource.data.choices.size() == getAfter(sessionPath()).data.questionCount
+            && request.resource.data.createdAt == request.time;
+          allow update, delete: if false;
+        }
+      }
+    }
+
+    // Quizzes published for everyone (content only). Written from the Firebase console, never by the app.
+    match /quizzes/{quizId} {
+      allow read: if signedIn();
+      allow write: if false;
     }
   }
 }

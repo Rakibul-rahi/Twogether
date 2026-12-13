@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/backend/backend_client.dart';
 import '../../../core/firebase/firebase_providers.dart';
 import '../../../core/utils/dates.dart';
 import '../../couple/application/couple_providers.dart';
@@ -8,7 +9,7 @@ import '../data/moments_repository.dart';
 import '../domain/moment.dart';
 
 final momentsRepositoryProvider = Provider<MomentsRepository>(
-  (ref) => MomentsRepository(ref.watch(firestoreProvider), ref.watch(storageProvider)),
+  (ref) => MomentsRepository(ref.watch(firestoreProvider), ref.watch(backendProvider)),
 );
 
 class SelectedDay extends Notifier<String> {

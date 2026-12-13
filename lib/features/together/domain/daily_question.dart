@@ -11,7 +11,7 @@ abstract class DailyQuestion with _$DailyQuestion {
     /// The UTC date key, e.g. 2026-12-08.
     required String id,
     required String text,
-    /// Set by a Cloud Function once both partners have answered.
+    /// True once both partners have answered (set by the second answer).
     @Default(false) bool revealed,
     @Default(<String>[]) List<String> answeredBy,
   }) = _DailyQuestion;

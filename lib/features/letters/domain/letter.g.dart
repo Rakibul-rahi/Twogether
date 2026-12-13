@@ -18,6 +18,7 @@ _Letter _$LetterFromJson(Map<String, dynamic> json) => _Letter(
   unlockAt: const TimestampConverter().fromJson(json['unlockAt']),
   createdAt: const TimestampConverter().fromJson(json['createdAt']),
   openedAt: const TimestampConverter().fromJson(json['openedAt']),
+  fromInvite: json['fromInvite'] as bool? ?? false,
 );
 
 Map<String, dynamic> _$LetterToJson(_Letter instance) => <String, dynamic>{
@@ -30,6 +31,7 @@ Map<String, dynamic> _$LetterToJson(_Letter instance) => <String, dynamic>{
   'unlockAt': const TimestampConverter().toJson(instance.unlockAt),
   'createdAt': const TimestampConverter().toJson(instance.createdAt),
   'openedAt': const TimestampConverter().toJson(instance.openedAt),
+  'fromInvite': instance.fromInvite,
 };
 
 const _$UnlockTypeEnumMap = {UnlockType.date: 'date', UnlockType.mood: 'mood'};

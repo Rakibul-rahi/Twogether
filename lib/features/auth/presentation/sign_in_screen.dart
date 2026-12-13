@@ -1,12 +1,18 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/router.dart';
+import '../../../core/analytics/analytics.dart';
+import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../application/auth_providers.dart';
+import '../../onboarding/application/onboarding_providers.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
-  const SignInScreen({super.key});
+  const SignInScreen({super.key, this.startWithSignUp = true});
+
+  final bool startWithSignUp;
 
   @override
   ConsumerState<SignInScreen> createState() => _SignInScreenState();
@@ -17,7 +23,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  bool _isSignUp = true;
+  late bool _isSignUp = widget.startWithSignUp;
   bool _busy = false;
 
   @override
@@ -34,12 +40,20 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     final repo = ref.read(authRepositoryProvider);
     try {
       if (_isSignUp) {
+        await expectNewAccount();
         await repo.signUp(name: _name.text.trim(), email: _email.text.trim(), password: _password.text);
+        ref.read(analyticsProvider).signUp();
       } else {
         await repo.signIn(email: _email.text.trim(), password: _password.text);
+        ref.read(analyticsProvider).logIn();
       }
-    } on FirebaseAuthException catch (e) {
-      if (mounted) showSnack(context, e.message ?? 'Sign-in failed');
+      // The sign-in screen is opened with `push`, and go_router's automatic redirect does not move a pushed
+      // screen (see test/app/router_push_redirect_test.dart), so leave explicitly.
+      if (mounted) context.go(Routes.home);
+    } catch (e, st) {
+      if (_isSignUp) await cancelExpectedAccount();
+      logHandledError(e, st);
+      if (mounted) showSnack(context, friendlyError(e, action: _isSignUp ? 'create your account' : 'sign in'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -49,6 +63,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
+      appBar: AppBar(),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -66,6 +81,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     TextFormField(
                       controller: _name,
                       decoration: const InputDecoration(labelText: 'Your name'),
+                      maxLength: 60, // matches firestore.rules
+                      buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
                       textCapitalization: TextCapitalization.words,
                       validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your name' : null,
                     ),
@@ -99,8 +116,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     TextButton(
                       onPressed: () async {
                         if (!_email.text.contains('@')) return showSnack(context, 'Enter your email first');
-                        await ref.read(authRepositoryProvider).sendPasswordReset(_email.text.trim());
-                        if (context.mounted) showSnack(context, 'Password reset email sent');
+                        final sent = await guarded(
+                          context,
+                          () => ref.read(authRepositoryProvider).sendPasswordReset(_email.text.trim()),
+                          action: 'send the reset email',
+                        );
+                        if (sent && context.mounted) showSnack(context, 'Password reset email sent');
                       },
                       child: const Text('Forgot password?'),
                     ),

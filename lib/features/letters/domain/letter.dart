@@ -25,6 +25,8 @@ abstract class Letter with _$Letter {
     @TimestampConverter() DateTime? unlockAt,
     @TimestampConverter() DateTime? createdAt,
     @TimestampConverter() DateTime? openedAt,
+    /// The sealed message the partner left with their invite code.
+    @Default(false) bool fromInvite,
   }) = _Letter;
 
   factory Letter.fromJson(Map<String, dynamic> json) => _$LetterFromJson(json);

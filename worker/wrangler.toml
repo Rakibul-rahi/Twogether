@@ -1,0 +1,43 @@
+# Free Cloudflare Worker that replaces the Firebase Cloud Functions (which need the paid Blaze plan).
+# Setup: see README.md in this folder and docs/ENVIRONMENTS.md.
+#
+# Two environments. The top level is PRODUCTION (`wrangler deploy`). DEV is `[env.dev]` below
+# (`wrangler deploy --env dev`): a separate Worker, `couple-worker-dev`, with its own vars and secrets.
+# Wrangler does NOT inherit vars or triggers into an environment, so dev repeats them.
+name = "couple-worker"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Unlocks due "Open When" letters and purges couples 30 days after unpairing.
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+FIREBASE_PROJECT_ID = "couple-a988a"
+# Fill these in (not secret):
+FIREBASE_CLIENT_EMAIL = ""   # client_email from the service-account JSON
+CLOUDINARY_CLOUD_NAME = ""   # Cloudinary dashboard → Cloud name
+CLOUDINARY_API_KEY = ""      # Cloudinary dashboard → API Key
+
+# Secrets (set with `npx wrangler secret put NAME`, never commit them):
+#   FIREBASE_PRIVATE_KEY   private_key from the service-account JSON
+#   CLOUDINARY_API_SECRET  Cloudinary dashboard → API Secret
+
+# ---------------------------------------------------------------------------------------------
+# DEV: own Firebase project, own Cloudinary folder/account, own secrets. Never point it at prod.
+#   npx wrangler deploy --env dev
+#   npx wrangler secret put FIREBASE_PRIVATE_KEY --env dev
+#   npx wrangler secret put CLOUDINARY_API_SECRET --env dev
+# ---------------------------------------------------------------------------------------------
+[env.dev]
+name = "couple-worker-dev"
+
+[env.dev.triggers]
+crons = ["*/15 * * * *"]
+
+[env.dev.vars]
+FIREBASE_PROJECT_ID = "couple-dev-j9ul6"   # the DEV Firebase project (must never be couple-a988a)
+FIREBASE_CLIENT_EMAIL = "firebase-adminsdk-fbsvc@couple-dev-j9ul6.iam.gserviceaccount.com"   # client_email of the DEV service account (not secret); its private_key is a wrangler secret
+CLOUDINARY_CLOUD_NAME = "ddb4m0rqx"   # shared with prod (PO decision); dev uploads are tagged via MEDIA_TAG below
+CLOUDINARY_API_KEY = "567395168416598"   # API key (not secret); the API secret is a wrangler secret
+MEDIA_TAG = "couple-dev"       # dev uploads are tagged, so they can share the production cloud and be found/deleted by tag

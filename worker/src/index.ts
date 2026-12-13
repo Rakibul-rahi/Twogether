@@ -1,0 +1,342 @@
+import { deletePrefix, destroy, ResourceType, signUpload } from "./cloudinary";
+import { and, Doc, encode, Firestore, where } from "./firestore";
+import { Env, HttpError, verifyIdToken } from "./google";
+import { firstName, notifyUser } from "./push";
+
+/**
+ * The couple app's only server, on Cloudflare's free plan. The app calls it with the user's
+ * Firebase ID token; it checks the caller belongs to the couple before doing anything.
+ *
+ *   POST /notify        { coupleId, event, id? }      push to the partner after an action (incl. quiz, quiz_remind, quiz_answered)
+ *   POST /media/sign    { coupleId, momentId, type }  signature for a direct Cloudinary upload
+ *   POST /media/delete  { coupleId, momentId }        delete a moment's media (author only)
+ *   POST /media/sign    { coupleId, doodleId }          sign an upload into the caller's own doodle folder (image)
+ *   POST /media/delete  { coupleId, doodle: true }      delete the media of the caller's current doodle
+ *   POST /media/sign    { coupleId, albumId, photoId }   same, for an album photo (always an image)
+ *   POST /media/delete  { coupleId, albumId, photoId }   delete an album photo's media (either partner)
+ *   POST /couple/reconnect { code }                   re-open the space of two people who unpaired < 30 days ago
+ *   cron every 15 min                                 unlock due letters, purge ended couples
+ */
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    try {
+      if (request.method !== "POST") throw new HttpError(405, "POST only");
+      const uid = await verifyIdToken(request, env);
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const db = new Firestore(env);
+      const route = new URL(request.url).pathname;
+
+      // Not about a couple the caller already belongs to, so it comes before the membership check.
+      if (route === "/couple/reconnect") return Response.json(await handleReconnect(db, uid, body.code));
+
+      const coupleId = str(body.coupleId, "coupleId");
+      const couple = await requireMember(db, coupleId, uid);
+
+      let result: unknown = { ok: true };
+      if (route === "/notify") await handleNotify(env, db, couple, uid, str(body.event, "event"), body.id);
+      else if (route === "/media/sign") result = await handleSign(env, couple, uid, body);
+      else if (route === "/media/delete") await handleDelete(env, db, coupleId, uid, body);
+      else throw new HttpError(404, "Not found");
+
+      return Response.json(result);
+    } catch (e) {
+      if (e instanceof HttpError) return Response.json({ error: e.message }, { status: e.status });
+      console.error(e);
+      return Response.json({ error: "Internal error" }, { status: 500 });
+    }
+  },
+
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    const db = new Firestore(env);
+    ctx.waitUntil(Promise.all([unlockDueLetters(env, db), purgeEndedCouples(env, db)]).then(() => undefined));
+  },
+};
+
+function str(v: unknown, name: string): string {
+  if (typeof v !== "string" || !v || v.includes("/")) throw new HttpError(400, `Bad ${name}`);
+  return v;
+}
+
+async function requireMember(db: Firestore, coupleId: string, uid: string): Promise<Doc> {
+  const couple = await db.get(`couples/${coupleId}`);
+  const members = (couple?.members as string[] | undefined) ?? [];
+  if (!couple || !members.includes(uid)) throw new HttpError(403, "Not your couple");
+  return couple;
+}
+
+const INVITE_CODE = /^[A-HJ-NP-Z2-9]{6}$/;
+
+/**
+ * Called when someone enters an invite code, before the app creates a brand-new couple. If the two people
+ * (the code's owner and the caller) already had a couple that was unpaired and is still inside its 30-day
+ * grace period, that couple is re-opened, so their moments, letters and answers come back. Entering the
+ * code is the consent: it takes both of them. Anything that doesn't fit answers `reconnected: false` and
+ * the app carries on with the normal pairing (which also produces the usual error messages).
+ *
+ * Everything is checked from the stored documents, and the writes are one atomic commit that fails if any
+ * of the four documents changed since they were read.
+ */
+async function handleReconnect(db: Firestore, uid: string, rawCode: unknown): Promise<{ reconnected: boolean; coupleId?: string }> {
+  const no = { reconnected: false };
+  if (typeof rawCode !== "string" || !INVITE_CODE.test(rawCode)) return no;
+  const code = rawCode;
+
+  const invite = await db.get(`invites/${code}`);
+  const inviterUid = invite?.inviterUid;
+  const expiresAt = invite?.expiresAt;
+  if (!invite || typeof inviterUid !== "string" || inviterUid === uid) return no;
+  if (invite.usedBy || !(expiresAt instanceof Date) || expiresAt.getTime() <= Date.now()) return no;
+
+  const [me, them] = await Promise.all([db.get(`users/${uid}`), db.get(`users/${inviterUid}`)]);
+  if (!me || !them || me.coupleId || them.coupleId) return no; // both must be unpaired right now
+
+  const mine = await db.query("", {
+    from: [{ collectionId: "couples" }],
+    where: where("members", "ARRAY_CONTAINS", uid),
+    limit: 20,
+  });
+  const now = Date.now();
+  const candidates = mine
+    .filter((c) => {
+      const members = c.members as string[] | undefined;
+      const purgeAfter = c.purgeAfter;
+      return (
+        c.status === "ended" &&
+        Array.isArray(members) && members.length === 2 && members.includes(uid) && members.includes(inviterUid) &&
+        purgeAfter instanceof Date && purgeAfter.getTime() > now
+      );
+    })
+    .sort((a, b) => time(b.endedAt) - time(a.endedAt));
+  const couple = candidates[0];
+  if (!couple) return no;
+
+  const exists = (d: Doc) => ({ updateTime: d._updateTime }); // fails the whole commit if it changed since we read it
+  const paired = { coupleId: encode(couple._id) };
+  const clearInvite = ["coupleId", "inviteCode", "inviteExpiresAt", "inviteHasLetter"];
+  await db.commit([
+    // The couple is active again; the unpair bookkeeping fields are dropped (omitted from `fields`, listed in the mask).
+    { update: { name: couple._name, fields: { status: encode("active") } }, updateMask: { fieldPaths: ["status", "endedBy", "endedAt", "purgeAfter"] }, currentDocument: exists(couple) },
+    { update: { name: me._name, fields: paired }, updateMask: { fieldPaths: clearInvite }, currentDocument: exists(me) },
+    { update: { name: them._name, fields: paired }, updateMask: { fieldPaths: clearInvite }, currentDocument: exists(them) },
+    {
+      update: { name: invite._name, fields: { usedBy: encode(uid), coupleId: encode(couple._id) } },
+      updateMask: { fieldPaths: ["usedBy", "coupleId"] },
+      updateTransforms: [{ fieldPath: "usedAt", setToServerValue: "REQUEST_TIME" }],
+      currentDocument: exists(invite),
+    },
+  ]);
+  return { reconnected: true, coupleId: couple._id };
+}
+
+function time(v: unknown): number {
+  return v instanceof Date ? v.getTime() : 0;
+}
+
+function partnerOf(couple: Doc, uid: string): string {
+  return ((couple.members as string[]) ?? []).find((m) => m !== uid) ?? "";
+}
+
+/** Builds the partner's notification from the stored document, so the app can't push arbitrary text. */
+async function handleNotify(env: Env, db: Firestore, couple: Doc, uid: string, event: string, rawId: unknown) {
+  const coupleId = couple._id;
+  const partner = partnerOf(couple, uid);
+  if (!partner) return;
+  const name = await firstName(db, uid);
+  const id = event === "paired" ? "" : str(rawId, "id");
+
+  switch (event) {
+    case "paired":
+      if (couple.status !== "active") return;
+      return notifyUser(env, db, partner, { title: "You're connected 💞", body: `${name} joined your space.` }, { type: "paired" });
+
+    case "tap": {
+      const tap = await db.get(`couples/${coupleId}/taps/${id}`);
+      if (tap?.fromUid !== uid) throw new HttpError(403, "Not your tap");
+      return notifyUser(env, db, partner, { title: "💓", body: `${name} is thinking of you` }, { type: "tap" });
+    }
+
+    case "doodle": {
+      const doodle = await db.get(`couples/${coupleId}/doodles/${uid}`);
+      if (!doodle || doodle.authorId !== uid) throw new HttpError(403, "Not your doodle");
+      return notifyUser(env, db, partner, {
+        title: `${name} sent you a doodle`,
+        body: (doodle.caption as string | null) ?? "It's on your home screen",
+      }, {
+        type: "doodle",
+        imageUrl: String(doodle.mediaUrl ?? ""),
+        caption: (doodle.caption as string | null) ?? "",
+        from: name,
+      }, true);
+    }
+
+    case "quiz": {
+      const session = await db.get(`couples/${coupleId}/quizSessions/${id}`);
+      if (!session || session.invitedBy !== uid || session.revealed === true) throw new HttpError(403, "Not your quiz invite");
+      return notifyUser(env, db, partner, {
+        title: `${name} sent you a quiz`,
+        body: String(session.quizTitle ?? "A quiz for the two of you"),
+      }, { type: "quiz", sessionId: id });
+    }
+
+    case "quiz_remind": {
+      const session = await db.get(`couples/${coupleId}/quizSessions/${id}`);
+      // The rules allow one reminder a day and stamp `remindedAt`; only push right after it was stamped.
+      const stamped = session?.remindedAt instanceof Date ? session.remindedAt.getTime() : 0;
+      if (!session || session.invitedBy !== uid || session.revealed === true || Date.now() - stamped > 2 * 60_000) {
+        throw new HttpError(403, "No reminder to send");
+      }
+      return notifyUser(env, db, partner, {
+        title: `${name} is waiting for your answers`,
+        body: String(session.quizTitle ?? "A quiz for the two of you"),
+      }, { type: "quiz", sessionId: id });
+    }
+
+    case "quiz_answered": {
+      const session = await db.get(`couples/${coupleId}/quizSessions/${id}`);
+      const answeredBy = (session?.answeredBy as string[] | undefined) ?? [];
+      if (!session || !answeredBy.includes(uid)) throw new HttpError(403, "You haven't answered");
+      return notifyUser(env, db, partner, session.revealed === true
+        ? { title: "Your quiz results are ready", body: `See how alike you and ${name} are` }
+        : { title: `${name} answered a quiz`, body: `${String(session.quizTitle ?? "A quiz")}: your turn` },
+      { type: "quiz", sessionId: id });
+    }
+
+    case "moment": {
+      const moment = await db.get(`couples/${coupleId}/moments/${id}`);
+      if (moment?.authorId !== uid) throw new HttpError(403, "Not your moment");
+      return notifyUser(env, db, partner, {
+        title: `${name} shared a moment`,
+        body: (moment.caption as string | null) ?? "Tap to see it 📸",
+      }, { type: "moment", momentId: id });
+    }
+
+    case "letter": {
+      const letter = await db.get(`couples/${coupleId}/letters/${id}`);
+      if (letter?.authorId !== uid || letter.recipientId !== partner) throw new HttpError(403, "Not your letter");
+      return notifyUser(env, db, partner, {
+        title: "You have a new letter 💌",
+        body: `${name}: "${letter.title}"`,
+      }, { type: "letter", letterId: id });
+    }
+
+    case "letter_opened": {
+      const letter = await db.get(`couples/${coupleId}/letters/${id}`);
+      if (letter?.recipientId !== uid || letter.status !== "opened") throw new HttpError(403, "Not opened by you");
+      return notifyUser(env, db, letter.authorId as string, {
+        title: "Your letter was opened 💌",
+        body: `${name} just opened "${letter.title}"`,
+      }, { type: "letter_opened", letterId: id });
+    }
+
+    case "answer": {
+      const question = await db.get(`couples/${coupleId}/questions/${id}`);
+      const answeredBy = (question?.answeredBy as string[] | undefined) ?? [];
+      if (!answeredBy.includes(uid)) throw new HttpError(403, "You haven't answered");
+      return notifyUser(env, db, partner, question!.revealed
+        ? { title: "Answers revealed ✨", body: `See what ${name} said about today's question` }
+        : { title: "Today's question 💭", body: `${name} answered. Your turn!` },
+      { type: "question", dateKey: id });
+    }
+
+    default:
+      throw new HttpError(400, "Unknown event");
+  }
+}
+
+async function handleSign(env: Env, couple: Doc, uid: string, body: Record<string, unknown>) {
+  if (couple.status !== "active") throw new HttpError(403, "Couple is not active");
+  // Doodle: always inside the caller's own folder (the rules pin the same path), image only.
+  if (body.doodleId !== undefined) {
+    const doodleId = str(body.doodleId, "doodleId");
+    if (!/^[A-Za-z0-9]{1,40}$/.test(doodleId)) throw new HttpError(400, "Bad doodleId");
+    return signUpload(env, `couples/${couple._id}/doodles/${uid}/${doodleId}`, "image");
+  }
+  // Album photo. The path must match the mediaPath the Firestore rules require on the photo document.
+  if (body.albumId !== undefined) {
+    const albumId = str(body.albumId, "albumId");
+    const photoId = str(body.photoId, "photoId");
+    return signUpload(env, `couples/${couple._id}/albums/${albumId}/${photoId}`, "image");
+  }
+  const momentId = str(body.momentId, "momentId");
+  const resourceType: ResourceType = body.type === "video" ? "video" : "image";
+  // Must match the storagePath the Firestore rules require on the moment document.
+  return signUpload(env, `couples/${couple._id}/moments/${momentId}/media`, resourceType);
+}
+
+async function handleDelete(env: Env, db: Firestore, coupleId: string, uid: string, body: Record<string, unknown>) {
+  if (body.doodle === true) {
+    // Removes the media of the caller's current doodle (called before it is replaced).
+    const doodle = await db.get(`couples/${coupleId}/doodles/${uid}`);
+    if (!doodle) return;
+    const path = doodle.mediaPath as string;
+    if (!path.startsWith(`couples/${coupleId}/doodles/${uid}/`)) throw new HttpError(403, "Not your doodle");
+    await destroy(env, path, "image");
+    return;
+  }
+  if (body.albumId !== undefined) {
+    // Album photos are shared: either partner (already verified as a member) may delete them.
+    const albumId = str(body.albumId, "albumId");
+    const photoId = str(body.photoId, "photoId");
+    const photo = await db.get(`couples/${coupleId}/albums/${albumId}/photos/${photoId}`);
+    if (!photo) return;
+    const path = photo.mediaPath as string;
+    if (!path.startsWith(`couples/${coupleId}/albums/`)) throw new HttpError(403, "Not an album photo");
+    await destroy(env, path, "image");
+    return;
+  }
+  const moment = await db.get(`couples/${coupleId}/moments/${str(body.momentId, "momentId")}`);
+  if (!moment) return;
+  if (moment.authorId !== uid) throw new HttpError(403, "Not your moment");
+  await destroy(env, moment.storagePath as string, moment.type === "video" ? "video" : "image");
+}
+
+/** Marks date letters whose time has come as unlocked and tells the recipient. */
+async function unlockDueLetters(env: Env, db: Firestore): Promise<void> {
+  const due = await db.query("", {
+    from: [{ collectionId: "letters", allDescendants: true }],
+    where: and(
+      where("status", "EQUAL", "sealed"),
+      where("unlockType", "EQUAL", "date"),
+      where("unlockAt", "LESS_THAN_OR_EQUAL", new Date()),
+    ),
+    limit: 8, // keeps each run inside the free plan's subrequest limit; the rest go next run
+  });
+
+  for (const letter of due) {
+    await db.batchWrite([{
+      update: { name: letter._name, fields: { status: encode("unlocked") } },
+      updateMask: { fieldPaths: ["status"] },
+      updateTransforms: [{ fieldPath: "unlockedAt", setToServerValue: "REQUEST_TIME" }],
+    }]);
+    await notifyUser(env, db, letter.recipientId as string, {
+      title: "A letter just unlocked 💌",
+      body: `"${letter.title}" is ready to open`,
+    }, { type: "letter", letterId: letter._id });
+  }
+}
+
+/** Permanently deletes couples (Firestore + Cloudinary) 30 days after they unpaired. */
+async function purgeEndedCouples(env: Env, db: Firestore): Promise<void> {
+  const ended = await db.query("", {
+    from: [{ collectionId: "couples" }],
+    where: and(where("status", "EQUAL", "ended"), where("purgeAfter", "LESS_THAN_OR_EQUAL", new Date())),
+    limit: 2,
+  });
+
+  for (const couple of ended) {
+    await deletePrefix(env, `couples/${couple._id}/`);
+    // Every document below the couple, any depth, in pages of 400.
+    for (let page = 0; page < 5; page++) {
+      const descendants = await db.query(`couples/${couple._id}`, {
+        from: [{ allDescendants: true }],
+        select: { fields: [{ fieldPath: "__name__" }] },
+        limit: 400,
+      });
+      if (descendants.length === 0) {
+        await db.batchWrite([{ delete: couple._name }]);
+        break;
+      }
+      await db.batchWrite(descendants.map((d) => ({ delete: d._name })));
+    }
+  }
+}

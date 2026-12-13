@@ -33,6 +33,25 @@ android {
         versionName = flutter.versionName
     }
 
+    // Two environments, each with its own Firebase project (see docs/ENVIRONMENTS.md).
+    // The Google Services plugin picks android/app/src/<flavor>/google-services.json, and there is
+    // deliberately NO file at android/app/google-services.json, so a flavor without its own file fails the
+    // build instead of silently using another project's.
+    flavorDimensions += "env"
+    productFlavors {
+        create("prod") {
+            dimension = "env"
+            manifestPlaceholders["appName"] = "Twogether"
+        }
+        create("dev") {
+            dimension = "env"
+            // Dev switched to the final id first; prod follows once its Firebase app is registered (PO approval).
+            applicationId = "com.twogether.app.dev"
+            versionNameSuffix = "-dev"
+            manifestPlaceholders["appName"] = "Twogether Dev"
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
@@ -50,4 +69,11 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // DoodleMessagingService.kt extends the Firebase plugin's service. Same BoM version as firebase_core
+    // (android/gradle.properties there), so it resolves to the library the plugin already uses.
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-messaging")
 }
