@@ -1,6 +1,15 @@
 import { Env, googleAccessToken } from "./google";
 import { encode, Firestore } from "./firestore";
 
+export interface PushOptions {
+  /** Android gets a data-only message (title/body travel in `data`) so the app can act even when closed. */
+  dataOnlyOnAndroid?: boolean;
+  /** Notifications with the same key replace each other (in the tray, and while the phone is offline). */
+  collapse?: string;
+  /** Drop the push if it can't be delivered within this time (a ring that arrives late is worse than none). */
+  ttlSeconds?: number;
+}
+
 /** Sends a push to the user's most recently used devices and prunes tokens FCM reports as dead. */
 export async function notifyUser(
   env: Env,
@@ -8,11 +17,9 @@ export async function notifyUser(
   uid: string,
   notification: { title: string; body: string },
   data: Record<string, string> = {},
-  /** Android gets a data-only message (title/body travel in `data`) so the app can act even when closed. */
-  dataOnlyOnAndroid = false,
-  /** Notifications with the same key replace each other (in the tray, and while the phone is offline). */
-  collapse?: string,
+  opts: PushOptions = {},
 ): Promise<void> {
+  const { dataOnlyOnAndroid = false, collapse, ttlSeconds } = opts;
   // Devices live in users/{uid}/devices/{token}, private to the user. The legacy `fcmTokens`
   // array on the user document is still read until every install has migrated.
   const [devices, user] = await Promise.all([
@@ -38,7 +45,7 @@ export async function notifyUser(
       method: "POST",
       headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        message: dataOnlyOnAndroid
+        message: withTtl(dataOnlyOnAndroid
           ? {
               token,
               data: { ...data, title: notification.title, body: notification.body },
@@ -56,7 +63,7 @@ export async function notifyUser(
               apns: collapse
                 ? { headers: { "apns-collapse-id": collapse }, payload: { aps: { sound: "default" } } }
                 : { payload: { aps: { sound: "default" } } },
-            },
+            }, ttlSeconds),
       }),
     });
     if (!res.ok) {
@@ -84,6 +91,18 @@ export async function notifyUser(
     });
   }
   await db.batchWrite(writes);
+}
+
+type FcmMessage = { android: Record<string, unknown>; apns: { headers?: Record<string, string> } & Record<string, unknown> } & Record<string, unknown>;
+
+/** Adds an expiry: FCM's `ttl` for Android, `apns-expiration` (a Unix time) for iOS. */
+function withTtl(message: FcmMessage, ttlSeconds?: number): FcmMessage {
+  if (ttlSeconds === undefined) return message;
+  return {
+    ...message,
+    android: { ...message.android, ttl: `${ttlSeconds}s` },
+    apns: { ...message.apns, headers: { ...message.apns.headers, "apns-expiration": String(Math.floor(Date.now() / 1000) + ttlSeconds) } },
+  };
 }
 
 export async function firstName(db: Firestore, uid: string): Promise<string> {

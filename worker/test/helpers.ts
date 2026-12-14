@@ -73,6 +73,16 @@ export class FakeBackend {
   commitError: number | null = null;
   /** The next N token exchanges fail with a 500. */
   oauthFailures = 0;
+  /** What Cloudflare's TURN credential endpoint answers. */
+  turn: { status: number; body: unknown } = {
+    status: 201,
+    body: {
+      iceServers: [
+        { urls: ["stun:stun.cloudflare.com:3478"] },
+        { urls: ["turn:turn.cloudflare.com:3478?transport=udp"], username: "u1", credential: "c1" },
+      ],
+    },
+  };
 
   set(path: string, fields: Fields): this {
     this.docs.set(path, fields);
@@ -143,6 +153,7 @@ export class FakeBackend {
     }
 
     if (url.startsWith("https://api.cloudinary.com/")) return this.json({ result: "ok" });
+    if (url.startsWith("https://rtc.live.cloudflare.com/")) return this.json(this.turn.body, this.turn.status);
 
     if (url.startsWith(FS) || url.startsWith(`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents:batchWrite`)) {
       if (this.firestoreError) return new Response("boom", { status: this.firestoreError });

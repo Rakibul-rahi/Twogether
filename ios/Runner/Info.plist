@@ -74,9 +74,9 @@
 	<key>GOOGLE_ANALYTICS_REGISTRATION_WITH_AD_NETWORK_ENABLED</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Take photos and videos to share moments with your partner.</string>
+	<string>Take photos and videos to share moments with your partner, and show your face on video calls.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Record sound for video moments and voice notes.</string>
+	<string>Talk to your partner on calls, and record sound for video moments.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose photos to share with your partner.</string>
 	<key>NSFaceIDUsageDescription</key>

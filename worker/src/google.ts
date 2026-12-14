@@ -9,6 +9,9 @@ export interface Env {
   CLOUDINARY_API_SECRET: string;
   /** Optional. Added as a signed Cloudinary tag on every upload, so one cloud can be shared by dev and prod. */
   MEDIA_TAG?: string;
+  /** Cloudflare Realtime TURN key (both secrets). Without them calls get STUN only: no relay when a direct path fails. */
+  TURN_KEY_ID?: string;
+  TURN_KEY_API_TOKEN?: string;
 }
 
 const SCOPES = [

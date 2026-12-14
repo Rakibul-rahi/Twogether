@@ -17,6 +17,7 @@ rules_version = '2';
 //     taps/{id}                                   "thinking of you" pings
 //     messages/{id}                               chat messages (immutable; the author can delete)
 //     chatState/{uid}                             when each person last read the chat, and mute
+//     calls/{id}                                  1:1 audio/video call: signalling, then the call log
 //     quizSessions/{id}                           a quiz sent to the partner (answers hidden until you answered too)
 //       answers/{uid}                             one person's answers
 // quizzes/{id}                                  quiz content published for every couple (read-only)
@@ -465,6 +466,65 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['lastReadAt', 'muted'])
           && (!changed().hasAny(['lastReadAt']) || request.resource.data.lastReadAt == request.time)
           && (!changed().hasAny(['muted']) || request.resource.data.muted is bool);
+        allow delete: if false;
+      }
+
+      // Calls: one document per 1:1 audio/video call. It carries the WebRTC signalling (the caller's
+      // SDP offer and the callee's answer, each side's ICE candidates) and stays afterwards as the call
+      // log, so it is never deleted by a client. Lifecycle:
+      //   ringing ─callee─▶ accepted ─either─▶ ended
+      //   ringing ─callee─▶ declined | busy        ringing ─caller─▶ cancelled | missed (45 s timeout)
+      // The Worker (admin) may also end a ringing call as busy or missed. Each side writes only its own
+      // signalling fields; the caller may send a new offer (ICE restart) and the callee a new answer.
+      match /calls/{callId} {
+        function call() { return request.resource.data; }
+        function isCaller() { return resource.data.callerId == uid(); }
+        function isCallee() { return resource.data.calleeId == uid(); }
+        function sdpOk(v) { return isStr(v, 1, 20000); }
+        function candidatesOk(v) { return v is list && v.size() <= 60; }
+        function endedNow() { return call().endedAt == request.time && call().endedBy == uid(); }
+        allow read: if isActiveMember(cid);
+        allow create: if isActiveMember(cid)
+          && callId.matches('[A-Za-z0-9]{1,40}')
+          && call().keys().hasOnly(['callerId', 'calleeId', 'type', 'status', 'offer', 'callerCandidates', 'createdAt'])
+          && call().keys().hasAll(['callerId', 'calleeId', 'type', 'status', 'offer', 'createdAt'])
+          && call().callerId == uid()
+          && call().calleeId != uid()
+          && call().calleeId in coupleDoc(cid).members
+          && call().type in ['audio', 'video']
+          && call().status == 'ringing'
+          && sdpOk(call().offer)
+          && candidatesOk(call().get('callerCandidates', []))
+          && call().createdAt == request.time;
+        allow update: if isActiveMember(cid) && (
+          // caller: more candidates, or a new offer, while the call is ringing or live
+          (isCaller() && resource.data.status in ['ringing', 'accepted']
+            && onlyChanges(['offer', 'callerCandidates'])
+            && sdpOk(call().offer)
+            && candidatesOk(call().get('callerCandidates', [])))
+          // callee picks up, with the answer
+          || (isCallee() && resource.data.status == 'ringing' && call().status == 'accepted'
+            && onlyChanges(['status', 'answer', 'answeredAt', 'calleeCandidates'])
+            && sdpOk(call().answer)
+            && call().answeredAt == request.time
+            && candidatesOk(call().get('calleeCandidates', [])))
+          // callee: more candidates, or a new answer, during the call
+          || (isCallee() && resource.data.status == 'accepted'
+            && onlyChanges(['answer', 'calleeCandidates'])
+            && sdpOk(call().answer)
+            && candidatesOk(call().get('calleeCandidates', [])))
+          // a ringing call ends without being answered
+          || (resource.data.status == 'ringing'
+            && ((isCallee() && call().status in ['declined', 'busy'])
+                || (isCaller() && call().status in ['cancelled', 'missed']))
+            && onlyChanges(['status', 'endedAt', 'endedBy'])
+            && endedNow())
+          // either partner hangs up a call that was answered
+          || (resource.data.status == 'accepted' && call().status == 'ended'
+            && onlyChanges(['status', 'endedAt', 'endedBy', 'endReason'])
+            && endedNow()
+            && call().endReason in ['hangup', 'network', 'error'])
+        );
         allow delete: if false;
       }
 

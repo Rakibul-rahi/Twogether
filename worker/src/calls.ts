@@ -1,0 +1,197 @@
+import { and, Doc, encode, Firestore, where } from "./firestore";
+import { Env, HttpError } from "./google";
+import { firstName, notifyUser } from "./push";
+
+/**
+ * Voice and video calls (docs/VIDEO_CALLS_PLAN.md). Media goes phone to phone over WebRTC; the call
+ * document in couples/{cid}/calls/{id} carries the signalling and is guarded by the Firestore rules.
+ * The Worker only does what the clients can't:
+ *   - hand out short-lived Cloudflare TURN credentials (the key is a secret),
+ *   - ring the partner's phone while their app is closed (push text built here, from the stored call),
+ *   - tell the partner about a call they missed,
+ *   - close calls left ringing by a caller whose app died (cron).
+ */
+
+/** How long a phone rings. The caller's app gives up after this and marks the call missed. */
+export const RING_SECONDS = 45;
+/** A ring request has to follow the call's creation closely, so an old call can't be re-rung later. */
+const RING_WINDOW_MS = 60_000;
+/** The "missed call" notice is only sent right after the caller ended the call. */
+const MISSED_WINDOW_MS = 2 * 60_000;
+/** The cron closes calls still ringing this long after they started (well past the caller's own timeout). */
+const ABANDONED_AFTER_MS = 2 * 60_000;
+/** Past this, an abandoned call is closed without a push: nobody wants a "missed call" from hours ago. */
+const STALE_PUSH_MS = 60 * 60_000;
+/** TURN credentials outlive any realistic call; the app fetches new ones for every call. */
+const TURN_TTL_SECONDS = 4 * 3600;
+const STUN_ONLY = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] }];
+const CALL_ID = /^[A-Za-z0-9]{1,40}$/;
+
+type CallType = "audio" | "video";
+
+function callIdOf(v: unknown): string {
+  if (typeof v !== "string" || !CALL_ID.test(v)) throw new HttpError(400, "Bad callId");
+  return v;
+}
+
+function ms(v: unknown): number {
+  return v instanceof Date ? v.getTime() : 0;
+}
+
+function typeOf(call: Doc): CallType {
+  return call.type === "video" ? "video" : "audio";
+}
+
+function requireActive(couple: Doc): void {
+  if (couple.status !== "active") throw new HttpError(403, "Couple is not active");
+}
+
+/** Loads a call of this couple that the requester started, to the other member. */
+async function ownCall(db: Firestore, couple: Doc, uid: string, rawCallId: unknown): Promise<Doc> {
+  const callId = callIdOf(rawCallId);
+  const call = await db.get(`couples/${couple._id}/calls/${callId}`);
+  const members = (couple.members as string[] | undefined) ?? [];
+  if (!call || call.callerId !== uid || call.calleeId === uid || !members.includes(call.calleeId as string)) {
+    throw new HttpError(403, "Not your call");
+  }
+  return call;
+}
+
+/** ICE servers for one call: Cloudflare STUN + TURN with short-lived credentials, straight into RTCPeerConnection. */
+export async function iceServers(env: Env, couple: Doc): Promise<{ iceServers: unknown[]; relay: boolean }> {
+  requireActive(couple);
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) {
+    // Calls still work on most networks; the ones that need a relay will fail to connect.
+    console.warn("TURN is not configured: handing out STUN only");
+    return { iceServers: STUN_ONLY, relay: false };
+  }
+  const res = await fetch(
+    `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(env.TURN_KEY_ID)}/credentials/generate-ice-servers`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ ttl: TURN_TTL_SECONDS }),
+    },
+  );
+  if (!res.ok) {
+    console.error(`Cloudflare TURN refused credentials: ${res.status} ${(await res.text()).slice(0, 200)}`);
+    throw new HttpError(502, "Call servers unavailable");
+  }
+  const body = (await res.json().catch(() => ({}))) as { iceServers?: unknown };
+  if (!Array.isArray(body.iceServers) || body.iceServers.length === 0) {
+    console.error("Cloudflare TURN answered without iceServers");
+    throw new HttpError(502, "Call servers unavailable");
+  }
+  return { iceServers: body.iceServers, relay: true };
+}
+
+/**
+ * Rings the partner's phone for a call the requester just created. If both partners called each other
+ * at the same moment, only the earlier call rings and the later one is closed as busy (the apps then
+ * show the earlier one as an incoming call on one side and an outgoing call on the other).
+ */
+export async function ringCall(
+  env: Env, db: Firestore, couple: Doc, uid: string, rawCallId: unknown,
+): Promise<{ rang: boolean; status: string }> {
+  requireActive(couple);
+  const call = await ownCall(db, couple, uid, rawCallId);
+  // Already answered, declined or cancelled: nothing to ring, and the app learns the status.
+  if (call.status !== "ringing") return { rang: false, status: String(call.status) };
+  const createdAt = ms(call.createdAt);
+  if (Date.now() - createdAt > RING_WINDOW_MS) throw new HttpError(403, "Too late to ring this call");
+
+  const ringing = await db.query(`couples/${couple._id}`, {
+    from: [{ collectionId: "calls" }],
+    where: where("status", "EQUAL", "ringing"),
+    limit: 5,
+  });
+  const earlier = ringing.find((c) =>
+    c._id !== call._id &&
+    Date.now() - ms(c.createdAt) <= RING_WINDOW_MS &&
+    (ms(c.createdAt) < createdAt || (ms(c.createdAt) === createdAt && c._id < call._id)));
+  if (earlier) {
+    try {
+      await db.commit([{
+        update: { name: call._name, fields: { status: encode("busy") } },
+        updateMask: { fieldPaths: ["status"] },
+        updateTransforms: [{ fieldPath: "endedAt", setToServerValue: "REQUEST_TIME" }],
+        currentDocument: { updateTime: call._updateTime }, // unless the call changed meanwhile
+      }]);
+    } catch {
+      // The call changed between our read and write (e.g. the caller already cancelled it).
+      const now = await db.get(`couples/${couple._id}/calls/${call._id}`);
+      return { rang: false, status: String(now?.status ?? "unknown") };
+    }
+    return { rang: false, status: "busy" };
+  }
+
+  const name = await firstName(db, uid);
+  const type = typeOf(call);
+  await notifyUser(env, db, call.calleeId as string, {
+    title: name,
+    body: type === "video" ? "Incoming video call" : "Incoming voice call",
+  }, {
+    type: "call",
+    callId: call._id,
+    callType: type,
+    callerName: name,
+    // Lets the app ignore a ring that reached it after the call stopped ringing.
+    createdAt: String(createdAt),
+  }, { dataOnlyOnAndroid: true, ttlSeconds: RING_SECONDS });
+  return { rang: true, status: "ringing" };
+}
+
+/**
+ * The caller hung up before anyone answered (cancelled) or gave up after the ring timeout (missed). Either
+ * way the partner's phone has to stop ringing and they should see a missed call; one push does both.
+ */
+export async function callCancelled(env: Env, db: Firestore, couple: Doc, uid: string, rawCallId: unknown): Promise<void> {
+  requireActive(couple);
+  const call = await ownCall(db, couple, uid, rawCallId);
+  if (call.status !== "cancelled" && call.status !== "missed") throw new HttpError(409, "Call was not cancelled");
+  if (Date.now() - ms(call.endedAt) > MISSED_WINDOW_MS) throw new HttpError(403, "Too late to announce this call");
+  await sendMissed(env, db, call, await firstName(db, uid));
+}
+
+function sendMissed(env: Env, db: Firestore, call: Doc, callerName: string): Promise<void> {
+  const type = typeOf(call);
+  return notifyUser(env, db, call.calleeId as string, {
+    title: callerName,
+    body: type === "video" ? "Missed video call" : "Missed voice call",
+  }, { type: "call_missed", callId: call._id, callType: type }, { dataOnlyOnAndroid: true });
+}
+
+/**
+ * Cron: closes calls still ringing long after they started (the caller's app died or lost its network
+ * before its own timeout), and tells the partner they missed it if that was recent.
+ */
+export async function sweepAbandonedCalls(env: Env, db: Firestore): Promise<void> {
+  const abandoned = await db.query("", {
+    from: [{ collectionId: "calls", allDescendants: true }],
+    where: and(
+      where("status", "EQUAL", "ringing"),
+      where("createdAt", "LESS_THAN", new Date(Date.now() - ABANDONED_AFTER_MS)),
+    ),
+    limit: 8, // keeps each run inside the free plan's subrequest limit; the rest go next run
+  });
+
+  for (const call of abandoned) {
+    try {
+      await db.commit([{
+        update: { name: call._name, fields: { status: encode("missed") } },
+        updateMask: { fieldPaths: ["status"] },
+        updateTransforms: [{ fieldPath: "endedAt", setToServerValue: "REQUEST_TIME" }],
+        currentDocument: { updateTime: call._updateTime }, // answered or ended meanwhile: leave it alone
+      }]);
+    } catch {
+      continue;
+    }
+    if (Date.now() - ms(call.createdAt) > STALE_PUSH_MS) continue;
+    // .../documents/couples/{cid}/calls/{id}
+    const parts = call._name.split("/");
+    const coupleId = parts[parts.length - 3];
+    const couple = await db.get(`couples/${coupleId}`);
+    if (couple?.status !== "active") continue;
+    await sendMissed(env, db, call, await firstName(db, call.callerId as string));
+  }
+}

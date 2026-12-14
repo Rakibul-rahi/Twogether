@@ -11,6 +11,7 @@ The app's only server, on **Cloudflare Workers' free plan**. It replaces the Fir
 | Chat message push | `POST /notify {event: "message", id}`: text preview built from the stored message, replaces itself in the tray, skipped when the partner muted chat |
 | Date letters unlocking | Cron every 15 min: marks due letters `unlocked` and notifies the recipient |
 | Purge 30 days after unpairing | Same cron: deletes the couple's Firestore documents and Cloudinary folder |
+| Calls | `POST /calls/ice-servers` (TURN credentials), `POST /calls/ring`, `POST /calls/cancel`; the cron closes calls left ringing. TURN needs the `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` secrets (STUN only without them) |
 
 Every request carries the user's Firebase ID token, and the Worker checks that the caller belongs to the couple.
 

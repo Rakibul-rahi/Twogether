@@ -20,6 +20,9 @@
 - `lib/firebase_options_dev.dart`: **placeholder** that throws until step 2 below overwrites it. A dev build shows "Firebase is not configured" until then.
 - `.firebaserc`: alias `prod` only (no dev alias until the dev project exists).
 
+## Calls deploy to dev, 2026-12-14 (PO approved, checkpoint A)
+From branch `feature/calls`: `firestore.rules` with the `calls` collection and the new collection-group index `calls (status, createdAt)` released to `couple-dev-j9ul6` (`firebase deploy --only firestore --project dev`, dry run first), and the dev Worker redeployed (`bd8f52e9-1399-4709-aa0d-1a13ed70e9c9`): `/calls/ice-servers`, `/calls/ring`, `/calls/cancel`, and the cron's abandoned-call sweep. No TURN secrets (PO decision: STUN only for now), so `/calls/ice-servers` answers STUN only. Verified: the rules compile on the real service; the three call endpoints answer 401 without a token or with a forged one, GET answers 405. Not verified: any call between real accounts or devices (that is checkpoint A on two phones). Prod untouched.
+
 ## Chat deploy to dev, 2026-12-14 (PO approved)
 `firestore.rules` with `messages` and `chatState` released to `couple-dev-j9ul6` (no index change), and the dev Worker redeployed (`c4988239-4f53-4171-9a2e-cef6190725c4`): `/media/sign` and `/media/delete` with `messageId`, `/notify` event `message`. Prod untouched. Not yet exercised on devices (see `docs/CHAT_QA_CHECKLIST.md`). Later the same day the dev Worker was redeployed (`c84c2ea2-d038-4e6b-b5fb-2f9f698e8c6b`) for the doodle-push fix: the data key `from` (reserved by FCM, which refused every doodle push) became `fromName`, and refused pushes are now logged. Prod untouched: any prod Worker deploy must include this fix.
 
