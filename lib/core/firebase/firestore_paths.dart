@@ -20,6 +20,11 @@ abstract final class FirestorePaths {
   static String answer(String coupleId, String dateKey, String uid) =>
       'couples/$coupleId/questions/$dateKey/answers/$uid';
   static String taps(String coupleId) => 'couples/$coupleId/taps';
+  static String messages(String coupleId) => 'couples/$coupleId/messages';
+  static String message(String coupleId, String messageId) => 'couples/$coupleId/messages/$messageId';
+  static String chatState(String coupleId, String uid) => 'couples/$coupleId/chatState/$uid';
+  static String chatMedia(String coupleId, String authorUid, String messageId) =>
+      'couples/$coupleId/chat/$authorUid/$messageId';
   static String quizSessions(String coupleId) => 'couples/$coupleId/quizSessions';
   static String quizSession(String coupleId, String sessionId) => 'couples/$coupleId/quizSessions/$sessionId';
   static String quizAnswers(String coupleId, String sessionId, String uid) =>

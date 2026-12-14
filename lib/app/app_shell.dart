@@ -5,10 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import '../core/analytics/analytics.dart';
 import '../core/notifications/love_alert.dart';
 import '../core/utils/clock.dart';
+import '../core/widgets/soft_banner.dart';
 import '../core/notifications/push_service.dart';
 import '../features/couple/application/couple_providers.dart';
 import '../features/love/application/love_providers.dart';
 import '../features/love/presentation/love_banner.dart';
+import '../features/chat/application/chat_providers.dart';
+import '../features/chat/domain/chat_announce.dart';
+import '../features/chat/domain/chat_unread.dart';
 import '../features/quiz/application/quiz_providers.dart';
 import '../features/quiz/presentation/widgets/quiz_invite_banner.dart';
 import '../features/home_widget/home_widget_sync.dart';
@@ -21,6 +25,9 @@ class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.shell});
 
   final StatefulNavigationShell shell;
+
+  /// Where the Chat tab is in the bar.
+  static const _chatIndex = 2;
 
   /// Fixed names for analytics, in tab order. Never user content.
   static const _screenNames = [
@@ -38,6 +45,8 @@ class AppShell extends ConsumerWidget {
     ref.watch(presenceHeartbeatProvider);
     ref.watch(homeWidgetSyncProvider);
     ref.watch(notificationRoutingProvider);
+    // Banners name the partner: keep their first name loaded (rebuilds only if the name itself changes).
+    ref.watch(partnerProfileProvider.select((p) => p.value?.firstName));
 
     // A quiz invite from the partner while the app is open: a soft banner. The first load is skipped so
     // invites that were already waiting don't pop up every time the app starts.
@@ -63,6 +72,34 @@ class AppShell extends ConsumerWidget {
       );
     });
 
+    // A chat message from the partner while the app is open and Chat is not the tab on screen: a soft banner.
+    // The first load, muted chat, and messages that are not new (older ones refilling the page) are skipped.
+    ref.listen(chatHeadProvider, (prev, next) {
+      final uid = ref.read(currentUidProvider);
+      if (uid == null || prev == null || !prev.hasValue || !next.hasValue) {
+        return;
+      }
+      if (shell.currentIndex == _chatIndex || ref.read(chatMutedProvider)) {
+        return;
+      }
+      final fresh = newIncomingMessages(
+        prev.requireValue,
+        next.requireValue,
+        myUid: uid,
+        now: DateTime.now(),
+      );
+      if (fresh.isEmpty) return;
+      final name =
+          ref.read(partnerProfileProvider).value?.firstName ?? 'Your partner';
+      showSoftBanner(
+        context,
+        icon: Icons.chat_bubble_rounded,
+        title: fresh.length == 1 ? name : '$name sent ${fresh.length} messages',
+        subtitle: chatPreview(fresh.first),
+        onTap: () => context.go(Routes.chat),
+      );
+    });
+
     // Love from the partner while the app is open: heartbeat + sound, and a banner for 5 seconds.
     ref.listen(incomingTapProvider, (_, next) {
       if (!next.hasValue) return;
@@ -71,6 +108,12 @@ class AppShell extends ConsumerWidget {
       playLoveAlert();
       showLoveBanner(context, ref.read(loveMessagesProvider).next(name));
     });
+
+    // The unread badge on the Chat tab. It is hidden while Chat is the tab on screen (reading clears it anyway).
+    final unread = ref.watch(chatUnreadProvider);
+    final unreadOnTab = shell.currentIndex == _chatIndex
+        ? ChatUnread.none
+        : unread;
 
     return Scaffold(
       body: shell,
@@ -82,28 +125,28 @@ class AppShell extends ConsumerWidget {
           }
           shell.goBranch(i, initialLocation: i == shell.currentIndex);
         },
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.favorite_border),
             selectedIcon: Icon(Icons.favorite),
             label: 'Home',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.photo_library_outlined),
             selectedIcon: Icon(Icons.photo_library),
             label: 'Moments',
           ),
           NavigationDestination(
-            icon: Icon(Icons.chat_bubble_outline),
-            selectedIcon: Icon(Icons.chat_bubble),
+            icon: _ChatTabIcon(Icons.chat_bubble_outline, unread: unreadOnTab),
+            selectedIcon: _ChatTabIcon(Icons.chat_bubble, unread: unreadOnTab),
             label: 'Chat',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.auto_stories_outlined),
             selectedIcon: Icon(Icons.auto_stories),
             label: 'Memories',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.people_outline),
             selectedIcon: Icon(Icons.people),
             label: 'Together',
@@ -112,4 +155,22 @@ class AppShell extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The Chat tab's icon with a small count on it when there are unread messages ("30+" when the page is full of them).
+class _ChatTabIcon extends StatelessWidget {
+  const _ChatTabIcon(this.icon, {required this.unread});
+
+  final IconData icon;
+  final ChatUnread unread;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: unread.hasUnread ? 'Chat, ${unread.label} unread messages' : null,
+    child: Badge(
+      isLabelVisible: unread.hasUnread,
+      label: Text(unread.label),
+      child: Icon(icon),
+    ),
+  );
 }

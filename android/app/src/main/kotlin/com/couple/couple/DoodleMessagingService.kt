@@ -28,7 +28,7 @@ class DoodleMessagingService : FlutterFirebaseMessagingService() {
         if (data["type"] != "doodle") return
         val imageUrl = data["imageUrl"].orEmpty()
         val caption = data["caption"].orEmpty()
-        val from = data["from"].orEmpty()
+        val from = data["fromName"].orEmpty()
         try {
             updateWidget(imageUrl, caption, from)
         } catch (_: Exception) {

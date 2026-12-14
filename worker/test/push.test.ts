@@ -114,6 +114,19 @@ describe("notifyUser: pruning dead tokens", () => {
     await send();
     expect(backend.writes()).toHaveLength(0);
   });
+
+  it("logs a push FCM refuses (e.g. a reserved data key), without the device token", async () => {
+    device("secret-token", 1);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { Firestore } = await import("../src/firestore");
+    const { notifyUser } = await import("../src/push");
+    await notifyUser(env, new Firestore(env), "bob", msg, { type: "doodle", from: "Alice" }, true);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(String(log.mock.calls[0][0])).toContain('"doodle" push: 400');
+    expect(String(log.mock.calls[0][0])).not.toContain("secret-token");
+    expect(backend.writes()).toHaveLength(0); // the token is fine; the message was wrong
+    log.mockRestore();
+  });
 });
 
 describe("googleAccessToken", () => {

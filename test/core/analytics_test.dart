@@ -34,6 +34,9 @@ void main() {
       ..quizInvited()
       ..quizAnswered()
       ..quizReminded()
+      ..messageSent(kind: 'photo')
+      ..messageUnsent()
+      ..chatMuted(muted: true)
       ..letterSent(unlockType: 'date')
       ..letterOpened();
     List<Object?> ev(String name, [Map<String, Object>? params]) => [name, params];
@@ -56,6 +59,9 @@ void main() {
       ev('quiz_invited'),
       ev('quiz_answered'),
       ev('quiz_reminded'),
+      ev('message_sent', {'kind': 'photo'}),
+      ev('message_unsent'),
+      ev('chat_muted', {'muted': 1}),
       ev('letter_sent', {'unlock_type': 'date'}),
       ev('letter_opened'),
     ]);

@@ -10,6 +10,8 @@ export async function notifyUser(
   data: Record<string, string> = {},
   /** Android gets a data-only message (title/body travel in `data`) so the app can act even when closed. */
   dataOnlyOnAndroid = false,
+  /** Notifications with the same key replace each other (in the tray, and while the phone is offline). */
+  collapse?: string,
 ): Promise<void> {
   // Devices live in users/{uid}/devices/{token}, private to the user. The legacy `fcmTokens`
   // array on the user document is still read until every install has migrated.
@@ -48,15 +50,22 @@ export async function notifyUser(
               token,
               notification,
               data,
-              android: { priority: "HIGH" },
-              apns: { payload: { aps: { sound: "default" } } },
+              android: collapse
+                ? { priority: "HIGH", collapse_key: collapse, notification: { tag: collapse } }
+                : { priority: "HIGH" },
+              apns: collapse
+                ? { headers: { "apns-collapse-id": collapse }, payload: { aps: { sound: "default" } } }
+                : { payload: { aps: { sound: "default" } } },
             },
       }),
     });
-    if (res.status === 404 || res.status === 400) {
+    if (!res.ok) {
       const text = await res.text();
       // Only drop tokens FCM says are gone or malformed, not ones that failed for another reason.
-      if (text.includes("UNREGISTERED") || /registration token/i.test(text)) dead.push(token);
+      const gone = (res.status === 404 || res.status === 400) && (text.includes("UNREGISTERED") || /registration token/i.test(text));
+      if (gone) dead.push(token);
+      // Anything else is a push that never arrives: say so in the Worker log (no token, no message text).
+      else console.error(`FCM refused a "${data.type ?? "?"}" push: ${res.status} ${text.slice(0, 300)}`);
     }
   }
 

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../features/quiz/domain/quiz_scoring.dart';
 import 'app_colors.dart';
+import 'contrast.dart';
 import 'app_theme.dart';
 import 'mood_theme.dart';
 
@@ -161,9 +162,5 @@ class QuizTheme {
   static const differIcon = Icons.compare_arrows_rounded;
 
   /// Contrast ratio between two colours (WCAG), exposed for tests and for choosing readable text.
-  static double contrast(Color a, Color b) {
-    final la = a.computeLuminance(), lb = b.computeLuminance();
-    final hi = la > lb ? la : lb, lo = la > lb ? lb : la;
-    return (hi + 0.05) / (lo + 0.05);
-  }
+  static double contrast(Color a, Color b) => contrastRatio(a, b);
 }

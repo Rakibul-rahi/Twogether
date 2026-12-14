@@ -83,7 +83,7 @@ void main() {
             pushSetupProvider.overrideWith((ref) {}),
             presenceHeartbeatProvider.overrideWith((ref) {}),
             homeWidgetSyncProvider.overrideWith((ref) {}),
-          notificationRoutingProvider.overrideWith((ref) {}),
+            notificationRoutingProvider.overrideWith((ref) {}),
             currentUidProvider.overrideWithValue(null),
             currentCoupleIdProvider.overrideWithValue(null),
             clockProvider.overrideWith(
@@ -141,12 +141,22 @@ void main() {
   });
 
   group('Chat tab', () {
-    testWidgets('says it is coming soon', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(theme: AppTheme.light(), home: const ChatScreen()),
-      );
-      expect(find.text('Chat is coming soon'), findsOneWidget);
-    });
+    testWidgets(
+      'is the real chat now: someone who is not paired is told what it is for',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [accessProvider.overrideWith((ref) => Access.signedIn)],
+            child: MaterialApp(
+              theme: AppTheme.light(),
+              home: const ChatScreen(),
+            ),
+          ),
+        );
+        expect(find.text('Chat with your partner'), findsOneWidget);
+        expect(find.text('Chat is coming soon'), findsNothing);
+      },
+    );
   });
 
   group('Memories tab', () {

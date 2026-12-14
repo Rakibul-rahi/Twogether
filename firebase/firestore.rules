@@ -15,6 +15,8 @@ rules_version = '2';
 //     questions/{dateKey}                         daily question; answeredBy / revealed kept by the answering clients
 //       answers/{uid}                             partner's answer readable only after you answered too
 //     taps/{id}                                   "thinking of you" pings
+//     messages/{id}                               chat messages (immutable; the author can delete)
+//     chatState/{uid}                             when each person last read the chat, and mute
 //     quizSessions/{id}                           a quiz sent to the partner (answers hidden until you answered too)
 //       answers/{uid}                             one person's answers
 // quizzes/{id}                                  quiz content published for every couple (read-only)
@@ -419,6 +421,51 @@ service cloud.firestore {
           && request.resource.data.fromUid == uid()
           && request.resource.data.createdAt == request.time;
         allow update, delete: if false;
+      }
+
+      // Chat: messages between the two partners. Immutable once sent; only the author can delete one
+      // (unsend: the message just disappears for both). A photo's file is on Cloudinary under
+      // couples/{cid}/chat/{authorUid}/{messageId}, so its message id is pinned to the media path.
+      match /messages/{messageId} {
+        function msg() { return request.resource.data; }
+        allow read: if isActiveMember(cid);
+        allow create: if isActiveMember(cid)
+          && msg().keys().hasOnly(['authorId', 'kind', 'text', 'mediaPath', 'mediaUrl', 'width', 'height', 'createdAt'])
+          && msg().authorId == uid()
+          && msg().createdAt == request.time
+          && (
+            (msg().kind == 'text'
+              && msg().keys().hasOnly(['authorId', 'kind', 'text', 'createdAt'])
+              && isStr(msg().text, 1, 2000)
+              && msg().text.matches('(?s).*[^[:space:]].*'))
+            || (msg().kind == 'photo'
+              && msg().keys().hasOnly(['authorId', 'kind', 'mediaPath', 'mediaUrl', 'width', 'height', 'createdAt'])
+              && msg().keys().hasAll(['authorId', 'kind', 'mediaPath', 'mediaUrl', 'width', 'height', 'createdAt'])
+              && messageId.matches('[A-Za-z0-9]{1,40}')
+              && msg().mediaPath == 'couples/' + cid + '/chat/' + uid() + '/' + messageId
+              && msg().mediaUrl is string
+              && msg().mediaUrl.matches(
+                   'https://res[.]cloudinary[.]com/[^/]+/image/upload/(v[0-9]+/)?' + msg().mediaPath + '([.][A-Za-z0-9]+)?')
+              && isInt(msg().width, 1, 10000)
+              && isInt(msg().height, 1, 10000))
+          );
+        allow update: if false;
+        allow delete: if isActiveMember(cid) && resource.data.authorId == uid();
+      }
+
+      // Chat state, one document per person: when I last had the chat open (the partner's "Seen") and
+      // whether I muted chat pushes. Both partners read it; only its owner writes it.
+      match /chatState/{stateUid} {
+        allow read: if isActiveMember(cid);
+        allow create: if isActiveMember(cid) && stateUid == uid()
+          && request.resource.data.keys().hasOnly(['lastReadAt', 'muted'])
+          && (!('lastReadAt' in request.resource.data) || request.resource.data.lastReadAt == request.time)
+          && (!('muted' in request.resource.data) || request.resource.data.muted is bool);
+        allow update: if isActiveMember(cid) && stateUid == uid()
+          && request.resource.data.keys().hasOnly(['lastReadAt', 'muted'])
+          && (!changed().hasAny(['lastReadAt']) || request.resource.data.lastReadAt == request.time)
+          && (!changed().hasAny(['muted']) || request.resource.data.muted is bool);
+        allow delete: if false;
       }
 
       // Quizzes: one quiz sent to the partner. As with the daily question, a partner's answers stay

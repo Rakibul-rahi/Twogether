@@ -133,6 +133,11 @@ export class FakeBackend {
 
     if (url.startsWith("https://fcm.googleapis.com/")) {
       const token = (body as any).message.token as string;
+      // Like real FCM: a reserved data key makes it refuse the whole message.
+      const reserved = Object.keys((body as any).message.data ?? {}).find(isReservedFcmDataKey);
+      if (reserved) {
+        return new Response(`{"error":{"code":400,"message":"Invalid data payload key: ${reserved}","status":"INVALID_ARGUMENT"}}`, { status: 400 });
+      }
       const r = this.fcm.get(token) ?? { status: 200, body: "{}" };
       return new Response(r.body, { status: r.status });
     }
@@ -195,4 +200,9 @@ export function pairedCouple(backend: FakeBackend, status = "active"): FakeBacke
     .set("users/bob", { displayName: "Bob" })
     .set("users/alice/devices/tokA", { token: "tokA", updatedAt: new Date("2026-12-01T00:00:00Z") })
     .set("users/bob/devices/tokB", { token: "tokB", updatedAt: new Date("2026-12-01T00:00:00Z") });
+}
+
+/** Data keys FCM refuses (https://firebase.google.com/docs/cloud-messaging/concept-options#data_messages). */
+export function isReservedFcmDataKey(key: string): boolean {
+  return ["from", "notification", "message_type"].includes(key) || key.startsWith("google") || key.startsWith("gcm");
 }
