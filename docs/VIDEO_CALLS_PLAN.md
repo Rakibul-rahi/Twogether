@@ -162,7 +162,7 @@ Android first; iOS ringing waits for a Mac (iOS flavors aren't set up yet). Same
 | # | Layer | Status |
 |---|---|---|
 | 1 | Rules + rules tests (`calls` collection) | **Done** (not deployed): 13 tests, mutation-checked (10 mutations, each caught) |
-| 2 | Worker: `GET /calls/ice-servers`, `POST /calls/ring` (busy check, data-only push), `POST /calls/cancel`; the 15-min cron marks abandoned `ringing` calls `missed` and sends "Missed call" | Next. Needs the PO to create a Cloudflare Realtime TURN key |
+| 2 | Worker: `POST /calls/ice-servers`, `POST /calls/ring` (busy check, data-only push), `POST /calls/cancel`; the 15-min cron marks abandoned `ringing` calls `missed` and sends "Missed call" | **Done** (not deployed): 22 Worker tests, mutation-checked. Needs a Cloudflare TURN key (secrets `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`); without it the Worker hands out STUN only |
 | 3 | `Call` model, paths, `CallRepository`, `CallController` (state machine, all `flutter_webrtc` use), 45 s timeout, batched candidates; unit tests | |
 | 4 | Call screen + Chat-header / Home entry points; in-app incoming-call screen while the app is open | |
 | — | Checkpoint A: deploy rules + Worker to **dev** (PO approval); two Android phones, both apps open | |
@@ -170,6 +170,12 @@ Android first; iOS ringing waits for a Mac (iOS flavors aren't set up yet). Same
 | — | Checkpoint B: device QA (open / background / killed; decline, busy, missed) | |
 | 6 | Robustness + analytics: ICE restart on network change, bitrate cap, audio fallback, Bluetooth/proximity, `call_*` events, call history, `docs/CALLS_QA_CHECKLIST.md` | |
 | 7 | iOS: flavors, APNs VoIP key (Worker secret), PushKit/CallKit, Info.plist; real-device test (needs a Mac) | |
+
+Worker notes (layer 2):
+- All routes are POST with `coupleId`, like the rest of the Worker (the proposal's `GET` became `POST`).
+- "Busy" inside a couple can only mean both partners called each other at the same moment: the later call is closed as `busy` and doesn't ring, so the apps show the earlier call (incoming on one phone, outgoing on the other). An accepted call left open by a crashed app is not treated as busy; layer 6 handles stale calls.
+- Ring pushes carry `createdAt` and expire after 45 s; the app must also ignore a ring whose call is no longer `ringing`.
+- `/calls/cancel` is called by the caller after writing `cancelled` or `missed`; from the callee's side both are a missed call, so one `call_missed` push stops the ringing and leaves the notice. iOS gets ordinary alerts for these pushes until layer 7 (VoIP).
 
 Rules notes: a race (callee answers while the caller cancels) is settled by the rules, since each transition requires the current status, so the second write is refused and the client must treat that as "the call already ended". The Worker (admin) is the only writer of `busy`/`missed` when a client can't do it.
 

@@ -1,3 +1,4 @@
+import { callCancelled, iceServers, ringCall, sweepAbandonedCalls } from "./calls";
 import { deletePrefix, destroy, ResourceType, signUpload } from "./cloudinary";
 import { and, Doc, encode, Firestore, where } from "./firestore";
 import { Env, HttpError, verifyIdToken } from "./google";
@@ -17,7 +18,10 @@ import { firstName, notifyUser } from "./push";
  *   POST /media/sign    { coupleId, albumId, photoId }   same, for an album photo (always an image)
  *   POST /media/delete  { coupleId, albumId, photoId }   delete an album photo's media (either partner)
  *   POST /couple/reconnect { code }                   re-open the space of two people who unpaired < 30 days ago
- *   cron every 15 min                                 unlock due letters, purge ended couples
+ *   POST /calls/ice-servers { coupleId }              STUN + short-lived TURN credentials for one call
+ *   POST /calls/ring    { coupleId, callId }           ring the partner for a call the caller just created
+ *   POST /calls/cancel  { coupleId, callId }           stop the ringing + "missed call" after the caller cancelled / gave up
+ *   cron every 15 min                                 unlock due letters, purge ended couples, close abandoned calls
  */
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -38,6 +42,9 @@ export default {
       if (route === "/notify") await handleNotify(env, db, couple, uid, str(body.event, "event"), body.id);
       else if (route === "/media/sign") result = await handleSign(env, couple, uid, body);
       else if (route === "/media/delete") await handleDelete(env, db, coupleId, uid, body);
+      else if (route === "/calls/ice-servers") result = await iceServers(env, couple);
+      else if (route === "/calls/ring") result = await ringCall(env, db, couple, uid, body.callId);
+      else if (route === "/calls/cancel") await callCancelled(env, db, couple, uid, body.callId);
       else throw new HttpError(404, "Not found");
 
       return Response.json(result);
@@ -50,7 +57,7 @@ export default {
 
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     const db = new Firestore(env);
-    ctx.waitUntil(Promise.all([unlockDueLetters(env, db), purgeEndedCouples(env, db)]).then(() => undefined));
+    ctx.waitUntil(Promise.all([unlockDueLetters(env, db), purgeEndedCouples(env, db), sweepAbandonedCalls(env, db)]).then(() => undefined));
   },
 };
 
@@ -174,7 +181,7 @@ async function handleNotify(env: Env, db: Firestore, couple: Doc, uid: string, e
         imageUrl: String(doodle.mediaUrl ?? ""),
         caption: (doodle.caption as string | null) ?? "",
         fromName: name, // not "from": FCM reserves it and refuses the whole message
-      }, true);
+      }, { dataOnlyOnAndroid: true });
     }
 
     case "quiz": {
@@ -220,7 +227,7 @@ async function handleNotify(env: Env, db: Firestore, couple: Doc, uid: string, e
       if (state?.muted === true) return;
       const body = message.kind === "photo" ? "Sent you a photo" : chatPreview(String(message.text ?? ""));
       // One tag for the whole chat, so a burst of messages replaces itself in the tray instead of piling up.
-      return notifyUser(env, db, partner, { title: name, body }, { type: "message", messageId: id }, false, "chat");
+      return notifyUser(env, db, partner, { title: name, body }, { type: "message", messageId: id }, { collapse: "chat" });
     }
 
     case "moment": {

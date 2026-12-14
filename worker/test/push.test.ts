@@ -120,7 +120,7 @@ describe("notifyUser: pruning dead tokens", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const { Firestore } = await import("../src/firestore");
     const { notifyUser } = await import("../src/push");
-    await notifyUser(env, new Firestore(env), "bob", msg, { type: "doodle", from: "Alice" }, true);
+    await notifyUser(env, new Firestore(env), "bob", msg, { type: "doodle", from: "Alice" }, { dataOnlyOnAndroid: true });
     expect(log).toHaveBeenCalledTimes(1);
     expect(String(log.mock.calls[0][0])).toContain('"doodle" push: 400');
     expect(String(log.mock.calls[0][0])).not.toContain("secret-token");
