@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-245 -245 1746 1746" width="1024" height="1024" role="img" aria-label="Twogether">
+<title>Twogether</title>
+<defs>
+  <radialGradient id="field" gradientUnits="userSpaceOnUse" cx="430" cy="430" r="1000">
+    <stop offset="0" stop-color="#6B102D"/><stop offset="0.44" stop-color="#6B102D"/><stop offset="0.7" stop-color="#F45B83"/><stop offset="0.8" stop-color="#F45B83"/><stop offset="1" stop-color="#FFC0D1"/>
+  </radialGradient>
+  <radialGradient id="deepen" gradientUnits="userSpaceOnUse" cx="430" cy="430" r="1000">
+    <stop offset="0" stop-color="#F45B83" stop-opacity="0.9"/><stop offset="0.48" stop-color="#F45B83" stop-opacity="0.85"/><stop offset="0.62" stop-color="#F45B83" stop-opacity="0.5"/><stop offset="0.72" stop-color="#F45B83" stop-opacity="0.28"/><stop offset="0.8" stop-color="#F45B83" stop-opacity="0.08"/><stop offset="0.86" stop-color="#F45B83" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="band1" gradientUnits="userSpaceOnUse" x1="300" y1="450" x2="900" y2="1150">
+    <stop offset="0" stop-color="#F45B83" stop-opacity="0.16"/><stop offset="1" stop-color="#F45B83" stop-opacity="0.04"/>
+  </linearGradient>
+  <linearGradient id="band2" gradientUnits="userSpaceOnUse" x1="800" y1="950" x2="1210" y2="1210">
+    <stop offset="0" stop-color="#FFC0D1" stop-opacity="0.1"/><stop offset="1" stop-color="#FFC0D1" stop-opacity="0.35"/>
+  </linearGradient>
+  <radialGradient id="glowRing" gradientUnits="userSpaceOnUse" cx="735" cy="630" r="235">
+    <stop offset="0" stop-color="#F45B83"/><stop offset="0.45" stop-color="#F45B83" stop-opacity="0.9"/><stop offset="1" stop-color="#F45B83" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="glowCore" gradientUnits="userSpaceOnUse" cx="740" cy="625" r="130">
+    <stop offset="0" stop-color="#F45B83" stop-opacity="0.85"/><stop offset="1" stop-color="#F45B83" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<rect x="-245.0" y="-245.0" width="1746.0" height="1746.0" fill="url(#field)"/>
+<path d="M-245.0,760 C150,560 300,480 420,470 C700,450 950,420 1501.0,330 L1501.0,1501.0 L-245.0,1501.0 Z" fill="url(#band1)"/>
+<path d="M640,1501.0 C760,1050 880,960 1000,890 C1100,830 1180,760 1501.0,700 L1501.0,1501.0 Z" fill="url(#band2)"/>
+<rect x="-245.0" y="-245.0" width="1746.0" height="1746.0" fill="url(#glowRing)"/>
+<rect x="-245.0" y="-245.0" width="1746.0" height="1746.0" fill="url(#deepen)" style="mix-blend-mode:multiply"/>
+<rect x="-245.0" y="-245.0" width="1746.0" height="1746.0" fill="url(#glowCore)"/>
+</svg>
