@@ -1,0 +1,173 @@
+# Voice & Video Calls: Plan (proposal)
+
+Status: **Proposal, 2026-12-13. Awaiting PO decisions (section 8).** Nothing here is built.
+
+Goal: 1:1 audio and video calls between the two partners, free while the user base is small, with a cost curve that stays reasonable as it grows.
+
+## 1. Recommendation
+
+Use **peer-to-peer WebRTC** (`flutter_webrtc`), with **Firestore as the signalling channel** and **Cloudflare Realtime TURN** as the relay fallback. Don't use Agora to start with.
+
+- In a 1:1 call, media flows directly between the two phones in most cases (STUN, free). Only calls where a direct path fails are relayed through TURN, and only those use paid bandwidth.
+- Cloudflare is already in the stack (Worker). Its TURN service gets the same 1,000 GB/month free allowance as the SFU.
+- Agora's free tier (10,000 participant-minutes/month) covers roughly 5 active couples. After that it costs about 50× more per couple than the P2P path.
+- The ringing work (CallKit / full-screen intent, VoIP push) is the same whichever media provider we pick. So Agora stays a cheap escape hatch for media quality later (section 7).
+
+## 2. Capacity of each free tier
+
+Assumptions (results scale in proportion if you change them):
+- A typical couple makes **30 min of video calls a day**, which is 900 call-minutes a month.
+- Per-participant billing (Agora, ZEGOCLOUD, LiveKit) counts each call-minute twice: **1,800 billed minutes per couple per month**.
+- Video is 720p at about 1.5 Mbps each way. A relayed call-minute is about **22.5 MB** of TURN egress (both clients receive from Cloudflare).
+- **20% of calls need TURN** (industry rule of thumb is 10–30%; mobile carriers sit at the high end). We'll measure the real share (section 5, phase 3).
+
+| Provider (free tier) | Light, 10 min/day | **Typical, 30 min/day** | Heavy, 60 min/day |
+|---|---|---|---|
+| Agora: 10,000 min/month | 16 couples | **5** | 2 |
+| ZEGOCLOUD: 10,000 min/month | 16 | **5** | 2 |
+| LiveKit Cloud Build: 5,000 min, hard cap | 8 | **2** | 1 |
+| **P2P + Cloudflare TURN: 1,000 GB/month**, 20% relayed | ~740 | **~250** | ~120 |
+| Same, 30% relayed (pessimistic) | ~490 | ~165 | ~80 |
+
+Audio-only calls use about 2% of a video call's bandwidth (Opus at about 40 kbps). On Cloudflare that's effectively free for thousands of couples. On Agora an audio minute still uses up a free minute.
+
+### Monthly cost beyond the free tier (typical usage)
+
+| Active couples | Agora (HD video, $3.99 per 1,000 min) | P2P + Cloudflare TURN ($0.05/GB after 1,000 GB) |
+|---|---|---|
+| 5 | $0 | $0 |
+| 100 | ~$680 | $0 (~405 GB) |
+| 250 | ~$1,760 | ~$0 |
+| 1,000 | ~$7,140 | ~$150 |
+| 10,000 | ~$71,800 | ~$2,000 |
+
+### Other limits that apply first
+
+- **Firestore (Spark):** 20,000 writes/day, shared with the rest of the app. With batched candidates a call costs about 8–10 writes, so about 2,000 calls/day for calls alone. Realistically this limit arrives at a few hundred active couples, before TURN does. The fix is Blaze (same free quota, then cents for signalling; see TD-1).
+- **Worker free plan:** 100k requests/day. Calls need about 2 requests each (ICE servers + ring), so this isn't a constraint.
+
+## 3. Architecture
+
+```
+Caller app ──Firestore call doc (offer / answer / status)──▶ Callee app
+     │                                                         ▲
+     ├─▶ Worker POST /calls/ring ──FCM data (Android) / APNs VoIP (iOS)┘   ringing while app is closed
+     └─▶ Worker GET  /calls/ice-servers ──▶ Cloudflare TURN credentials    short-lived, paired users only
+Media: phone ⇄ phone (STUN) · fallback relay via Cloudflare TURN
+```
+
+### Data (Firestore, paths via `firestore_paths.dart`)
+
+`couples/{coupleId}/calls/{callId}`:
+
+| Field | Notes |
+|---|---|
+| `callerId`, `calleeId` | Must be the couple's two members |
+| `type` | `audio` \| `video` |
+| `status` | `ringing` → `accepted` → `ended`; or `declined` / `missed` / `busy` / `cancelled` |
+| `offer`, `answer` | SDP; offer written only by the caller, answer only by the callee |
+| `callerCandidates`, `calleeCandidates` | ICE candidates written in batches (arrays), not one doc per candidate, to save writes |
+| `createdAt`, `answeredAt`, `endedAt` | `@TimestampConverter()` |
+| `endReason` | e.g. `hangup`, `timeout`, `network` |
+
+Rules (a change to `firebase/firestore.rules`, so it needs PO approval, rules tests, and deploy to dev first):
+- Only couple members can read or create.
+- The caller creates with `status: ringing`.
+- Only the callee can move `ringing → accepted|declined`. Either member can move to `ended`.
+- Each side may write only its own candidates field.
+- The doc stays as a call log: no deletes from the client.
+
+### Worker
+
+- `GET /calls/ice-servers`: verifies the Firebase ID token and that the user is paired. It then calls Cloudflare's `generate-ice-servers` with the TURN key (Worker secret). The credential lifetime is short (a few hours; Cloudflare's maximum is 48 h), and the response goes straight into `RTCPeerConnection`.
+- `POST /calls/ring { callId }`: reads the call doc and checks that the caller is the requester and the status is `ringing`. It then sends the push itself, building the text server-side as the existing push convention requires.
+  - Android: a high-priority FCM **data** message (no notification block).
+  - iOS: an **APNs VoIP push** sent directly with a `.p8` key (ES256 JWT, signed in the Worker). FCM can't send PushKit pushes.
+- `POST /calls/cancel` (or ring with `cancel`): stops ringing on the callee's devices when the caller hangs up first.
+
+### App (`lib/features/calls/{domain,data,application,presentation}`)
+
+- `CallRepository` handles Firestore call docs and `BackendClient` calls.
+- `CallController` (Notifier) holds the state machine: idle → outgoing/incoming → connecting → connected → reconnecting → ended. All `flutter_webrtc` use lives here, so the media layer can be swapped later.
+- Call screen: mute, camera on/off, switch camera, speaker/earpiece/Bluetooth, end, call timer. Loading, error and reconnecting states use `friendlyError` / `guarded`.
+- Entry points: a call button on Home and in the future Chat header. Gated by `ensurePaired` (UX only; the rules enforce access).
+
+### Ringing (the hardest part)
+
+- **Android:**
+  - The FCM data message triggers `flutter_callkit_incoming`, which shows a full-screen incoming-call UI through ConnectionService.
+  - Needs `USE_FULL_SCREEN_INTENT`. On Android 14+ this is granted only to calling or alarm apps, so it's declared in Play Console.
+  - The ongoing call runs a foreground service with types `phoneCall|camera|microphone`.
+- **iOS:**
+  - PushKit + CallKit are mandatory for ringing while the app is closed.
+  - Every VoIP push **must** be reported to CallKit straight away, or iOS terminates the app and eventually stops delivering VoIP pushes. So the Worker only sends a VoIP push for a real, still-ringing call.
+- Ringing times out after 45 s and becomes `missed`, with a regular push for "Missed call".
+- If the callee is already in a call, they're `busy`.
+
+## 4. Why not Agora at the start
+
+With Agora we'd still build all of section 3 except the peer connection and TURN credentials. We'd also need an Agora token endpoint in the Worker (AccessToken2, HMAC-SHA256). Agora saves about a week of engineering. In return it costs about $7/couple/month at typical usage, versus about $0.15 on P2P + TURN.
+
+Agora's real advantage is media quality on poor networks and long international routes. That's why the media layer stays swappable (section 7).
+
+## 5. Phases
+
+| Phase | Scope | Rough effort |
+|---|---|---|
+| 0. Approvals | Section 8 | — |
+| 1. In-app calls | Audio + video while both apps are open; Firestore signalling; `/calls/ice-servers`; rules + rules tests; call screen | 1–1.5 weeks |
+| 2. Ringing | `/calls/ring` + cancel; Android full-screen call; iOS PushKit/CallKit; decline / busy / missed / 45 s timeout; call log entries | 1.5–2 weeks |
+| 3. Robustness | ICE restart when switching between Wi-Fi and mobile data, with a "Reconnecting…" UI; video bitrate cap (about 1–1.5 Mbps); audio-only fallback; Bluetooth/headset routing; background audio; proximity sensor on audio calls | ~1 week |
+
+Phase 3 also adds analytics (typed `AppAnalytics` methods, plus entries in `docs/ANALYTICS.md` and `analytics_test.dart`):
+- `call_started { type }`
+- `call_connected { type, relayed: bool }`
+- `call_ended { type, duration_bucket, end_reason }`
+
+`relayed` gives us the real TURN share for the capacity model. No ids and no free text.
+
+**Blocker:** calls depend on the Worker and the hardened rules being deployed (Milestone 0).
+
+## 6. Testing
+
+- Unit: `CallController` state transitions (fake repository), timeout/busy/cancel paths.
+- Rules tests: membership, status transitions, offer/answer ownership, candidate field ownership, no delete.
+- Worker: typecheck, plus tests for `/calls/ring` authorization (non-member, wrong status, not the caller).
+- Device matrix (manual, needs 2 physical devices): Android↔Android, Android↔iOS, iOS↔iOS. For each: app open / backgrounded / killed; Wi-Fi↔Wi-Fi, Wi-Fi↔mobile data, mobile data↔mobile data (forces TURN often); switching networks mid-call; Bluetooth headset.
+- The iOS simulator can't receive VoIP pushes or use the camera properly, so iOS must be tested on a real device.
+
+## 7. Scaling triggers
+
+| Trigger | Action |
+|---|---|
+| Cloudflare Realtime egress > ~800 GB/month | Billing alert in Cloudflare; pay $0.05/GB. No code change. |
+| Firestore writes near the Spark limit | Move to Blaze (also unblocks TD-1). Signalling costs stay at cents. |
+| Poor quality on specific routes or countries | Swap only the media layer in `CallController` to Agora (or Cloudflare Realtime SFU). Signalling, ringing and UI stay. About 1 week. |
+| Group calls or recording | Cloudflare Realtime SFU (same 1,000 GB pool) or LiveKit. |
+
+## 8. Decisions needed (PO)
+
+1. **Approach:** P2P + Cloudflare TURN (recommended) or Agora.
+2. **New packages:** `flutter_webrtc`, `flutter_callkit_incoming`. `firebase_messaging` is already present.
+3. **New Cloudflare product:** Realtime TURN. Create a TURN key in the Cloudflare account. The docs don't say whether a card on file is required for the free allowance.
+4. **Rules change:** a new `calls` collection in `firestore.rules`, with tests, deployed to dev first.
+5. **Apple:** an APNs `.p8` key with VoIP push enabled, stored only as a Worker secret (never in the app or the repo).
+6. **Play Console:** declare full-screen intent use for calling.
+
+## 9. Open questions & caveats
+
+- The 20% TURN share is the biggest unknown in section 2. Phase 3 analytics will measure it.
+- Agora's docs conflict on whether the 10,000 free minutes still apply to newer accounts on package pricing. Not relevant if we go P2P, but check the console if we ever switch.
+- LiveKit's free-tier figures came from third-party pages, not LiveKit's own pricing page.
+- Pricing checked 2026-12-13. Re-check before committing to any provider.
+
+## Sources
+
+- Agora pricing: https://www.agora.io/en/pricing/
+- Agora 10,000 free minutes: https://docs.agora.io/en/api-reference/faq/account/billing_free
+- Agora billing policies: https://docs.agora.io/en/introduction/billing/billing-policies
+- Cloudflare Realtime SFU/TURN pricing: https://developers.cloudflare.com/realtime/sfu/pricing/
+- Cloudflare TURN FAQ: https://developers.cloudflare.com/realtime/turn/faq/
+- Cloudflare TURN credentials: https://developers.cloudflare.com/realtime/turn/generate-credentials/
+- ZEGOCLOUD pricing: https://www.zegocloud.com/pricing
+- LiveKit quotas and limits: https://docs.livekit.io/deploy/admin/quotas-and-limits/

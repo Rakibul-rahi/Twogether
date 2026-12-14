@@ -77,5 +77,8 @@ _Progress 2026-12-14:_ all six layers built on branch `feature/chat` (rules + te
 ## Milestone 7 — Release readiness
 - Release signing, iOS setup (Push, Associated Domains, widget extension), store listings, privacy labels, accessibility & performance pass, production deploy plan.
 
+## Calls (proposal, not yet scheduled)
+- 1:1 voice and video calls: P2P WebRTC with Firestore signalling and Cloudflare TURN fallback; ringing via CallKit / full-screen intent. Plan, free-tier capacity and decisions: `docs/VIDEO_CALLS_PLAN.md`. Depends on M0 (Worker + rules deployed).
+
 ## Suggested order
 M0 → M1 → M2 → M3 → M6 (account deletion can't wait for the end if we ship early) → M4 → M5 → M7.

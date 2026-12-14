@@ -59,10 +59,13 @@ export async function notifyUser(
             },
       }),
     });
-    if (res.status === 404 || res.status === 400) {
+    if (!res.ok) {
       const text = await res.text();
       // Only drop tokens FCM says are gone or malformed, not ones that failed for another reason.
-      if (text.includes("UNREGISTERED") || /registration token/i.test(text)) dead.push(token);
+      const gone = (res.status === 404 || res.status === 400) && (text.includes("UNREGISTERED") || /registration token/i.test(text));
+      if (gone) dead.push(token);
+      // Anything else is a push that never arrives: say so in the Worker log (no token, no message text).
+      else console.error(`FCM refused a "${data.type ?? "?"}" push: ${res.status} ${text.slice(0, 300)}`);
     }
   }
 

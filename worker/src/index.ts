@@ -173,7 +173,7 @@ async function handleNotify(env: Env, db: Firestore, couple: Doc, uid: string, e
         type: "doodle",
         imageUrl: String(doodle.mediaUrl ?? ""),
         caption: (doodle.caption as string | null) ?? "",
-        from: name,
+        fromName: name, // not "from": FCM reserves it and refuses the whole message
       }, true);
     }
 
