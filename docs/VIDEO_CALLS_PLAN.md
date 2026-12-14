@@ -150,7 +150,7 @@ Phase 3 also adds analytics (typed `AppAnalytics` methods, plus entries in `docs
 
 1. **Approach:** P2P + Cloudflare TURN (recommended) or Agora.
 2. **New packages:** `flutter_webrtc`, `flutter_callkit_incoming`. `firebase_messaging` is already present.
-3. **New Cloudflare product:** Realtime TURN. Create a TURN key in the Cloudflare account. The docs don't say whether a card on file is required for the free allowance.
+3. **New Cloudflare product:** Realtime TURN. Create a TURN key in the Cloudflare account. **Found 2026-12-14: activating Realtime requires a card on file**, even for the free allowance. Until that is decided the Worker hands out STUN only (no relay), which is enough for dev testing; see section 9.
 4. **Rules change:** a new `calls` collection in `firestore.rules`, with tests, deployed to dev first.
 5. **Apple:** an APNs `.p8` key with VoIP push enabled, stored only as a Worker secret (never in the app or the repo).
 6. **Play Console:** declare full-screen intent use for calling.
@@ -163,7 +163,7 @@ Android first; iOS ringing waits for a Mac (iOS flavors aren't set up yet). Same
 |---|---|---|
 | 1 | Rules + rules tests (`calls` collection) | **Done** (not deployed): 13 tests, mutation-checked (10 mutations, each caught) |
 | 2 | Worker: `POST /calls/ice-servers`, `POST /calls/ring` (busy check, data-only push), `POST /calls/cancel`; the 15-min cron marks abandoned `ringing` calls `missed` and sends "Missed call" | **Done** (not deployed): 22 Worker tests, mutation-checked. Needs a Cloudflare TURN key (secrets `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`); without it the Worker hands out STUN only |
-| 3 | `Call` model, paths, `CallRepository`, `CallController` (state machine, all `flutter_webrtc` use), 45 s timeout, batched candidates; unit tests | |
+| 3 | `Call` model, paths, `CallRepository`, `CallController` (state machine; all `flutter_webrtc` use behind `CallMedia`), 45 s timeout, 30 s connect timeout, batched candidates (≤ 60), incoming-call watcher; unit tests | **Done**: 34 tests (fakes enforce the rules' status moves), mutation-checked. `WebRtcCallMedia` is untested until a device run |
 | 4 | Call screen + Chat-header / Home entry points; in-app incoming-call screen while the app is open | |
 | — | Checkpoint A: deploy rules + Worker to **dev** (PO approval); two Android phones, both apps open | |
 | 5 | Android ringing: data push → `flutter_callkit_incoming` full-screen UI from the background handler, stale-push guard, foreground service, manifest permissions, missed-call notification → Chat | |
@@ -180,6 +180,8 @@ Worker notes (layer 2):
 Rules notes: a race (callee answers while the caller cancels) is settled by the rules, since each transition requires the current status, so the second write is refused and the client must treat that as "the call already ended". The Worker (admin) is the only writer of `busy`/`missed` when a client can't do it.
 
 ## 9. Open questions & caveats
+
+- **TURN relay vs. a card on file (open, PO):** Cloudflare Realtime needs a card even for the free 1,000 GB. Without TURN, calls where no direct path exists (some mobile carriers, strict NATs: the 10–30% estimate) fail to connect. Switching the TURN provider later is a Worker-only change (`/calls/ice-servers`); the app doesn't care where the servers come from.
 
 - The 20% TURN share is the biggest unknown in section 2. Phase 3 analytics will measure it.
 - Agora's docs conflict on whether the 10,000 free minutes still apply to newer accounts on package pricing. Not relevant if we go P2P, but check the console if we ever switch.

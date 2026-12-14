@@ -2,31 +2,49 @@
 /// Everything a couple shares lives under `couples/{coupleId}`.
 abstract final class FirestorePaths {
   static String user(String uid) => 'users/$uid';
+
   /// One document per signed-in device, id = its FCM token. Owner-only (partners can't read it).
   static String devices(String uid) => 'users/$uid/devices';
   static String device(String uid, String token) => 'users/$uid/devices/$token';
   static String couple(String coupleId) => 'couples/$coupleId';
   static String moments(String coupleId) => 'couples/$coupleId/moments';
+
   /// One document per sender (id = their uid): the latest doodle they sent.
-  static String doodle(String coupleId, String authorUid) => 'couples/$coupleId/doodles/$authorUid';
+  static String doodle(String coupleId, String authorUid) =>
+      'couples/$coupleId/doodles/$authorUid';
   static String albums(String coupleId) => 'couples/$coupleId/albums';
-  static String album(String coupleId, String albumId) => 'couples/$coupleId/albums/$albumId';
-  static String albumPhotos(String coupleId, String albumId) => 'couples/$coupleId/albums/$albumId/photos';
+  static String album(String coupleId, String albumId) =>
+      'couples/$coupleId/albums/$albumId';
+  static String albumPhotos(String coupleId, String albumId) =>
+      'couples/$coupleId/albums/$albumId/photos';
   static String milestones(String coupleId) => 'couples/$coupleId/milestones';
   static String letters(String coupleId) => 'couples/$coupleId/letters';
   static String letterContent(String coupleId, String letterId) =>
       'couples/$coupleId/letterContents/$letterId';
-  static String question(String coupleId, String dateKey) => 'couples/$coupleId/questions/$dateKey';
+  static String question(String coupleId, String dateKey) =>
+      'couples/$coupleId/questions/$dateKey';
   static String answer(String coupleId, String dateKey, String uid) =>
       'couples/$coupleId/questions/$dateKey/answers/$uid';
   static String taps(String coupleId) => 'couples/$coupleId/taps';
   static String messages(String coupleId) => 'couples/$coupleId/messages';
-  static String message(String coupleId, String messageId) => 'couples/$coupleId/messages/$messageId';
-  static String chatState(String coupleId, String uid) => 'couples/$coupleId/chatState/$uid';
-  static String chatMedia(String coupleId, String authorUid, String messageId) =>
-      'couples/$coupleId/chat/$authorUid/$messageId';
-  static String quizSessions(String coupleId) => 'couples/$coupleId/quizSessions';
-  static String quizSession(String coupleId, String sessionId) => 'couples/$coupleId/quizSessions/$sessionId';
+  static String message(String coupleId, String messageId) =>
+      'couples/$coupleId/messages/$messageId';
+  static String chatState(String coupleId, String uid) =>
+      'couples/$coupleId/chatState/$uid';
+  static String chatMedia(
+    String coupleId,
+    String authorUid,
+    String messageId,
+  ) => 'couples/$coupleId/chat/$authorUid/$messageId';
+
+  /// 1:1 audio/video calls: the WebRTC signalling while a call is live, then the call log.
+  static String calls(String coupleId) => 'couples/$coupleId/calls';
+  static String call(String coupleId, String callId) =>
+      'couples/$coupleId/calls/$callId';
+  static String quizSessions(String coupleId) =>
+      'couples/$coupleId/quizSessions';
+  static String quizSession(String coupleId, String sessionId) =>
+      'couples/$coupleId/quizSessions/$sessionId';
   static String quizAnswers(String coupleId, String sessionId, String uid) =>
       'couples/$coupleId/quizSessions/$sessionId/answers/$uid';
 
@@ -37,13 +55,20 @@ abstract final class FirestorePaths {
   static String inviteLetter(String code) => 'invites/$code/sealed/letter';
 
   /// Cloudinary public_id of a moment's photo/video (the Worker signs uploads only for this path).
-  static String momentMedia(String coupleId, String momentId) => 'couples/$coupleId/moments/$momentId/media';
+  static String momentMedia(String coupleId, String momentId) =>
+      'couples/$coupleId/moments/$momentId/media';
 
   /// Cloudinary public_id of an album photo (the Worker signs uploads only for this path).
-  static String albumPhotoMedia(String coupleId, String albumId, String photoId) =>
-      'couples/$coupleId/albums/$albumId/$photoId';
+  static String albumPhotoMedia(
+    String coupleId,
+    String albumId,
+    String photoId,
+  ) => 'couples/$coupleId/albums/$albumId/$photoId';
 
   /// Cloudinary public_id of a doodle (the Worker signs uploads only inside the caller's own folder).
-  static String doodleMedia(String coupleId, String authorUid, String doodleId) =>
-      'couples/$coupleId/doodles/$authorUid/$doodleId';
+  static String doodleMedia(
+    String coupleId,
+    String authorUid,
+    String doodleId,
+  ) => 'couples/$coupleId/doodles/$authorUid/$doodleId';
 }
