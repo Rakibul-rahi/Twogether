@@ -1,12 +1,14 @@
 # Chat: manual QA checklist (two phones, dev build)
 
+_Device run 2026-12-14 (two Android phones, dev build): A, C, D, E, F, G, H, I pass; the doodle notification in F fails; B (photos) not yet reported._
+
 Chat is built and tested in code (see the test counts in the Milestone 2 notes of `DEVELOPMENT_ROADMAP.md`), but **nothing in it has run on a real phone**. This list is what to run, riskiest first.
 
 ## Before you start (needs PO approval, dev only)
 - [x] Dev **Firestore rules** deployed 2026-12-14 with PO approval (`firebase deploy --only firestore:rules --project dev`, dry run first, project `couple-dev-j9ul6` only). No new index was needed.
-- [x] Dev **Worker** deployed 2026-12-14 with PO approval (`wrangler deploy --env dev`, version `c4988239-4f53-4171-9a2e-cef6190725c4`). Only checked so far: the new routes answer 401 without a token.
-- [ ] A dev APK built from branch `feature/chat` installed on **both** phones (`flutter build apk --release --flavor dev --dart-define=WORKER_URL=https://couple-worker-dev.rakibulislam-rahi-rir.workers.dev`), both signed in and paired. Call them **A** and **B**.
-- [ ] Notifications allowed for "Twogether Dev" on both phones (Android settings).
+- [x] Dev **Worker** deployed 2026-12-14 with PO approval (`wrangler deploy --env dev`, version `c4988239-4f53-4171-9a2e-cef6190725c4`). Only checked so far: the new routes answer 401 without a token. Redeployed 2026-12-14 with PO approval for the doodle-push fix (`fromName`, refused pushes logged): version `c84c2ea2-d038-4e6b-b5fb-2f9f698e8c6b`.
+- [x] A dev APK built from branch `feature/chat` installed on **both** phones (`flutter build apk --release --flavor dev --dart-define=WORKER_URL=https://couple-worker-dev.rakibulislam-rahi-rir.workers.dev`), both signed in and paired. Call them **A** and **B**.
+- [x] Notifications allowed for "Twogether Dev" on both phones (Android settings).
 
 ## The riskiest paths (do these first)
 1. **Push, tray and tap** (section F): never tested on a device. Tray replacement, cold-start tap and background tap all rely on real FCM behavior.
@@ -16,16 +18,16 @@ Chat is built and tested in code (see the test counts in the Milestone 2 notes o
 5. **Read marking** (section C): only while the Chat tab is on screen and the app is in front.
 
 ## A. Text messages
-- [ ] A sends "hello": B sees it appear live, left side, with a time. A sees it right side in the mood colour with a clock then a tick.
-- [ ] B replies: A sees it live. Day heading ("Today") appears once above the first message.
-- [ ] Empty box, or only spaces/new lines: the Send button does nothing and the text stays in the box.
-- [ ] Multi-line message (press Enter): bubble keeps the line breaks; the box grows to about 5 lines, then scrolls.
-- [ ] 2000 letters sends. Past about 1800 a counter "n / 2000" appears; 2001 turns red and cannot be sent and the text stays.
-- [ ] Emoji count double: 1000 hearts send, 1001 do not (counter shows 2002 / 2000).
-- [ ] Bengali text: 2000 letters send fine.
-- [ ] **Offline:** A turns on airplane mode and sends two messages: both show "Sending…" with a clock, in order. Turn it off: both become sent, B receives them in order, once each.
-- [ ] A force-closes the app while offline with a message "Sending…", reopens online: the message still goes out (Firestore keeps it).
-- [ ] Long-press B's message on A: only **Copy** is offered. Copy works (paste elsewhere).
+- [x] A sends "hello": B sees it appear live, left side, with a time. A sees it right side in the mood colour with a clock then a tick.
+- [x] B replies: A sees it live. Day heading ("Today") appears once above the first message.
+- [x] Empty box, or only spaces/new lines: the Send button does nothing and the text stays in the box.
+- [x] Multi-line message (press Enter): bubble keeps the line breaks; the box grows to about 5 lines, then scrolls.
+- [x] 2000 letters sends. Past about 1800 a counter "n / 2000" appears; 2001 turns red and cannot be sent and the text stays.
+- [x] Emoji count double: 1000 hearts send, 1001 do not (counter shows 2002 / 2000).
+- [x] Bengali text: 2000 letters send fine.
+- [x] **Offline:** A turns on airplane mode and sends two messages: both show "Sending…" with a clock, in order. Turn it off: both become sent, B receives them in order, once each.
+- [x] A force-closes the app while offline with a message "Sending…", reopens online: the message still goes out (Firestore keeps it).
+- [x] Long-press B's message on A: only **Copy** is offered. Copy works (paste elsewhere).
 
 ## B. Photos
 - [ ] A taps the photo button, "Choose from gallery", picks one: a full-screen preview opens with **Cancel** (and an X) and **Send**; nothing is sent yet. Send: the picture shows at once with a spinner, then as sent. B sees it. Tapping it opens full screen; pinch to zoom; tap or swipe down closes.
@@ -36,52 +38,52 @@ Chat is built and tested in code (see the test counts in the Milestone 2 notes o
 - [ ] Unsend a sent photo: it disappears on both phones. (Optional: in the Cloudinary media library, filter by tag `couple-dev`, the file under `couples/<id>/chat/<uid>/` is gone.)
 
 ## C. Seen and reading
-- [ ] B has the Chat tab open: A's new message is marked read within a couple of seconds, and A sees **Seen** under its newest read message (only one "Seen" in the whole chat).
-- [ ] A sends another: "Seen" disappears from the old message until B reads again, then moves to the newest.
-- [ ] B on **another tab**: A's message is **not** marked read (no Seen). B taps the Chat tab: it becomes Seen.
-- [ ] B with the app in the **background** (home button): A's message is **not** marked read until B returns to the Chat tab.
+- [x] B has the Chat tab open: A's new message is marked read within a couple of seconds, and A sees **Seen** under its newest read message (only one "Seen" in the whole chat).
+- [x] A sends another: "Seen" disappears from the old message until B reads again, then moves to the newest.
+- [x] B on **another tab**: A's message is **not** marked read (no Seen). B taps the Chat tab: it becomes Seen.
+- [x] B with the app in the **background** (home button): A's message is **not** marked read until B returns to the Chat tab.
 
 ## D. Unsend and the unread badge
-- [ ] A unsends her own message (long-press, Unsend, confirm): gone on both phones at once. "Keep it" keeps it.
-- [ ] A cannot unsend B's message (no Unsend option). A message still "Sending…" or "Not sent" has no Unsend (use Delete).
-- [ ] **Phantom badge:** B stays on the Home tab. A sends 3 messages: B's Chat tab shows **3**. A unsends one: **2**. A unsends the others: the badge disappears. It never shows a number for messages that no longer exist.
-- [ ] A unsends a message that B already read: B's badge does not change.
+- [x] A unsends her own message (long-press, Unsend, confirm): gone on both phones at once. "Keep it" keeps it.
+- [x] A cannot unsend B's message (no Unsend option). A message still "Sending…" or "Not sent" has no Unsend (use Delete).
+- [x] **Phantom badge:** B stays on the Home tab. A sends 3 messages: B's Chat tab shows **3**. A unsends one: **2**. A unsends the others: the badge disappears. It never shows a number for messages that no longer exist.
+- [x] A unsends a message that B already read: B's badge does not change.
 
 ## E. Badge and banner (app open)
-- [ ] B on Home: A sends: a banner slides in from the top with A's first name and the text (or "Sent you a photo"), stays about 5 seconds, tapping it opens Chat. The badge shows the count.
-- [ ] A sends two quickly: one banner "A sent 2 messages" with the latest text.
-- [ ] B already on the Chat tab: **no** banner and no badge.
-- [ ] B muted chat: **no** banner, **no** push, but the badge still counts.
-- [ ] Opening the app fresh with unread messages waiting: no banner for old messages (badge only).
-- [ ] (Optional, slow) 31+ unread messages: badge reads **30+**.
+- [x] B on Home: A sends: a banner slides in from the top with A's first name and the text (or "Sent you a photo"), stays about 5 seconds, tapping it opens Chat. The badge shows the count.
+- [x] A sends two quickly: one banner "A sent 2 messages" with the latest text.
+- [x] B already on the Chat tab: **no** banner and no badge.
+- [x] B muted chat: **no** banner, **no** push, but the badge still counts.
+- [x] Opening the app fresh with unread messages waiting: no banner for old messages (badge only).
+- [x] (Optional, slow) 31+ unread messages: badge reads **30+**.
 
 ## F. Push notifications (riskiest)
-- [ ] B swipes the app away (fully closed). A sends "miss you": B gets one notification titled with A's name and the text. Lock-screen shows the text (first ~80 characters; a longer text ends with "…").
-- [ ] **Tray replacement:** with B's app closed, A sends 4 messages in a row: B's tray ends up with **one** chat notification (the latest), not four.
-- [ ] A photo shows "Sent you a photo".
-- [ ] **Tap, app closed:** tap the notification: the app opens on the **Chat** tab (after the splash).
-- [ ] **Tap, app in background:** same, lands on Chat.
-- [ ] **App in front on another tab:** no system notification; the in-app banner shows instead.
-- [ ] B mutes (bell in the chat): A sends: no notification. Unmute: notifications return.
-- [ ] A muted, B sends: A gets nothing. B's own mute does not stop A's messages to B.
-- [ ] The doodle-notification tap (Milestone 1) is **still untested**: while here, send a doodle with B's app closed and tap it. It should open Memories > Doodles.
+- [x] B swipes the app away (fully closed). A sends "miss you": B gets one notification titled with A's name and the text. Lock-screen shows the text (first ~80 characters; a longer text ends with "…").
+- [x] **Tray replacement:** with B's app closed, A sends 4 messages in a row: B's tray ends up with **one** chat notification (the latest), not four.
+- [x] A photo shows "Sent you a photo".
+- [x] **Tap, app closed:** tap the notification: the app opens on the **Chat** tab (after the splash).
+- [x] **Tap, app in background:** same, lands on Chat.
+- [x] **App in front on another tab:** no system notification; the in-app banner shows instead.
+- [x] B mutes (bell in the chat): A sends: no notification. Unmute: notifications return.
+- [x] A muted, B sends: A gets nothing. B's own mute does not stop A's messages to B.
+- [ ] **FAILED 2026-12-14, fixed, retest:** the doodle notification (Milestone 1). Cause: the Worker put the sender's name in the data key `from`, which FCM reserves, so FCM refused every doodle push (the Worker didn't log it). Now `fromName`, and refused pushes are logged. Dev Worker redeployed (`c84c2ea2…`); needs the new APK on both phones. Then: send a doodle with B's app closed (also try B on the emulator, which is stock Android): one notification arrives; tapping it opens Memories > Doodles. On the Realme, if it still doesn't arrive with the app swiped away, the phone is dropping data messages (battery settings).
 
 ## G. Older messages
-- [ ] With more than 30 messages, scroll up: older messages load a page at a time with a small spinner, and the very first message is reachable.
-- [ ] Offline while scrolling up: a line "Couldn't load older messages. Try again" appears once; it does not keep retrying by itself; tapping it works once back online.
-- [ ] A unsends an older message (not in the newest 30) while B has the chat closed; B opens the chat and scrolls up: it is gone.
+- [x] With more than 30 messages, scroll up: older messages load a page at a time with a small spinner, and the very first message is reachable.
+- [x] Offline while scrolling up: a line "Couldn't load older messages. Try again" appears once; it does not keep retrying by itself; tapping it works once back online.
+- [x] A unsends an older message (not in the newest 30) while B has the chat closed; B opens the chat and scrolls up: it is gone.
 
 ## H. Look and feel
-- [ ] Dark mode and light mode, and at least three moods (set the partner's mood): my bubbles stay readable (text on the coloured bubble), their bubbles on the card colour.
-- [ ] Large font size in system settings: nothing is cut off; the composer still works.
-- [ ] Keyboard open: the list stays at the newest message and the composer sits above the keyboard.
-- [ ] Rotating the phone, if allowed: no crash.
-- [ ] TalkBack: each bubble reads as "Name, time: text", with "Sending", "Not sent" or "Seen" where it applies; Send is announced as a button.
-- [ ] Empty chat reads "Say hello" with A's/B's name. Loading shows a spinner. Turn off the network before first opening the chat on a fresh install: it shows an error with "Try again", never raw error text.
+- [x] Dark mode and light mode, and at least three moods (set the partner's mood): my bubbles stay readable (text on the coloured bubble), their bubbles on the card colour.
+- [x] Large font size in system settings: nothing is cut off; the composer still works.
+- [x] Keyboard open: the list stays at the newest message and the composer sits above the keyboard.
+- [x] Rotating the phone, if allowed: no crash.
+- [x] TalkBack: each bubble reads as "Name, time: text", with "Sending", "Not sent" or "Seen" where it applies; Send is announced as a button.
+- [x] Empty chat reads "Say hello" with A's/B's name. Loading shows a spinner. Turn off the network before first opening the chat on a fresh install: it shows an error with "Try again", never raw error text.
 
 ## I. Access
-- [ ] An account that is not paired sees "Chat with your partner" (locked), not a conversation.
-- [ ] After unpairing, the chat is gone for both (the rules end access at once). Pairing again (within 30 days) brings the old conversation back.
+- [x] An account that is not paired sees "Chat with your partner" (locked), not a conversation.
+- [x] After unpairing, the chat is gone for both (the rules end access at once). Pairing again (within 30 days) brings the old conversation back.
 
 ## Known gaps (not covered by this list or not built)
 - iOS has never been built or run (needs a Mac): iOS notification grouping, the image picker permissions and the collapse id are unverified.
