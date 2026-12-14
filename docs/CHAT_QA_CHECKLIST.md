@@ -1,6 +1,6 @@
 # Chat: manual QA checklist (two phones, dev build)
 
-_Device run 2026-12-14 (two Android phones, dev build): A, C, D, E, F, G, H, I pass; the doodle notification in F fails; B (photos) not yet reported._
+_Device run 2026-12-14 (two Android phones, dev build): A to I pass, including B (photos) with the new preview step; only the doodle notification in F is open (fixed, awaiting retest)._
 
 Chat is built and tested in code (see the test counts in the Milestone 2 notes of `DEVELOPMENT_ROADMAP.md`), but **nothing in it has run on a real phone**. This list is what to run, riskiest first.
 
@@ -30,12 +30,12 @@ Chat is built and tested in code (see the test counts in the Milestone 2 notes o
 - [x] Long-press B's message on A: only **Copy** is offered. Copy works (paste elsewhere).
 
 ## B. Photos
-- [ ] A taps the photo button, "Choose from gallery", picks one: a full-screen preview opens with **Cancel** (and an X) and **Send**; nothing is sent yet. Send: the picture shows at once with a spinner, then as sent. B sees it. Tapping it opens full screen; pinch to zoom; tap or swipe down closes.
-- [ ] "Take a photo" works and asks for the camera permission in context. Denying it shows a friendly message (no technical text).
-- [ ] Back out of the system picker without choosing (back gesture or its X): nothing is sent, no error. In the preview, Cancel, the X or the back gesture: nothing is sent.
-- [ ] Very large photo: it is downscaled and sends. (Over 10 MB after scaling is refused with a kind message.)
-- [ ] **Upload failure:** turn on airplane mode right after picking a photo: it shows "Not sent" with Retry and Delete. Turn the network back on, Retry: it sends once (no duplicate on B). Delete removes it.
-- [ ] Unsend a sent photo: it disappears on both phones. (Optional: in the Cloudinary media library, filter by tag `couple-dev`, the file under `couples/<id>/chat/<uid>/` is gone.)
+- [x] A taps the photo button, "Choose from gallery", picks one: a full-screen preview opens with **Cancel** (and an X) and **Send**; nothing is sent yet. Send: the picture shows at once with a spinner, then as sent. B sees it. Tapping it opens full screen; pinch to zoom; tap or swipe down closes.
+- [x] "Take a photo" works and asks for the camera permission in context. Denying it shows a friendly message (no technical text).
+- [x] Back out of the system picker without choosing (back gesture or its X): nothing is sent, no error. In the preview, Cancel, the X or the back gesture: nothing is sent.
+- [x] Very large photo: it is downscaled and sends. (Over 10 MB after scaling is refused with a kind message.)
+- [x] **Upload failure:** turn on airplane mode right after picking a photo: it shows "Not sent" with Retry and Delete. Turn the network back on, Retry: it sends once (no duplicate on B). Delete removes it.
+- [x] Unsend a sent photo: it disappears on both phones. (Optional: in the Cloudinary media library, filter by tag `couple-dev`, the file under `couples/<id>/chat/<uid>/` is gone.)
 
 ## C. Seen and reading
 - [x] B has the Chat tab open: A's new message is marked read within a couple of seconds, and A sees **Seen** under its newest read message (only one "Seen" in the whole chat).
