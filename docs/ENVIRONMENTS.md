@@ -20,6 +20,9 @@
 - `lib/firebase_options_dev.dart`: **placeholder** that throws until step 2 below overwrites it. A dev build shows "Firebase is not configured" until then.
 - `.firebaserc`: alias `prod` only (no dev alias until the dev project exists).
 
+## Calls: dev Worker redeployed for layer 5, 2026-12-14 (PO approved)
+Dev Worker `6c218a7d-7012-4e51-9b7e-c964238d5c37` (was `bd8f52e9`): the `/calls/ring` push now also carries `coupleId` (the app uses it to decline from the lock screen and ignores a ring without it). Only the Worker changed: rules and indexes are as deployed for checkpoint A. Verified: 98 Worker tests and typecheck before deploying; the three call endpoints answer 401 without a token or with a forged one. Not verified: a real ring on a phone (checkpoint B). Prod untouched.
+
 ## Calls deploy to dev, 2026-12-14 (PO approved, checkpoint A)
 From branch `feature/calls`: `firestore.rules` with the `calls` collection and the new collection-group index `calls (status, createdAt)` released to `couple-dev-j9ul6` (`firebase deploy --only firestore --project dev`, dry run first), and the dev Worker redeployed (`bd8f52e9-1399-4709-aa0d-1a13ed70e9c9`): `/calls/ice-servers`, `/calls/ring`, `/calls/cancel`, and the cron's abandoned-call sweep. No TURN secrets (PO decision: STUN only for now), so `/calls/ice-servers` answers STUN only. Verified: the rules compile on the real service; the three call endpoints answer 401 without a token or with a forged one, GET answers 405. Not verified: any call between real accounts or devices (that is checkpoint A on two phones). Prod untouched.
 
