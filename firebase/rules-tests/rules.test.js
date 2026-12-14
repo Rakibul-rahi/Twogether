@@ -812,6 +812,145 @@ describe('chat unread count from the live latest-30 page', () => {
   });
 });
 
+describe('calls', () => {
+  const C = 'couples/c1/calls';
+  const offer = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\n';
+  const cand = (n) => Array.from({ length: n }, (_, i) => ({ candidate: `candidate:${i} 1 udp 1 10.0.0.1 9 typ host`, sdpMid: '0', sdpMLineIndex: 0 }));
+  const newCall = (over = {}) => ({
+    callerId: 'alice', calleeId: 'bob', type: 'video', status: 'ringing', offer, createdAt: serverTimestamp(), ...over,
+  });
+  const without = (o, ...keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
+  const start = (uid, id, data) => setDoc(doc(db(uid), `${C}/${id}`), data);
+  const ref = (uid, id = 'k1') => doc(db(uid), `${C}/${id}`);
+  /** Seeds call k1 from alice to bob in the given state. */
+  const seedCall = (over = {}) => seed((a) => setDoc(doc(a, `${C}/k1`), {
+    callerId: 'alice', calleeId: 'bob', type: 'audio', status: 'ringing', offer, createdAt: Timestamp.now(), ...over,
+  }));
+  const accepted = { status: 'accepted', answer: offer, answeredAt: Timestamp.now() };
+  const end = (uid, status, extra = {}) => updateDoc(ref(uid), { status, endedAt: serverTimestamp(), endedBy: uid, ...extra });
+
+  describe('starting a call', () => {
+    beforeEach(() => seed());
+    it('a member calls the partner, audio or video, and both can read it', async () => {
+      await assertSucceeds(start('alice', 'k1', newCall()));
+      await assertSucceeds(start('bob', 'k2', newCall({ callerId: 'bob', calleeId: 'alice', type: 'audio', callerCandidates: cand(3) })));
+      await assertSucceeds(getDoc(doc(db('bob'), `${C}/k1`)));
+      await assertSucceeds(getDoc(doc(db('alice'), `${C}/k2`)));
+      await assertSucceeds(getDocs(query(collection(db('bob'), C), orderBy('createdAt', 'desc'), limit(20))));
+    });
+    it('refuses forged, self, outsider, unknown-type, non-ringing, client-clock and malformed calls', async () => {
+      await assertFails(start('alice', 'a1', newCall({ callerId: 'bob', calleeId: 'alice' }))); // as the partner
+      await assertFails(start('alice', 'a2', newCall({ calleeId: 'alice' }))); // calling yourself
+      await assertFails(start('alice', 'a3', newCall({ calleeId: 'carol' }))); // not in the couple
+      await assertFails(start('alice', 'a4', newCall({ type: 'screen' })));
+      await assertFails(start('alice', 'a5', newCall({ status: 'accepted' })));
+      await assertFails(start('alice', 'a6', newCall({ createdAt: Timestamp.now() })));
+      await assertFails(start('alice', 'a7', without(newCall(), 'offer')));
+      await assertFails(start('alice', 'a8', newCall({ offer: '' })));
+      await assertFails(start('alice', 'a9', newCall({ offer: 'x'.repeat(20001) })));
+      await assertFails(start('alice', 'b1', newCall({ answer: offer }))); // the callee's field
+      await assertFails(start('alice', 'b2', newCall({ calleeCandidates: cand(1) })));
+      await assertFails(start('alice', 'b3', newCall({ callerCandidates: cand(61) })));
+      await assertFails(start('alice', 'b4', newCall({ callerCandidates: 'x' })));
+      await assertFails(start('alice', 'b5', newCall({ endedAt: serverTimestamp() })));
+      await assertFails(start('alice', 'bad-id!', newCall()));
+    });
+    it('outsiders, guests and ended couples cannot call or read calls', async () => {
+      await assertFails(start('carol', 'c1', newCall({ callerId: 'carol' })));
+      await assertFails(setDoc(doc(anon(), `${C}/c2`), newCall()));
+      await assertSucceeds(start('alice', 'k1', newCall()));
+      await assertFails(getDoc(doc(db('carol'), `${C}/k1`)));
+      await assertFails(getDocs(collection(db('carol'), C)));
+      await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'couples/c1'), { status: 'ended' }));
+      await assertFails(start('alice', 'k3', newCall()));
+      await assertFails(getDoc(doc(db('alice'), `${C}/k1`)));
+      await assertFails(updateDoc(ref('bob'), { status: 'declined', endedAt: serverTimestamp(), endedBy: 'bob' }));
+    });
+  });
+
+  describe('while ringing', () => {
+    beforeEach(() => seedCall());
+    it('the callee answers with their answer and candidates; the caller adds candidates', async () => {
+      await assertSucceeds(updateDoc(ref('alice'), { callerCandidates: cand(5) }));
+      await assertSucceeds(updateDoc(ref('bob'), { status: 'accepted', answer: offer, answeredAt: serverTimestamp(), calleeCandidates: cand(2) }));
+    });
+    it('only the callee can answer, with a server time and nothing else', async () => {
+      await assertFails(updateDoc(ref('alice'), { status: 'accepted', answer: offer, answeredAt: serverTimestamp() })); // the caller
+      await assertFails(updateDoc(ref('bob'), { status: 'accepted', answer: offer, answeredAt: Timestamp.now() }));
+      await assertFails(updateDoc(ref('bob'), { status: 'accepted', answeredAt: serverTimestamp() })); // no answer
+      await assertFails(updateDoc(ref('bob'), { status: 'accepted', answer: offer, answeredAt: serverTimestamp(), type: 'video' }));
+      await assertFails(updateDoc(ref('bob'), { status: 'accepted', answer: offer, answeredAt: serverTimestamp(), offer: 'v=1' }));
+      await assertFails(updateDoc(ref('bob'), { status: 'ended', answer: offer, answeredAt: serverTimestamp() }));
+    });
+    it('each side writes only its own signalling fields', async () => {
+      await assertFails(updateDoc(ref('bob'), { callerCandidates: cand(1) }));
+      await assertFails(updateDoc(ref('bob'), { offer: 'v=1' }));
+      await assertFails(updateDoc(ref('alice'), { calleeCandidates: cand(1) }));
+      await assertFails(updateDoc(ref('alice'), { answer: offer }));
+      await assertFails(updateDoc(ref('bob'), { answer: offer })); // not before accepting
+      await assertFails(updateDoc(ref('alice'), { callerCandidates: cand(61) }));
+      await assertFails(updateDoc(ref('alice'), { calleeId: 'alice' }));
+      await assertFails(updateDoc(ref('carol'), { callerCandidates: cand(1) }));
+    });
+    it('the callee declines or is busy; the caller cancels or gives up', async () => {
+      await assertSucceeds(end('bob', 'declined'));
+      for (const [uid, status] of [['bob', 'busy'], ['alice', 'cancelled'], ['alice', 'missed']]) {
+        await seedCall();
+        await assertSucceeds(end(uid, status));
+      }
+    });
+    it('refuses the wrong person, the wrong status, client clocks and someone else as endedBy', async () => {
+      await assertFails(end('alice', 'declined'));
+      await assertFails(end('alice', 'busy'));
+      await assertFails(end('bob', 'cancelled'));
+      await assertFails(end('bob', 'missed'));
+      await assertFails(end('alice', 'ended', { endReason: 'hangup' })); // never answered
+      await assertFails(end('carol', 'cancelled'));
+      await assertFails(updateDoc(ref('bob'), { status: 'declined', endedAt: Timestamp.now(), endedBy: 'bob' }));
+      await assertFails(updateDoc(ref('bob'), { status: 'declined', endedAt: serverTimestamp(), endedBy: 'alice' }));
+      await assertFails(updateDoc(ref('bob'), { status: 'declined', endedAt: serverTimestamp(), endedBy: 'bob', endReason: 'hangup' }));
+      await assertFails(updateDoc(ref('bob'), { status: 'ringing', endedAt: serverTimestamp(), endedBy: 'bob' }));
+    });
+  });
+
+  describe('during a call', () => {
+    beforeEach(() => seedCall(accepted));
+    it('both sides keep sending candidates; the caller can re-offer and the callee re-answer (ICE restart)', async () => {
+      await assertSucceeds(updateDoc(ref('alice'), { callerCandidates: cand(8), offer: 'v=0\r\nrestart' }));
+      await assertSucceeds(updateDoc(ref('bob'), { calleeCandidates: cand(8), answer: 'v=0\r\nrestart' }));
+      await assertFails(updateDoc(ref('bob'), { answer: '' }));
+      await assertFails(updateDoc(ref('bob'), { answeredAt: serverTimestamp() }));
+    });
+    it('either partner hangs up with a known reason', async () => {
+      await assertSucceeds(end('alice', 'ended', { endReason: 'hangup' }));
+      await seedCall(accepted);
+      await assertSucceeds(end('bob', 'ended', { endReason: 'network' }));
+    });
+    it('refuses ending without a reason, with an unknown one, or as a not-answered status', async () => {
+      await assertFails(end('bob', 'ended'));
+      await assertFails(end('bob', 'ended', { endReason: 'bored' }));
+      await assertFails(end('bob', 'declined'));
+      await assertFails(end('alice', 'cancelled'));
+      await assertFails(end('carol', 'ended', { endReason: 'hangup' }));
+    });
+  });
+
+  describe('after the call', () => {
+    it('a finished call is a frozen log entry: no more signalling, no status changes, never deleted', async () => {
+      await seedCall({ ...accepted, status: 'ended', endedAt: Timestamp.now(), endedBy: 'alice', endReason: 'hangup' });
+      await assertFails(updateDoc(ref('alice'), { callerCandidates: cand(1) }));
+      await assertFails(updateDoc(ref('bob'), { calleeCandidates: cand(1) }));
+      await assertFails(end('bob', 'ended', { endReason: 'hangup' }));
+      await assertFails(deleteDoc(ref('alice')));
+      await assertFails(deleteDoc(ref('bob')));
+      await seedCall({ status: 'declined', endedAt: Timestamp.now(), endedBy: 'bob' });
+      await assertFails(updateDoc(ref('bob'), { status: 'accepted', answer: offer, answeredAt: serverTimestamp() }));
+      await assertFails(updateDoc(ref('alice'), { callerCandidates: cand(1) }));
+      await assertFails(deleteDoc(ref('alice')));
+    });
+  });
+});
+
 describe('taps', () => {
   beforeEach(() => seed());
   it('member sends a tap as themself; immutable; outsiders blocked', async () => {

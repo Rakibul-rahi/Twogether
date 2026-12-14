@@ -1,6 +1,6 @@
 # Voice & Video Calls: Plan (proposal)
 
-Status: **Proposal, 2026-12-13. Awaiting PO decisions (section 8).** Nothing here is built.
+Status: **Approved 2026-12-14 (all six decisions in section 8). In progress on branch `feature/calls`, Android first; see section 10.**
 
 Goal: 1:1 audio and video calls between the two partners, free while the user base is small, with a cost curve that stays reasonable as it grows.
 
@@ -65,10 +65,11 @@ Media: phone ⇄ phone (STUN) · fallback relay via Cloudflare TURN
 | `callerId`, `calleeId` | Must be the couple's two members |
 | `type` | `audio` \| `video` |
 | `status` | `ringing` → `accepted` → `ended`; or `declined` / `missed` / `busy` / `cancelled` |
-| `offer`, `answer` | SDP; offer written only by the caller, answer only by the callee |
-| `callerCandidates`, `calleeCandidates` | ICE candidates written in batches (arrays), not one doc per candidate, to save writes |
+| `offer`, `answer` | SDP text (≤ 20,000 chars); offer written only by the caller, answer only by the callee. Either may be rewritten during the call for an ICE restart |
+| `callerCandidates`, `calleeCandidates` | ICE candidates written in batches (arrays of `{candidate, sdpMid, sdpMLineIndex}`, ≤ 60 each), not one doc per candidate, to save writes |
 | `createdAt`, `answeredAt`, `endedAt` | `@TimestampConverter()` |
-| `endReason` | e.g. `hangup`, `timeout`, `network` |
+| `endedBy` | uid of whoever ended it (server-time `endedAt` written with it) |
+| `endReason` | only on `ended`: `hangup` \| `network` \| `error` (a ringing timeout is the `missed` status) |
 
 Rules (a change to `firebase/firestore.rules`, so it needs PO approval, rules tests, and deploy to dev first):
 - Only couple members can read or create.
@@ -145,7 +146,7 @@ Phase 3 also adds analytics (typed `AppAnalytics` methods, plus entries in `docs
 | Poor quality on specific routes or countries | Swap only the media layer in `CallController` to Agora (or Cloudflare Realtime SFU). Signalling, ringing and UI stay. About 1 week. |
 | Group calls or recording | Cloudflare Realtime SFU (same 1,000 GB pool) or LiveKit. |
 
-## 8. Decisions needed (PO)
+## 8. Decisions (PO, all approved 2026-12-14)
 
 1. **Approach:** P2P + Cloudflare TURN (recommended) or Agora.
 2. **New packages:** `flutter_webrtc`, `flutter_callkit_incoming`. `firebase_messaging` is already present.
@@ -153,6 +154,24 @@ Phase 3 also adds analytics (typed `AppAnalytics` methods, plus entries in `docs
 4. **Rules change:** a new `calls` collection in `firestore.rules`, with tests, deployed to dev first.
 5. **Apple:** an APNs `.p8` key with VoIP push enabled, stored only as a Worker secret (never in the app or the repo).
 6. **Play Console:** declare full-screen intent use for calling.
+
+## 10. Implementation plan (approved 2026-12-14)
+
+Android first; iOS ringing waits for a Mac (iOS flavors aren't set up yet). Same pattern as Chat: one layer at a time, a checkpoint after each.
+
+| # | Layer | Status |
+|---|---|---|
+| 1 | Rules + rules tests (`calls` collection) | **Done** (not deployed): 13 tests, mutation-checked (10 mutations, each caught) |
+| 2 | Worker: `GET /calls/ice-servers`, `POST /calls/ring` (busy check, data-only push), `POST /calls/cancel`; the 15-min cron marks abandoned `ringing` calls `missed` and sends "Missed call" | Next. Needs the PO to create a Cloudflare Realtime TURN key |
+| 3 | `Call` model, paths, `CallRepository`, `CallController` (state machine, all `flutter_webrtc` use), 45 s timeout, batched candidates; unit tests | |
+| 4 | Call screen + Chat-header / Home entry points; in-app incoming-call screen while the app is open | |
+| — | Checkpoint A: deploy rules + Worker to **dev** (PO approval); two Android phones, both apps open | |
+| 5 | Android ringing: data push → `flutter_callkit_incoming` full-screen UI from the background handler, stale-push guard, foreground service, manifest permissions, missed-call notification → Chat | |
+| — | Checkpoint B: device QA (open / background / killed; decline, busy, missed) | |
+| 6 | Robustness + analytics: ICE restart on network change, bitrate cap, audio fallback, Bluetooth/proximity, `call_*` events, call history, `docs/CALLS_QA_CHECKLIST.md` | |
+| 7 | iOS: flavors, APNs VoIP key (Worker secret), PushKit/CallKit, Info.plist; real-device test (needs a Mac) | |
+
+Rules notes: a race (callee answers while the caller cancels) is settled by the rules, since each transition requires the current status, so the second write is refused and the client must treat that as "the call already ended". The Worker (admin) is the only writer of `busy`/`missed` when a client can't do it.
 
 ## 9. Open questions & caveats
 
