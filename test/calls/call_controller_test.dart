@@ -464,6 +464,15 @@ void main() {
       expect((s().phase, s().callId), (CallPhase.incoming, 'theirs'));
     });
 
+    test('a call I just declined never comes back from a ringing list that hasn\'t caught up', () async {
+      final call = repo.incoming('in1');
+      ctl().showIncoming(call);
+      await ctl().decline();
+      ctl().dismiss();
+      ctl().showIncoming(call); // the stale copy, still "ringing"
+      expect(s().phase, CallPhase.idle);
+    });
+
     test('leaves my ongoing call alone', () async {
       c.listen(incomingCallWatcherProvider, (_, _) {});
       await ctl().startCall(CallType.audio);

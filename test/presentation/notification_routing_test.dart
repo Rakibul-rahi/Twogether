@@ -47,6 +47,8 @@ void main() {
       expect(routeForNotification({'type': 'paired'}), Routes.home);
       expect(routeForNotification({'type': 'doodle'}), '/memories/doodles');
       expect(routeForNotification({'type': 'message', 'messageId': 'm1'}), Routes.chat); // Chat, whichever message it was
+      expect(routeForNotification({'type': 'call', 'callId': 'k1'}), Routes.chat); // a still-ringing call shows by itself
+      expect(routeForNotification({'type': 'call_missed', 'callId': 'k1'}), Routes.chat);
       expect(
         routeForNotification({'type': 'moment', 'momentId': 'm1'}),
         Routes.moments,

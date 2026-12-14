@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../calls/domain/call.dart';
+import '../../calls/presentation/call_actions.dart';
 import '../../../app/router.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
@@ -387,8 +389,26 @@ class _QuickActions extends ConsumerWidget {
         if (ensurePaired(context, ref)) addMoment(context, ref);
       },
     );
+    final voiceCall = GradientButton(
+      label: 'Call',
+      icon: Icons.call_rounded,
+      tonal: true,
+      onPressed: () => startCallFromUi(context, ref, CallType.audio),
+    );
+    final videoCall = GradientButton(
+      label: 'Video',
+      icon: Icons.videocam_rounded,
+      tonal: true,
+      onPressed: () => startCallFromUi(context, ref, CallType.video),
+    );
     return Column(children: [
       love,
+      const SizedBox(height: AppSpacing.sm),
+      Row(children: [
+        Expanded(child: voiceCall),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(child: videoCall),
+      ]),
       const SizedBox(height: AppSpacing.sm),
       Row(children: [
         Expanded(child: doodle),

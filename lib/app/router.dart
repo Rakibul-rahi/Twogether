@@ -7,6 +7,7 @@ import '../features/album/presentation/albums_screen.dart';
 import '../features/auth/application/auth_providers.dart';
 import '../features/auth/presentation/sign_in_screen.dart';
 import '../features/doodle/presentation/doodle_screen.dart';
+import '../features/calls/presentation/call_screen.dart';
 import '../features/chat/presentation/chat_screen.dart';
 import '../features/doodle/presentation/doodles_screen.dart';
 import '../features/memories/presentation/memories_screen.dart';
@@ -47,6 +48,7 @@ abstract final class Routes {
   static const doodle = '/doodle';
   static const doodles = '/memories/doodles';
   static const quizzes = '/quizzes';
+  static const call = '/call';
   static String quizPlay(String id) => '/quizzes/play/$id';
   static String quizResult(String id) => '/quizzes/result/$id';
   static String album(String id) => '/albums/$id';
@@ -130,6 +132,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           (loc.startsWith('${Routes.memories}/') ||
               loc.startsWith(Routes.albums) ||
               loc.startsWith(Routes.quizzes) ||
+              loc == Routes.call ||
               loc == Routes.timeline ||
               loc == Routes.doodle)) {
         return Routes.pair;
@@ -163,6 +166,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: Routes.timeline, builder: (_, _) => const TimelineScreen()),
       GoRoute(path: Routes.doodle, builder: (_, _) => const DoodleScreen()),
+      GoRoute(
+        path: Routes.call,
+        pageBuilder: (_, state) => MaterialPage(
+          key: state.pageKey,
+          fullscreenDialog: true,
+          child: const CallScreen(),
+        ),
+      ),
       GoRoute(
         path: Routes.quizzes,
         builder: (_, _) => const QuizHubScreen(),

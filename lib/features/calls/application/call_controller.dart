@@ -44,6 +44,9 @@ class CallTimings {
 
 final callTimingsProvider = Provider<CallTimings>((ref) => const CallTimings());
 
+/// This phone's clock, for the on-screen call timer (a seam so tests can move time).
+final callNowProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
 /// Calls ringing for me right now, live.
 final ringingCallsProvider = StreamProvider<List<Call>>((ref) {
   final coupleId = ref.watch(currentCoupleIdProvider);
@@ -85,6 +88,7 @@ class CallSession {
     this.cameraOn = false,
     this.speakerOn = false,
     this.frontCamera = true,
+    this.mediaOpen = false,
     this.connectedAt,
     this.endStatus,
     this.endReason,
@@ -100,6 +104,9 @@ class CallSession {
   final bool cameraOn;
   final bool speakerOn;
   final bool frontCamera;
+
+  /// The camera/microphone are open: [CallController.media] has the local preview.
+  final bool mediaOpen;
 
   /// When the media first connected (this phone's clock: only for the on-screen timer).
   final DateTime? connectedAt;
@@ -120,6 +127,7 @@ class CallSession {
     bool? cameraOn,
     bool? speakerOn,
     bool? frontCamera,
+    bool? mediaOpen,
     DateTime? connectedAt,
     CallStatus? endStatus,
     CallEndReason? endReason,
@@ -134,6 +142,7 @@ class CallSession {
     cameraOn: cameraOn ?? this.cameraOn,
     speakerOn: speakerOn ?? this.speakerOn,
     frontCamera: frontCamera ?? this.frontCamera,
+    mediaOpen: mediaOpen ?? this.mediaOpen,
     connectedAt: connectedAt ?? this.connectedAt,
     endStatus: endStatus ?? this.endStatus,
     endReason: endReason ?? this.endReason,
@@ -160,6 +169,10 @@ class CallController extends Notifier<CallSession> {
   var _canSendCandidates = false;
   var _answerApplied = false;
   Call? _latest;
+
+  /// Calls that already ended on this phone. A ringing list that hasn't caught up yet (the call I just
+  /// declined is still in it) must not bring one back.
+  final _finishedIds = <String>{};
   String? _coupleId;
   String? _uid;
 
@@ -275,7 +288,7 @@ class CallController extends Notifier<CallSession> {
     final coupleId = ref.read(currentCoupleIdProvider);
     if (state.isActive || uid == null || coupleId == null) return;
     final now = DateTime.now();
-    if (!call.isRingingFor(uid, now)) return;
+    if (!call.isRingingFor(uid, now) || _finishedIds.contains(call.id)) return;
     final gen = _begin(coupleId, uid);
     _latest = call;
     state = CallSession(
@@ -343,6 +356,7 @@ class CallController extends Notifier<CallSession> {
       _flushTimer ??= Timer(_timings.candidateBatch, () => _flush(gen));
     });
     _linkSub = media.link.listen((link) => _onLink(gen, link));
+    state = state.copyWith(mediaOpen: true);
     return media;
   }
 
@@ -427,7 +441,7 @@ class CallController extends Notifier<CallSession> {
         _connectTimer?.cancel();
         state = state.copyWith(
           phase: CallPhase.connected,
-          connectedAt: state.connectedAt ?? DateTime.now(),
+          connectedAt: state.connectedAt ?? ref.read(callNowProvider)(),
         );
       case MediaLink.interrupted:
         if (state.phase == CallPhase.connected) {
@@ -578,6 +592,8 @@ class CallController extends Notifier<CallSession> {
     Object? error,
   }) async {
     if (!_isCurrent(gen)) return;
+    final callId = state.callId;
+    if (callId != null) _finishedIds.add(callId);
     state = state.copyWith(
       phase: CallPhase.ended,
       endStatus: status,

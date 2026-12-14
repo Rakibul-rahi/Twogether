@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../calls/domain/call.dart';
+import '../../calls/presentation/call_actions.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/access_gate.dart';
@@ -234,6 +236,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Voice call',
+            icon: const Icon(Icons.call_outlined),
+            onPressed: () => startCallFromUi(context, ref, CallType.audio),
+          ),
+          IconButton(
+            tooltip: 'Video call',
+            icon: const Icon(Icons.videocam_outlined),
+            onPressed: () => startCallFromUi(context, ref, CallType.video),
+          ),
           IconButton(
             tooltip: muted ? 'Turn notifications on' : 'Mute notifications',
             icon: Icon(

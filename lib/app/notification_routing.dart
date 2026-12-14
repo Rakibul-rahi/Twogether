@@ -24,7 +24,8 @@ String? routeForNotification(Map<String, dynamic> data) {
     case 'letter' || 'letter_opened':
       final letter = id('letterId');
       return letter.isEmpty ? Routes.letters : Routes.letter(letter);
-    case 'message':
+    case 'message' || 'call' || 'call_missed':
+      // A call that is still ringing shows by itself once the app is open; a missed one is talked about in Chat.
       return Routes.chat;
     case 'question':
       return Routes.together;
