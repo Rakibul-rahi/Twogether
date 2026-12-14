@@ -166,7 +166,7 @@ Android first; iOS ringing waits for a Mac (iOS flavors aren't set up yet). Same
 | 3 | `Call` model, paths, `CallRepository`, `CallController` (state machine; all `flutter_webrtc` use behind `CallMedia`), 45 s timeout, 30 s connect timeout, batched candidates (≤ 60), incoming-call watcher; unit tests | **Done**: 34 tests (fakes enforce the rules' status moves), mutation-checked. `WebRtcCallMedia` is untested until a device run |
 | 4 | Call screen + Chat-header / Home entry points; in-app incoming-call screen while the app is open | **Done**: `/call` full-screen route opened by `callNavigationProvider`; ringing / connecting / timer / ended states, mute, camera, flip, speaker; screen kept on for video (`wakelock_plus`); back button can't leave a live call; Android camera/mic/audio/Bluetooth permissions declared (flutter_webrtc asks at call time), iOS usage texts updated. 12 widget tests. Dev APK builds; never run on a device |
 | — | Checkpoint A: rules + index + Worker **deployed to dev 2026-12-14** (Worker `bd8f52e9`); next: two Android phones, two Android phones, both apps open. STUN only: test once on the same Wi-Fi and once Wi-Fi↔mobile data, and note any call that never connects (that's the share TURN would have rescued) | |
-| 5 | Android ringing: data push → `flutter_callkit_incoming` full-screen UI from the background handler, stale-push guard, foreground service, manifest permissions, missed-call notification → Chat | |
+| 5 | Android ringing: data push → `flutter_callkit_incoming` full-screen UI from the background handler, stale-push guard, foreground service, manifest permissions, missed-call notification → Chat | **Built, not run on a device** (see "Layer 5 notes"). 33 new tests, mutation-checked; release dev APK builds with the plugin's components merged. **Needs the dev Worker redeployed** (the ring push now carries `coupleId`; without it the app ignores rings) |
 | — | Checkpoint B: device QA (open / background / killed; decline, busy, missed) | |
 | 6 | Robustness + analytics: ICE restart on network change, bitrate cap, audio fallback, Bluetooth/proximity, `call_*` events, call history, `docs/CALLS_QA_CHECKLIST.md` | |
 | 7 | iOS: flavors, APNs VoIP key (Worker secret), PushKit/CallKit, Info.plist; real-device test (needs a Mac) | |
@@ -176,6 +176,24 @@ Worker notes (layer 2):
 - "Busy" inside a couple can only mean both partners called each other at the same moment: the later call is closed as `busy` and doesn't ring, so the apps show the earlier call (incoming on one phone, outgoing on the other). An accepted call left open by a crashed app is not treated as busy; layer 6 handles stale calls.
 - Ring pushes carry `createdAt` and expire after 45 s; the app must also ignore a ring whose call is no longer `ringing`.
 - `/calls/cancel` is called by the caller after writing `cancelled` or `missed`; from the callee's side both are a missed call, so one `call_missed` push stops the ringing and leaves the notice. iOS gets ordinary alerts for these pushes until layer 7 (VoIP).
+
+Layer 5 notes:
+- New package (approved): `flutter_callkit_incoming` 3.1.6. On Android it brings its own full-screen incoming-call screen, lock-screen ring, missed-call notification, a Telecom connection, and the foreground service (`phoneCall|microphone|camera`) with its permissions (merged into our manifest). `proguard-rules.pro` keeps its classes in release builds.
+- Flow, app closed or in the background: Worker `/calls/ring` sends a data-only push (`type: call`, `callId`, `coupleId`, `callerName`, `callType`, `createdAt`) → `DoodleMessagingService` passes it on → Dart background handler (`push_service.dart`) → `handleCallPush` → ring screen. A ring older than 75 s is ignored (FCM's own 45 s TTL comes first; 75 s leaves room for a fast phone clock). `call_missed` stops the ring and leaves a "Missed call" notification, but only for a call still ringing here.
+- Accept: the plugin starts the app; the app finds the accepted call through `activeCalls()` (or the tap event if it was already running), waits until it is signed in and the couple is loaded, reads the call document and answers it. An answer that waited more than 90 s is dropped.
+- Decline with the app closed: the plugin's own background engine runs `callkitBackgroundHandler`, which starts Firebase, takes the saved sign-in and writes `declined`, so the caller sees it at once. With the app running, the controller does it.
+- With the app open the call shows from Firestore as before; the push is ignored (foreground messages aren't handled), so nothing rings twice. If both are up (app opened while the ring screen is showing), answering in the app takes the ring screen down.
+- A call in progress (started here, or answered in the app) starts the plugin's ongoing-call notification: that is the foreground service that keeps the microphone and camera alive in the background. "Hang up" on it ends the call.
+- `MainActivity` stays `singleTop` (the plugin's README suggests `singleInstance`, which could break the photo picker). If Accept from the lock screen doesn't bring the app to the front on a device, that is the first thing to change.
+- Not built: Android 14+ full-screen-intent permission prompt (`canUseFullScreenIntent`); Play Console declaration (decision 6); battery-optimisation tips; iOS (layer 7: the callkit ids must become UUIDs there).
+
+Checkpoint B (device QA, two Android phones, dev build + redeployed dev Worker):
+1. App open on both: unchanged from checkpoint A.
+2. Callee's app in the background (home screen), then closed (swiped away), then screen locked: the caller starts a voice call, then a video call. The callee's phone rings with the full-screen call screen.
+3. Accept from the ring screen in each state above: the call connects. Decline: the caller sees "Call declined" within a few seconds.
+4. Caller cancels while it rings: the ring stops and a "Missed call" notification appears. Let it ring out (45 s): the same.
+5. During a call, press Home on one phone for a minute: the audio keeps going and an ongoing-call notification is shown; "Hang up" on it ends the call.
+6. Try a phone with aggressive battery saving (Xiaomi, Oppo, Samsung "sleeping apps"): note whether a closed app still rings.
 
 Rules notes: a race (callee answers while the caller cancels) is settled by the rules, since each transition requires the current status, so the second write is refused and the client must treat that as "the call already ended". The Worker (admin) is the only writer of `busy`/`missed` when a client can't do it.
 

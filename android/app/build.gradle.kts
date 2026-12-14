@@ -57,6 +57,8 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // Keep rules for plugins that need them (flutter_callkit_incoming).
+            proguardFiles("proguard-rules.pro")
         }
     }
 }

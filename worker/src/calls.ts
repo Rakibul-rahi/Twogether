@@ -133,6 +133,8 @@ export async function ringCall(
   }, {
     type: "call",
     callId: call._id,
+    // The phone may decline from its lock screen before the app is running: it needs the document's path.
+    coupleId: couple._id,
     callType: type,
     callerName: name,
     // Lets the app ignore a ring that reached it after the call stopped ringing.

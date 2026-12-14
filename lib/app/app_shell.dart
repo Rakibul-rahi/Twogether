@@ -11,6 +11,7 @@ import '../features/couple/application/couple_providers.dart';
 import '../features/love/application/love_providers.dart';
 import '../features/love/presentation/love_banner.dart';
 import '../features/calls/application/call_controller.dart';
+import '../features/calls/application/native_call_bridge.dart';
 import '../features/calls/presentation/call_actions.dart';
 import '../features/chat/application/chat_providers.dart';
 import '../features/chat/domain/chat_announce.dart';
@@ -50,6 +51,7 @@ class AppShell extends ConsumerWidget {
     // Calls: a call ringing for me shows while the app is open, and the call screen opens for every call.
     ref.watch(incomingCallWatcherProvider);
     ref.watch(callNavigationProvider);
+    ref.watch(callNativeBridgeProvider);
     // Banners name the partner: keep their first name loaded (rebuilds only if the name itself changes).
     ref.watch(partnerProfileProvider.select((p) => p.value?.firstName));
 

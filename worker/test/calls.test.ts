@@ -95,7 +95,7 @@ describe("POST /calls/ring", () => {
     expect(pushes[0].token).toBe("tokB");
     expect(pushes[0].notification).toBeUndefined(); // Android: data only, so the app shows the call screen
     expect(pushes[0].data).toEqual({
-      type: "call", callId: "k1", callType: "video", callerName: "Alice",
+      type: "call", callId: "k1", coupleId: "c1", callType: "video", callerName: "Alice",
       createdAt: String((backend.docs.get(K)!.createdAt as Date).getTime()),
       title: "Alice", body: "Incoming video call",
     });

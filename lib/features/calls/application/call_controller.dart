@@ -10,6 +10,7 @@ import '../../../core/firebase/firebase_providers.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../data/call_repository.dart';
+import 'call_push_handler.dart';
 import '../data/webrtc_call_media.dart';
 import '../domain/call.dart';
 import 'call_media.dart';
@@ -283,12 +284,15 @@ class CallController extends Notifier<CallSession> {
   }
 
   /// Shows a call that is ringing for me. Ignored while I'm already in a call, or if it stopped ringing.
-  void showIncoming(Call call) {
+  void showIncoming(Call call, {Duration maxAge = callRingTimeout}) {
     final uid = ref.read(currentUidProvider);
     final coupleId = ref.read(currentCoupleIdProvider);
     if (state.isActive || uid == null || coupleId == null) return;
     final now = DateTime.now();
-    if (!call.isRingingFor(uid, now) || _finishedIds.contains(call.id)) return;
+    if (!call.isRingingFor(uid, now, maxAge: maxAge) ||
+        _finishedIds.contains(call.id)) {
+      return;
+    }
     final gen = _begin(coupleId, uid);
     _latest = call;
     state = CallSession(
@@ -308,6 +312,88 @@ class CallController extends Notifier<CallSession> {
         unawaited(_finish(gen, CallStatus.missed));
       }
     });
+  }
+
+  // ── Answering from the phone's own call UI ──────────────────────────────────────────────────────
+
+  ({String callId, bool accept, String? coupleId, DateTime at})? _pending;
+
+  /// How long a lock-screen answer waits for the app to start and sign in before it is dropped. Also how old a
+  /// call may be when it is answered that way (the app may have taken a few seconds to start).
+  static const _pendingLife = Duration(seconds: 90);
+
+  /// The person tapped Accept or Decline on the phone's call UI (the full-screen ring, the lock screen).
+  /// Works whether the app was running, in the background, or has just been started by that tap: if the app isn't
+  /// ready yet (not signed in or the couple not loaded), it waits and [resolvePendingAnswer] finishes it later.
+  Future<void> answerFromNativeUi(
+    String callId, {
+    required bool accept,
+    String? coupleId,
+  }) {
+    _pending = (
+      callId: callId,
+      accept: accept,
+      coupleId: coupleId,
+      at: ref.read(callNowProvider)(),
+    );
+    return resolvePendingAnswer();
+  }
+
+  /// Whether an answer from the phone's call UI for [callId] is still waiting to be carried out.
+  bool isAnswerPending(String callId) => _pending?.callId == callId;
+
+  /// Carries out the waiting answer, if it can be done now.
+  Future<void> resolvePendingAnswer() async {
+    final p = _pending;
+    if (p == null) return;
+    if (ref.read(callNowProvider)().difference(p.at) > _pendingLife) {
+      _pending = null;
+      return;
+    }
+    // Already showing this call: answer it like a tap on the in-app buttons.
+    if (state.phase == CallPhase.incoming && state.callId == p.callId) {
+      _pending = null;
+      return p.accept ? accept() : decline();
+    }
+    final uid = ref.read(currentUidProvider);
+    final coupleId = ref.read(currentCoupleIdProvider);
+    if (state.isActive) {
+      // Busy with another call: a decline still has to reach the caller; an accept can't be honoured.
+      _pending = null;
+      final where = coupleId ?? p.coupleId;
+      if (!p.accept && uid != null && where != null) {
+        await declineRingingCall(
+          _repo,
+          coupleId: where,
+          callId: p.callId,
+          uid: uid,
+        );
+      }
+      return;
+    }
+    if (uid == null || coupleId == null) return; // still starting up
+    _pending = null;
+    if (!p.accept) {
+      await declineRingingCall(
+        _repo,
+        coupleId: coupleId,
+        callId: p.callId,
+        uid: uid,
+      );
+      return;
+    }
+    Call? call;
+    try {
+      call = await _repo.fetch(coupleId, p.callId);
+    } catch (e) {
+      debugPrint('Could not load the call to answer it: $e');
+      return;
+    }
+    if (call == null || state.isActive) return;
+    showIncoming(call, maxAge: _pendingLife + callRingTimeout);
+    if (state.phase == CallPhase.incoming && state.callId == call.id) {
+      await accept();
+    }
   }
 
   /// Picks up the incoming call.
