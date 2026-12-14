@@ -10,6 +10,7 @@ import 'package:couple/features/chat/domain/chat_message.dart';
 import 'package:couple/features/chat/presentation/chat_photo_picker.dart';
 import 'package:couple/features/chat/presentation/chat_screen.dart';
 import 'package:couple/features/chat/presentation/widgets/chat_composer.dart';
+import 'package:couple/features/chat/presentation/widgets/chat_photo_viewer.dart';
 import 'package:couple/features/couple/application/couple_providers.dart';
 import 'package:couple/features/mood/domain/mood.dart';
 import 'package:couple/features/profile/application/profile_providers.dart';
@@ -338,6 +339,8 @@ void main() {
         await tester.tap(find.byTooltip('Send a photo'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Choose from gallery'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Send'));
         await settle(tester);
         expect(chat.events, contains('upload id1'));
         expect(find.byIcon(Icons.schedule_rounded), findsOneWidget);
@@ -352,6 +355,26 @@ void main() {
         await tester.tap(find.byTooltip('Close'));
         await tester.pumpAndSettle();
         expect(find.byTooltip('Close'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'a picked photo waits in a preview: Cancel or the close button sends nothing',
+      (tester) async {
+        await pump(tester);
+        await settle(tester);
+        for (final cancel in [find.text('Cancel'), find.byTooltip('Cancel')]) {
+          await tester.tap(find.byTooltip('Send a photo'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Choose from gallery'));
+          await tester.pumpAndSettle();
+          expect(find.byType(ChatPhotoPreview), findsOneWidget);
+          expect(chat.events, isEmpty);
+          await tester.tap(cancel);
+          await settle(tester);
+          expect(find.byType(ChatPhotoPreview), findsNothing);
+          expect(chat.events, isEmpty);
+        }
       },
     );
 
@@ -393,6 +416,8 @@ void main() {
         await tester.tap(find.byTooltip('Send a photo'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Choose from gallery'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Send'));
         await settle(tester);
         expect(find.text('Not sent'), findsOneWidget);
         chat.failUploads = null;

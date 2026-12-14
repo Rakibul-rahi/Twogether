@@ -106,7 +106,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       action: 'pick that photo',
     );
     final picked = photo;
-    if (!ok || picked == null) return;
+    if (!ok || picked == null || !mounted) return;
+    if (!await confirmChatPhoto(context, picked.path) || !mounted) return;
     unawaited(
       ref
           .read(chatSendProvider.notifier)

@@ -28,9 +28,9 @@ Chat is built and tested in code (see the test counts in the Milestone 2 notes o
 - [ ] Long-press B's message on A: only **Copy** is offered. Copy works (paste elsewhere).
 
 ## B. Photos
-- [ ] A taps the photo button, "Choose from gallery", picks one: the picture shows at once with a spinner, then as sent. B sees it. Tapping it opens full screen; pinch to zoom; tap or swipe down closes.
+- [ ] A taps the photo button, "Choose from gallery", picks one: a full-screen preview opens with **Cancel** (and an X) and **Send**; nothing is sent yet. Send: the picture shows at once with a spinner, then as sent. B sees it. Tapping it opens full screen; pinch to zoom; tap or swipe down closes.
 - [ ] "Take a photo" works and asks for the camera permission in context. Denying it shows a friendly message (no technical text).
-- [ ] Cancel in the picker: nothing is sent, no error.
+- [ ] Back out of the system picker without choosing (back gesture or its X): nothing is sent, no error. In the preview, Cancel, the X or the back gesture: nothing is sent.
 - [ ] Very large photo: it is downscaled and sends. (Over 10 MB after scaling is refused with a kind message.)
 - [ ] **Upload failure:** turn on airplane mode right after picking a photo: it shows "Not sent" with Retry and Delete. Turn the network back on, Retry: it sends once (no duplicate on B). Delete removes it.
 - [ ] Unsend a sent photo: it disappears on both phones. (Optional: in the Cloudinary media library, filter by tag `couple-dev`, the file under `couples/<id>/chat/<uid>/` is gone.)
