@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FakeBackend, env, idToken, pairedCouple, post, sha1Hex } from "./helpers";
+import { FakeBackend, env, idToken, isReservedFcmDataKey, pairedCouple, post, sha1Hex } from "./helpers";
 
 let backend: FakeBackend;
 let worker: ExportedHandler<typeof env>;
@@ -102,13 +102,14 @@ describe("POST /notify", () => {
           type: "doodle",
           imageUrl: "https://res.cloudinary.com/demo/image/upload/couples/c1/doodles/alice/d1",
           caption: "miss u",
-          from: "Alice",
+          fromName: "Alice",
           title: "Alice sent you a doodle",
           body: "miss u",
         },
       }),
     ]);
     expect(backend.pushes()[0].notification).toBeUndefined(); // data-only on Android: the app shows it and updates the widget while closed
+    expect(Object.keys(backend.pushes()[0].data).filter(isReservedFcmDataKey)).toEqual([]); // FCM would refuse the push
     expect((await send("doodle", "alice", "bob")).status).toBe(403); // bob has no doodle of his own
     expect((await send("doodle", undefined)).status).toBe(400);
   });

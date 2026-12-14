@@ -21,7 +21,7 @@
 - `.firebaserc`: alias `prod` only (no dev alias until the dev project exists).
 
 ## Chat deploy to dev, 2026-12-14 (PO approved)
-`firestore.rules` with `messages` and `chatState` released to `couple-dev-j9ul6` (no index change), and the dev Worker redeployed (`c4988239-4f53-4171-9a2e-cef6190725c4`): `/media/sign` and `/media/delete` with `messageId`, `/notify` event `message`. Prod untouched. Not yet exercised on devices (see `docs/CHAT_QA_CHECKLIST.md`).
+`firestore.rules` with `messages` and `chatState` released to `couple-dev-j9ul6` (no index change), and the dev Worker redeployed (`c4988239-4f53-4171-9a2e-cef6190725c4`): `/media/sign` and `/media/delete` with `messageId`, `/notify` event `message`. Prod untouched. Not yet exercised on devices (see `docs/CHAT_QA_CHECKLIST.md`). Later the same day the dev Worker was redeployed (`c84c2ea2-d038-4e6b-b5fb-2f9f698e8c6b`) for the doodle-push fix: the data key `from` (reserved by FCM, which refused every doodle push) became `fromName`, and refused pushes are now logged. Prod untouched: any prod Worker deploy must include this fix.
 
 ## App id change (D3), 2026-12-14
 - Dev: new apps registered in `couple-dev-j9ul6` with PO approval: Android `com.twogether.app.dev` (`1:203397299488:android:340b0afbadef56b5346b45`) and iOS `com.twogether.app.dev` (`1:203397299488:ios:2fffe6f9c46c91fe346b45`). `android/app/src/dev/google-services.json`, `ios/config/dev/GoogleService-Info.plist` and `lib/firebase_options_dev.dart` use them. The dev APK is `com.twogether.app.dev` ("Twogether Dev") and installs next to the old "Couple Dev".
