@@ -9,6 +9,13 @@ export interface Env {
   CLOUDINARY_API_SECRET: string;
   /** Optional. Added as a signed Cloudinary tag on every upload, so one cloud can be shared by dev and prod. */
   MEDIA_TAG?: string;
+  /**
+   * A TURN server with a fixed username and password (e.g. a free ExpressTURN account). All three secrets, or
+   * none. Takes precedence over Cloudflare. TURN_STATIC_URL is like `turn:host:3478`.
+   */
+  TURN_STATIC_URL?: string;
+  TURN_STATIC_USERNAME?: string;
+  TURN_STATIC_PASSWORD?: string;
   /** Cloudflare Realtime TURN key (both secrets). Without them calls get STUN only: no relay when a direct path fails. */
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;

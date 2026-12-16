@@ -71,6 +71,8 @@ async function ownCall(db: Firestore, couple: Doc, uid: string, rawCallId: unkno
 /** ICE servers for one call: Cloudflare STUN + TURN with short-lived credentials, straight into RTCPeerConnection. */
 export async function iceServers(env: Env, couple: Doc): Promise<{ iceServers: unknown[]; relay: boolean }> {
   requireActive(couple);
+  const fixed = staticRelay(env);
+  if (fixed) return { iceServers: [...STUN_ONLY, fixed], relay: true };
   if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) {
     // Calls still work on most networks; the ones that need a relay will fail to connect.
     console.warn("TURN is not configured: handing out STUN only");
@@ -95,6 +97,28 @@ export async function iceServers(env: Env, couple: Doc): Promise<{ iceServers: u
     throw new HttpError(502, "Call servers unavailable");
   }
   return { iceServers: body.iceServers, relay: true };
+}
+
+/**
+ * A relay with a fixed login, if one is fully and sensibly configured. The login doesn't expire, so it is only
+ * meant for a free account with no card: the most anyone who copies it out of a phone can do is use up the free
+ * allowance. No usage guard here: the provider's own free limit is the limit.
+ */
+function staticRelay(env: Env): { urls: string[]; username: string; credential: string } | undefined {
+  const { TURN_STATIC_URL: url, TURN_STATIC_USERNAME: username, TURN_STATIC_PASSWORD: credential } = env;
+  if (!url && !username && !credential) return undefined;
+  const address = /^(turns?):([A-Za-z0-9.-]+:\d{2,5})$/.exec(url?.trim() ?? "");
+  if (!address || !username?.trim() || !credential?.trim()) {
+    console.error("TURN_STATIC_URL / _USERNAME / _PASSWORD are incomplete or malformed: ignoring them");
+    return undefined;
+  }
+  const base = `${address[1]}:${address[2]}`;
+  // Both transports: some networks block UDP.
+  return {
+    urls: [`${base}?transport=udp`, `${base}?transport=tcp`],
+    username: username.trim(),
+    credential: credential.trim(),
+  };
 }
 
 /**

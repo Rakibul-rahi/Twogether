@@ -22,6 +22,9 @@ CLOUDINARY_API_KEY = ""      # Cloudinary dashboard → API Key
 # Secrets (set with `npx wrangler secret put NAME`, never commit them):
 #   FIREBASE_PRIVATE_KEY   private_key from the service-account JSON
 #   CLOUDINARY_API_SECRET  Cloudinary dashboard → API Secret
+#   TURN_STATIC_URL        a relay with a fixed login (e.g. free ExpressTURN), like turn:host:3478
+#   TURN_STATIC_USERNAME   its username
+#   TURN_STATIC_PASSWORD   its password            (all three or none; used instead of Cloudflare)
 #   TURN_KEY_ID            Cloudflare dashboard → Realtime → TURN → the key's ID   (calls; optional: STUN only without it)
 #   TURN_KEY_API_TOKEN     the TURN key's API token, shown once when the key is created
 #   CF_ACCOUNT_ID          Cloudflare dashboard → account ID   (without it and the next one TURN is never used)
@@ -33,6 +36,7 @@ CLOUDINARY_API_KEY = ""      # Cloudinary dashboard → API Key
 #   npx wrangler deploy --env dev
 #   npx wrangler secret put FIREBASE_PRIVATE_KEY --env dev
 #   npx wrangler secret put CLOUDINARY_API_SECRET --env dev
+#   npx wrangler secret put TURN_STATIC_URL --env dev       (and TURN_STATIC_USERNAME, TURN_STATIC_PASSWORD)
 #   npx wrangler secret put TURN_KEY_ID --env dev          (calls; a dev TURN key, separate from prod)
 #   npx wrangler secret put TURN_KEY_API_TOKEN --env dev
 #   npx wrangler secret put CF_ACCOUNT_ID --env dev

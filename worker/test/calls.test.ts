@@ -85,6 +85,61 @@ describe("POST /calls/ice-servers", () => {
   });
 });
 
+describe("a relay with a fixed login (ExpressTURN)", () => {
+  const fixedEnv = {
+    ...env, TURN_STATIC_URL: "turn:free.example.com:3478",
+    TURN_STATIC_USERNAME: "user-1", TURN_STATIC_PASSWORD: "pass-1",
+  } as typeof env;
+  const ice = async (e: typeof env = fixedEnv, uid = "alice") => call(await post("/calls/ice-servers", { coupleId: "c1" }, { uid }), e);
+  const outside = () => backend.find((c) => c.url.includes("cloudflare.com"));
+
+  it("hands out STUN plus the relay over both transports, without asking anyone", async () => {
+    const body = await json(await ice());
+    expect(body.relay).toBe(true);
+    expect(body.iceServers).toHaveLength(2);
+    expect(body.iceServers[0].urls[0]).toMatch(/^stun:/);
+    expect(body.iceServers[1]).toEqual({
+      urls: ["turn:free.example.com:3478?transport=udp", "turn:free.example.com:3478?transport=tcp"],
+      username: "user-1",
+      credential: "pass-1",
+    });
+    expect(outside()).toHaveLength(0);
+  });
+
+  it("is used instead of Cloudflare when both are set", async () => {
+    await ice({ ...turnEnv, ...fixedEnv, TURN_KEY_ID: "key-1", TURN_KEY_API_TOKEN: "t" } as any);
+    expect(outside()).toHaveLength(0);
+  });
+
+  it("trims pasted spaces and accepts turns:", async () => {
+    const body = await json(await ice({ ...fixedEnv, TURN_STATIC_URL: " turns:free.example.com:5349\n", TURN_STATIC_USERNAME: "user-1\n" } as any));
+    expect(body.iceServers[1].urls[0]).toBe("turns:free.example.com:5349?transport=udp");
+    expect(body.iceServers[1].username).toBe("user-1");
+  });
+
+  it("is ignored (STUN only) when incomplete or malformed", async () => {
+    for (const over of [
+      { TURN_STATIC_PASSWORD: undefined },
+      { TURN_STATIC_USERNAME: "  " },
+      { TURN_STATIC_URL: undefined },
+      { TURN_STATIC_URL: "free.example.com:3478" },
+      { TURN_STATIC_URL: "stun:free.example.com:3478" },
+      { TURN_STATIC_URL: "turn:free.example.com" },
+      { TURN_STATIC_URL: "turn:free.example.com:3478?transport=udp" },
+    ]) {
+      const body = await json(await ice({ ...fixedEnv, ...over } as any));
+      expect(body.relay, JSON.stringify(over)).toBe(false);
+      expect(JSON.stringify(body)).not.toContain("pass-1");
+    }
+  });
+
+  it("is only for members of an active couple", async () => {
+    expect((await ice(fixedEnv, "carol")).status).toBe(403);
+    backend.set("couples/c1", { members: ["alice", "bob"], status: "ended" });
+    expect((await ice()).status).toBe(403);
+  });
+});
+
 describe("the relay usage limit", () => {
   const ice = async (e: typeof env = turnEnv) => json(await call(await post("/calls/ice-servers", { coupleId: "c1" }), e));
   const used = (bytes: unknown) => ({
