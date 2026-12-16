@@ -20,6 +20,9 @@
 - `lib/firebase_options_dev.dart`: **placeholder** that throws until step 2 below overwrites it. A dev build shows "Firebase is not configured" until then.
 - `.firebaserc`: alias `prod` only (no dev alias until the dev project exists).
 
+## Calls: ExpressTURN relay on dev, 2026-12-17 (PO approved)
+The PO stored `TURN_STATIC_URL`, `TURN_STATIC_USERNAME`, `TURN_STATIC_PASSWORD` (free ExpressTURN account, no card) on the dev Worker, then dev Worker `1384784b-6f39-464f-bc42-f50cc1e86858` (was `2b788424`) was deployed: `/calls/ice-servers` hands paired members STUN plus that relay. Verified: 109 Worker tests and typecheck before deploying; the three secret names are present (`wrangler secret list`); the endpoint answers 401 without a token. Not verified: that the values are valid or that a call relays (needs a call between two different networks). Prod untouched.
+
 ## Calls: relay usage limit deployed to dev, 2026-12-17 (PO approved)
 Dev Worker `2b788424-69fb-48e5-af3f-c369cd1b0974` (was `6c218a7d`): `/calls/ice-servers` checks the 800 GB / 31 days relay limit before handing out TURN. No TURN or analytics secrets are set yet, so it still answers STUN only. Verified: 104 Worker tests and typecheck before deploying; the endpoint answers 401 without a token. Not verified: the Cloudflare analytics query and real TURN credentials (need the four secrets). Prod untouched.
 
