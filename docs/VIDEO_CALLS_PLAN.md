@@ -199,6 +199,8 @@ Rules notes: a race (callee answers while the caller cancels) is settled by the 
 
 ## 9. Open questions & caveats
 
+- **Relay limit (2026-12-17, PO):** the Worker hands out TURN credentials only while the account has relayed less than 800 GB in the last 31 days (`TURN_MONTHLY_LIMIT_GB` overrides), read from Cloudflare's analytics (`callsTurnUsageAdaptiveGroups`); the reading is reused for 5 minutes. If usage can't be read (no `CF_ACCOUNT_ID` / `CF_ANALYTICS_API_TOKEN`, error, unexpected answer) the answer is STUN only. Not a hard guarantee: analytics are sampled, credentials already issued live for up to 4 hours, and a leaked TURN key bypasses the Worker. The analytics query has only been run against a fake; check it on dev once the token exists (a `TURN usage could not be checked` line in the Worker log means it failed). Seen on a real call 2026-12-17: without TURN, two phones on different networks ring but stay on "Connecting…".
+
 - **TURN relay vs. a card on file (PO chose STUN only for now, 2026-12-14; revisit before release):** Cloudflare Realtime needs a card even for the free 1,000 GB. Without TURN, calls where no direct path exists (some mobile carriers, strict NATs: the 10–30% estimate) fail to connect. Switching the TURN provider later is a Worker-only change (`/calls/ice-servers`); the app doesn't care where the servers come from.
 
 - The 20% TURN share is the biggest unknown in section 2. Phase 3 analytics will measure it.

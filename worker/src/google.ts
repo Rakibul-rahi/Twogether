@@ -12,6 +12,12 @@ export interface Env {
   /** Cloudflare Realtime TURN key (both secrets). Without them calls get STUN only: no relay when a direct path fails. */
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;
+  /** Needed for TURN to be used at all: the relay is only handed out while this month's usage can be checked. */
+  CF_ACCOUNT_ID?: string;
+  /** A Cloudflare API token that can only read analytics (Account Analytics: Read). Secret. */
+  CF_ANALYTICS_API_TOKEN?: string;
+  /** Optional: stop handing out the relay above this many GB. Default 800 (Cloudflare's free allowance is 1,000). */
+  TURN_MONTHLY_LIMIT_GB?: string;
 }
 
 const SCOPES = [

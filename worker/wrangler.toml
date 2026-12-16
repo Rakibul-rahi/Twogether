@@ -24,6 +24,9 @@ CLOUDINARY_API_KEY = ""      # Cloudinary dashboard → API Key
 #   CLOUDINARY_API_SECRET  Cloudinary dashboard → API Secret
 #   TURN_KEY_ID            Cloudflare dashboard → Realtime → TURN → the key's ID   (calls; optional: STUN only without it)
 #   TURN_KEY_API_TOKEN     the TURN key's API token, shown once when the key is created
+#   CF_ACCOUNT_ID          Cloudflare dashboard → account ID   (without it and the next one TURN is never used)
+#   CF_ANALYTICS_API_TOKEN a Cloudflare API token with only "Account Analytics: Read" (for the usage limit)
+# The relay stops above 800 GB in the last 31 days; override with a TURN_MONTHLY_LIMIT_GB var.
 
 # ---------------------------------------------------------------------------------------------
 # DEV: own Firebase project, own Cloudinary folder/account, own secrets. Never point it at prod.
@@ -32,6 +35,8 @@ CLOUDINARY_API_KEY = ""      # Cloudinary dashboard → API Key
 #   npx wrangler secret put CLOUDINARY_API_SECRET --env dev
 #   npx wrangler secret put TURN_KEY_ID --env dev          (calls; a dev TURN key, separate from prod)
 #   npx wrangler secret put TURN_KEY_API_TOKEN --env dev
+#   npx wrangler secret put CF_ACCOUNT_ID --env dev
+#   npx wrangler secret put CF_ANALYTICS_API_TOKEN --env dev
 # ---------------------------------------------------------------------------------------------
 [env.dev]
 name = "couple-worker-dev"

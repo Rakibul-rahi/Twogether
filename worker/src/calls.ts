@@ -27,6 +27,17 @@ const TURN_TTL_SECONDS = 4 * 3600;
 const STUN_ONLY = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] }];
 const CALL_ID = /^[A-Za-z0-9]{1,40}$/;
 
+/**
+ * The relay guard: TURN is free up to 1,000 GB a month, then billed. The Worker stops handing out relay
+ * credentials well before that, so calls that need the relay stop connecting instead of costing money.
+ */
+const DEFAULT_LIMIT_GB = 800;
+/** The window summed: the last 31 days, which covers any billing month however Cloudflare anchors it. */
+const USAGE_WINDOW_DAYS = 31;
+/** How long one usage reading is reused (per Worker instance). */
+const USAGE_CACHE_MS = 5 * 60_000;
+let usageReading: { at: number; bytes: number } | undefined;
+
 type CallType = "audio" | "video";
 
 function callIdOf(v: unknown): string {
@@ -65,6 +76,7 @@ export async function iceServers(env: Env, couple: Doc): Promise<{ iceServers: u
     console.warn("TURN is not configured: handing out STUN only");
     return { iceServers: STUN_ONLY, relay: false };
   }
+  if (!(await relayAllowed(env))) return { iceServers: STUN_ONLY, relay: false };
   const res = await fetch(
     `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(env.TURN_KEY_ID)}/credentials/generate-ice-servers`,
     {
@@ -83,6 +95,61 @@ export async function iceServers(env: Env, couple: Doc): Promise<{ iceServers: u
     throw new HttpError(502, "Call servers unavailable");
   }
   return { iceServers: body.iceServers, relay: true };
+}
+
+/**
+ * Whether relay credentials may still be handed out. Anything that stops us from knowing the usage (no
+ * analytics token, Cloudflare not answering, an answer we don't understand) means no: a failed check must
+ * never turn into a bill.
+ */
+async function relayAllowed(env: Env): Promise<boolean> {
+  const limitGb = Number(env.TURN_MONTHLY_LIMIT_GB ?? DEFAULT_LIMIT_GB);
+  if (!Number.isFinite(limitGb) || limitGb <= 0) return false;
+  try {
+    const bytes = await relayBytesUsed(env);
+    if (bytes < limitGb * 1e9) return true;
+    console.warn(`TURN limit reached (${Math.round(bytes / 1e9)} of ${limitGb} GB): handing out STUN only`);
+  } catch (e) {
+    console.error(`TURN usage could not be checked, handing out STUN only: ${e instanceof Error ? e.message : e}`);
+  }
+  return false;
+}
+
+/** Bytes relayed to phones by every TURN key of the account (the free allowance is shared between them). */
+async function relayBytesUsed(env: Env): Promise<number> {
+  const now = Date.now();
+  if (usageReading && now - usageReading.at < USAGE_CACHE_MS) return usageReading.bytes;
+  const account = env.CF_ACCOUNT_ID ?? "";
+  if (!/^[0-9a-f]{32}$/i.test(account) || !env.CF_ANALYTICS_API_TOKEN) {
+    throw new Error("CF_ACCOUNT_ID / CF_ANALYTICS_API_TOKEN are not set");
+  }
+  const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+  // The values are inlined: the account id is checked above and the dates are ours.
+  const query = `{ viewer { accounts(filter: { accountTag: "${account}" }) {
+    callsTurnUsageAdaptiveGroups(filter: { date_geq: "${day(now - (USAGE_WINDOW_DAYS - 1) * 86_400_000)}", date_leq: "${day(now)}" }, limit: 1) {
+      sum { egressBytes } } } } }`;
+  const res = await fetch("https://api.cloudflare.com/client/v4/graphql", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.CF_ANALYTICS_API_TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ query }),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) throw new Error(`analytics answered ${res.status}`);
+  const body = (await res.json()) as {
+    data?: { viewer?: { accounts?: { callsTurnUsageAdaptiveGroups?: { sum?: { egressBytes?: unknown } }[] }[] } };
+    errors?: { message?: string }[] | null;
+  };
+  if (body.errors?.length) throw new Error(`analytics error: ${String(body.errors[0].message).slice(0, 200)}`);
+  const groups = body.data?.viewer?.accounts?.[0]?.callsTurnUsageAdaptiveGroups;
+  if (!Array.isArray(groups)) throw new Error("analytics answered without usage");
+  let bytes = 0;
+  for (const g of groups) {
+    const n = g.sum?.egressBytes;
+    if (typeof n !== "number" || !Number.isFinite(n)) throw new Error("analytics answered without usage");
+    bytes += n;
+  }
+  usageReading = { at: now, bytes };
+  return bytes;
 }
 
 /**

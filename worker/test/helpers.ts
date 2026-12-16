@@ -73,6 +73,11 @@ export class FakeBackend {
   commitError: number | null = null;
   /** The next N token exchanges fail with a 500. */
   oauthFailures = 0;
+  /** What Cloudflare's analytics API answers about relayed bytes (by default: nothing used). */
+  analytics: { status: number; body: unknown } = {
+    status: 200,
+    body: { data: { viewer: { accounts: [{ callsTurnUsageAdaptiveGroups: [] }] } }, errors: null },
+  };
   /** What Cloudflare's TURN credential endpoint answers. */
   turn: { status: number; body: unknown } = {
     status: 201,
@@ -153,6 +158,7 @@ export class FakeBackend {
     }
 
     if (url.startsWith("https://api.cloudinary.com/")) return this.json({ result: "ok" });
+    if (url === "https://api.cloudflare.com/client/v4/graphql") return this.json(this.analytics.body, this.analytics.status);
     if (url.startsWith("https://rtc.live.cloudflare.com/")) return this.json(this.turn.body, this.turn.status);
 
     if (url.startsWith(FS) || url.startsWith(`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents:batchWrite`)) {

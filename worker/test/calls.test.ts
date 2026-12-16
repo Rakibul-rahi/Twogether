@@ -12,7 +12,11 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const turnEnv = { ...env, TURN_KEY_ID: "key-1", TURN_KEY_API_TOKEN: "turn-secret" };
+const ACCOUNT = "0123456789abcdef0123456789abcdef";
+const turnEnv = {
+  ...env, TURN_KEY_ID: "key-1", TURN_KEY_API_TOKEN: "turn-secret",
+  CF_ACCOUNT_ID: ACCOUNT, CF_ANALYTICS_API_TOKEN: "analytics-secret",
+};
 const call = (req: Request, e = env) => worker.fetch!(req as any, e, {} as ExecutionContext);
 const json = async (res: Response) => (await res.json()) as Record<string, any>;
 const ago = (ms: number) => new Date(Date.now() - ms);
@@ -78,6 +82,91 @@ describe("POST /calls/ice-servers", () => {
     backend.set("couples/c1", { members: ["alice", "bob"], status: "ended" });
     expect((await call(await post("/calls/ice-servers", { coupleId: "c1" }), turnEnv)).status).toBe(403);
     expect(backend.find((c) => c.url.includes("rtc.live.cloudflare.com"))).toHaveLength(0);
+  });
+});
+
+describe("the relay usage limit", () => {
+  const ice = async (e: typeof env = turnEnv) => json(await call(await post("/calls/ice-servers", { coupleId: "c1" }), e));
+  const used = (bytes: unknown) => ({
+    status: 200,
+    body: { data: { viewer: { accounts: [{ callsTurnUsageAdaptiveGroups: [{ sum: { egressBytes: bytes } }] }] } }, errors: null },
+  });
+  const analyticsCalls = () => backend.find((c) => c.url.includes("/graphql"));
+  const credentialCalls = () => backend.find((c) => c.url.includes("rtc.live.cloudflare.com"));
+  const stunOnly = (body: Record<string, any>) => {
+    expect(body.relay).toBe(false);
+    expect(JSON.stringify(body.iceServers)).not.toContain("turn:");
+    expect(credentialCalls()).toHaveLength(0);
+  };
+
+  it("asks for the account's relayed bytes over the last 31 days", async () => {
+    await ice();
+    const query = (analyticsCalls()[0].body as any).query as string;
+    expect(query).toContain(`accountTag: "${ACCOUNT}"`);
+    expect(query).toContain("callsTurnUsageAdaptiveGroups");
+    expect(query).toContain("egressBytes");
+    const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+    expect(query).toContain(`date_geq: "${day(Date.now() - 30 * 86_400_000)}", date_leq: "${day(Date.now())}"`);
+    expect(query).not.toContain("key-1"); // every key: the free allowance is per account
+  });
+
+  it("hands out the relay just under 800 GB and stops at 800 GB", async () => {
+    backend.analytics = used(799.9e9);
+    expect((await ice()).relay).toBe(true);
+    vi.resetModules();
+    worker = (await import("../src/index")).default as ExportedHandler<typeof env>;
+    backend.calls = [];
+    backend.analytics = used(800e9);
+    stunOnly(await ice());
+  });
+
+  it("takes the limit from TURN_MONTHLY_LIMIT_GB, and a nonsense limit means no relay", async () => {
+    backend.analytics = used(20e9);
+    stunOnly(await ice({ ...turnEnv, TURN_MONTHLY_LIMIT_GB: "10" } as any));
+    stunOnly(await ice({ ...turnEnv, TURN_MONTHLY_LIMIT_GB: "lots" } as any));
+    stunOnly(await ice({ ...turnEnv, TURN_MONTHLY_LIMIT_GB: "0" } as any));
+    expect((await ice({ ...turnEnv, TURN_MONTHLY_LIMIT_GB: "50" } as any)).relay).toBe(true);
+  });
+
+  it("never hands out the relay when the usage can't be read", async () => {
+    const bad = [
+      { status: 403, body: {} },
+      { status: 200, body: { data: null, errors: [{ message: "not allowed" }] } },
+      { status: 200, body: { data: { viewer: { accounts: [] } }, errors: null } },
+      { status: 200, body: {} },
+      // A partial answer: some usage, but an error too, so the number can't be trusted.
+      { status: 200, body: { ...used(1).body, errors: [{ message: "partial" }] } },
+      used("lots"),
+    ];
+    for (const answer of bad) {
+      backend.analytics = answer;
+      stunOnly(await ice());
+    }
+  });
+
+  it("never hands out the relay without the analytics token or a proper account id", async () => {
+    stunOnly(await ice({ ...turnEnv, CF_ANALYTICS_API_TOKEN: undefined } as any));
+    stunOnly(await ice({ ...turnEnv, CF_ACCOUNT_ID: undefined } as any));
+    stunOnly(await ice({ ...turnEnv, CF_ACCOUNT_ID: 'x" }) { evil' } as any));
+    expect(analyticsCalls()).toHaveLength(0);
+  });
+
+  it("reuses a reading for five minutes, then asks again; a failure is not remembered", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      backend.analytics = { status: 500, body: {} };
+      expect((await ice()).relay).toBe(false);
+      backend.analytics = used(1e9);
+      expect((await ice()).relay).toBe(true);
+      expect((await ice()).relay).toBe(true);
+      expect(analyticsCalls()).toHaveLength(2);
+      vi.setSystemTime(Date.now() + 5 * 60_000 + 1);
+      backend.analytics = used(900e9);
+      expect((await ice()).relay).toBe(false);
+      expect(analyticsCalls()).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
