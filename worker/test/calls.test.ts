@@ -117,20 +117,38 @@ describe("a relay with a fixed login (ExpressTURN)", () => {
     expect(body.iceServers[1].username).toBe("user-1");
   });
 
-  it("is ignored (STUN only) when incomplete or malformed", async () => {
-    for (const over of [
-      { TURN_STATIC_PASSWORD: undefined },
-      { TURN_STATIC_USERNAME: "  " },
-      { TURN_STATIC_URL: undefined },
-      { TURN_STATIC_URL: "free.example.com:3478" },
-      { TURN_STATIC_URL: "stun:free.example.com:3478" },
-      { TURN_STATIC_URL: "turn:free.example.com" },
-      { TURN_STATIC_URL: "turn:free.example.com:3478?transport=udp" },
-    ]) {
+  it("accepts the address the way people paste it", async () => {
+    const urls = async (url: string) => (await json(await ice({ ...fixedEnv, TURN_STATIC_URL: url } as any))).iceServers[1]?.urls[0];
+    expect(await urls("turn:relay1.example.com:3478?transport=udp")).toBe("turn:relay1.example.com:3478?transport=udp");
+    expect(await urls("turn://relay1.example.com:3478")).toBe("turn:relay1.example.com:3478?transport=udp");
+    expect(await urls("relay1.example.com:3478")).toBe("turn:relay1.example.com:3478?transport=udp");
+    expect(await urls("TURN:Relay1.Example.com:80/")).toBe("turn:Relay1.Example.com:80?transport=udp");
+    expect(await urls("turn:relay1.example.com")).toBe("turn:relay1.example.com:3478?transport=udp");
+    expect(await urls("turns:relay1.example.com")).toBe("turns:relay1.example.com:5349?transport=udp");
+  });
+
+  it("is ignored (STUN only) when incomplete or malformed, and the log names the setting, not its value", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const [over, mentions] of [
+      [{ TURN_STATIC_PASSWORD: undefined }, "PASSWORD"],
+      [{ TURN_STATIC_USERNAME: "  " }, "USERNAME"],
+      [{ TURN_STATIC_URL: undefined }, "URL"],
+      [{ TURN_STATIC_URL: "stun:free.example.com:3478" }, "URL"],
+      [{ TURN_STATIC_URL: "hello" }, "URL"],
+      [{ TURN_STATIC_URL: "turn:" }, "URL"],
+      [{ TURN_STATIC_URL: "turn:free example.com:3478" }, "URL"],
+      [{ TURN_STATIC_URL: "https://free.example.com:3478" }, "URL"],
+    ] as [Record<string, unknown>, string][]) {
+      log.mockClear();
       const body = await json(await ice({ ...fixedEnv, ...over } as any));
       expect(body.relay, JSON.stringify(over)).toBe(false);
       expect(JSON.stringify(body)).not.toContain("pass-1");
+      const line = String(log.mock.calls[0]?.[0]);
+      expect(line, JSON.stringify(over)).toContain(mentions);
+      expect(line).not.toContain("pass-1");
+      expect(line).not.toContain("user-1");
     }
+    log.mockRestore();
   });
 
   it("is only for members of an active couple", async () => {

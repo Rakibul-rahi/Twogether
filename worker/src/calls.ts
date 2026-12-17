@@ -107,18 +107,36 @@ export async function iceServers(env: Env, couple: Doc): Promise<{ iceServers: u
 function staticRelay(env: Env): { urls: string[]; username: string; credential: string } | undefined {
   const { TURN_STATIC_URL: url, TURN_STATIC_USERNAME: username, TURN_STATIC_PASSWORD: credential } = env;
   if (!url && !username && !credential) return undefined;
-  const address = /^(turns?):([A-Za-z0-9.-]+:\d{2,5})$/.exec(url?.trim() ?? "");
-  if (!address || !username?.trim() || !credential?.trim()) {
-    console.error("TURN_STATIC_URL / _USERNAME / _PASSWORD are incomplete or malformed: ignoring them");
+  const address = parseRelayAddress(url);
+  // Say which setting is wrong, never what it holds.
+  const problems = [
+    !address && "TURN_STATIC_URL is missing or not like turn:host:3478",
+    !username?.trim() && "TURN_STATIC_USERNAME is missing",
+    !credential?.trim() && "TURN_STATIC_PASSWORD is missing",
+  ].filter(Boolean);
+  if (!address || problems.length > 0) {
+    console.error(`The fixed-login relay is ignored: ${problems.join("; ")}`);
     return undefined;
   }
-  const base = `${address[1]}:${address[2]}`;
   // Both transports: some networks block UDP.
   return {
-    urls: [`${base}?transport=udp`, `${base}?transport=tcp`],
-    username: username.trim(),
-    credential: credential.trim(),
+    urls: [`${address}?transport=udp`, `${address}?transport=tcp`],
+    username: username!.trim(),
+    credential: credential!.trim(),
   };
+}
+
+/**
+ * `turn:host:3478`, as people actually paste it: with or without `turn:` / `turns:` (and `//`), with a
+ * `?transport=…` tail or a trailing slash, with or without the port (3478, or 5349 for turns). The host must
+ * contain a dot. Returns the plain `scheme:host:port`, or undefined.
+ */
+function parseRelayAddress(raw: string | undefined): string | undefined {
+  const m = /^(?:(turns?):(?:\/\/)?)?([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?::(\d{2,5}))?\/?(?:\?\S*)?$/i.exec(raw?.trim() ?? "");
+  if (!m) return undefined;
+  const scheme = (m[1] ?? "turn").toLowerCase();
+  const port = m[3] ?? (scheme === "turns" ? "5349" : "3478");
+  return `${scheme}:${m[2]}:${port}`;
 }
 
 /**
