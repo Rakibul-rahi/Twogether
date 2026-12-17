@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:couple/features/play/data/likely_prompts.dart';
+import 'package:couple/features/play/data/sentence_prompts.dart';
 import 'package:couple/features/play/data/wyr_prompts.dart';
 import 'package:couple/features/play/domain/game_logic.dart';
 import 'package:couple/features/play/domain/game_session.dart';
@@ -255,11 +256,63 @@ void main() {
   });
 
   test('every playable kind has a title, a blurb and an analytics label', () {
-    expect(GameKind.playable, [GameKind.wyr, GameKind.likely]);
+    expect(GameKind.playable, [
+      GameKind.wyr,
+      GameKind.likely,
+      GameKind.sentence,
+    ]);
     for (final k in GameKind.playable) {
       expect(k.title, isNotEmpty);
       expect(k.blurb, isNotEmpty);
       expect(k.analyticsLabel, isNot('other'));
     }
+  });
+
+  test(
+    'the Finish My Sentence pack has unique ids and open-ended starters',
+    () {
+      expect(
+        sentencePrompts.map((p) => p.id).toSet(),
+        hasLength(sentencePrompts.length),
+      );
+      expect(sentencePrompts.length, greaterThanOrEqualTo(10));
+      expect(
+        sentencePrompts.map((p) => p.text).toSet(),
+        hasLength(sentencePrompts.length),
+      );
+      for (final p in sentencePrompts) {
+        expect(p.text.trim(), isNotEmpty);
+        expect(p.text.endsWith('…'), isTrue, reason: p.text);
+      }
+    },
+  );
+
+  group('written answers', () {
+    test(
+      'a round is revealed when both have written, and is never a "match"',
+      () {
+        expect(
+          const RoundPicks(round: 0, mineText: 'a', theirsText: 'a').revealed,
+          isTrue,
+        );
+        expect(
+          const RoundPicks(round: 0, mineText: 'a', theirsText: 'a').matched,
+          isFalse,
+        );
+        expect(const RoundPicks(round: 0, mineText: 'a').revealed, isFalse);
+        expect(const RoundPicks(round: 0, theirsText: 'a').revealed, isFalse);
+      },
+    );
+
+    test('free text is only for the sentence game', () {
+      expect(GameKind.sentence.isFreeText, isTrue);
+      expect(GameKind.wyr.isFreeText, isFalse);
+      expect(GameKind.likely.isFreeText, isFalse);
+    });
+
+    test('a pick reads text or a choice from the document', () {
+      expect(GamePick.fromJson({'id': '0_a', 'text': 'hello'}).text, 'hello');
+      expect(GamePick.fromJson({'id': '0_a', 'value': 1}).value, 1);
+    });
   });
 }

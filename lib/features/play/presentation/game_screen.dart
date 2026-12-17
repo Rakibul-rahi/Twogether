@@ -30,19 +30,29 @@ class GameScreen extends ConsumerStatefulWidget {
 
 class _GameScreenState extends ConsumerState<GameScreen> {
   int? _selected;
+  final _text = TextEditingController();
   bool _sending = false;
 
   /// The round whose reveal is on screen (set right after I lock in a pick).
   int? _reveal;
 
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
   Future<void> _lockIn(GameSession s) async {
     final choice = _selected;
-    if (choice == null) return;
+    final words = _text.text.trim();
+    if (s.kind.isFreeText ? words.isEmpty : choice == null) return;
     final round = s.doneBy(ref.read(currentUidProvider) ?? '');
     setState(() => _sending = true);
     final ok = await guarded(
       context,
-      () => ref.read(gameActionsProvider).pick(s, choice),
+      () => s.kind.isFreeText
+          ? ref.read(gameActionsProvider).pick(s, text: words)
+          : ref.read(gameActionsProvider).pick(s, value: choice),
       action: 'save your pick',
     );
     if (!mounted) return;
@@ -50,6 +60,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       _sending = false;
       if (ok) {
         _selected = null;
+        _text.clear();
         _reveal = round;
       }
     });
@@ -161,6 +172,11 @@ class _GameScreenState extends ConsumerState<GameScreen> {
               round: round,
               total: s.roundCount,
               selected: _selected,
+              controller: _text,
+              canLock: s.kind.isFreeText
+                  ? _text.text.trim().isNotEmpty
+                  : _selected != null,
+              onTextChanged: () => setState(() {}),
               sending: _sending,
               onSelect: (i) => setState(() => _selected = i),
               onLock: () => _lockIn(s),
@@ -252,6 +268,9 @@ class _QuestionView extends StatelessWidget {
     required this.round,
     required this.total,
     required this.selected,
+    required this.controller,
+    required this.canLock,
+    required this.onTextChanged,
     required this.sending,
     required this.onSelect,
     required this.onLock,
@@ -261,6 +280,9 @@ class _QuestionView extends StatelessWidget {
   final int round;
   final int total;
   final int? selected;
+  final TextEditingController controller;
+  final bool canLock;
+  final VoidCallback onTextChanged;
   final bool sending;
   final ValueChanged<int> onSelect;
   final VoidCallback onLock;
@@ -299,19 +321,34 @@ class _QuestionView extends StatelessWidget {
                 Text(prompt.detail!, style: theme.textTheme.headlineMedium),
               ],
               const SizedBox(height: AppSpacing.lg),
-              _ChoiceTile(
-                letter: prompt.detail != null ? prompt.a[0] : 'A',
-                text: prompt.a,
-                selected: selected == 0,
-                onTap: sending ? null : () => onSelect(0),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              _ChoiceTile(
-                letter: prompt.detail != null ? prompt.b[0] : 'B',
-                text: prompt.b,
-                selected: selected == 1,
-                onTap: sending ? null : () => onSelect(1),
-              ),
+              if (prompt.freeText)
+                TextField(
+                  controller: controller,
+                  enabled: !sending,
+                  minLines: 3,
+                  maxLines: 6,
+                  maxLength: 280,
+                  textCapitalization: TextCapitalization.sentences,
+                  onChanged: (_) => onTextChanged(),
+                  decoration: const InputDecoration(
+                    hintText: 'Your answer stays hidden until you both answer',
+                  ),
+                )
+              else ...[
+                _ChoiceTile(
+                  letter: prompt.detail != null ? prompt.a[0] : 'A',
+                  text: prompt.a,
+                  selected: selected == 0,
+                  onTap: sending ? null : () => onSelect(0),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                _ChoiceTile(
+                  letter: prompt.detail != null ? prompt.b[0] : 'B',
+                  text: prompt.b,
+                  selected: selected == 1,
+                  onTap: sending ? null : () => onSelect(1),
+                ),
+              ],
             ],
           ),
         ),
@@ -328,7 +365,7 @@ class _QuestionView extends StatelessWidget {
               label: 'Lock in',
               icon: Icons.lock_rounded,
               loading: sending,
-              onPressed: selected == null ? null : onLock,
+              onPressed: canLock ? onLock : null,
             ),
           ),
         ),
@@ -400,9 +437,14 @@ class _RevealView extends ConsumerWidget {
     final theme = Theme.of(context);
     final rounds = ref.watch(gameRoundsProvider(session.id));
     final picks = rounds.value?[round];
-    final mine = picks?.mine;
-    final theirs = picks?.theirs;
     final both = picks?.revealed ?? false;
+    final mine = picks == null
+        ? null
+        : _pickLabel(prompt, picks.mine, picks.mineText);
+    final theirs = picks == null
+        ? null
+        : _pickLabel(prompt, picks.theirs, picks.theirsText);
+    final noun = prompt.freeText ? 'answer' : 'pick';
 
     return Column(
       children: [
@@ -414,13 +456,10 @@ class _RevealView extends ConsumerWidget {
                 style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4),
               ),
               const SizedBox(height: AppSpacing.md),
-              _PickLine(
-                who: 'You',
-                text: mine == null ? '…' : prompt.optionText(mine),
-              ),
+              _PickLine(who: 'You', text: mine ?? '…'),
               const SizedBox(height: AppSpacing.sm),
               if (theirs != null)
-                _PickLine(who: partner, text: prompt.optionText(theirs))
+                _PickLine(who: partner, text: theirs)
               else
                 PremiumCard(
                   child: Row(
@@ -432,14 +471,14 @@ class _RevealView extends ConsumerWidget {
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: Text(
-                          "Waiting for $partner's pick. It shows up here when they lock in.",
+                          "Waiting for $partner's $noun. It shows up here when they lock in.",
                           style: theme.textTheme.bodyMedium,
                         ),
                       ),
                     ],
                   ),
                 ),
-              if (both) ...[
+              if (both && !prompt.freeText) ...[
                 const SizedBox(height: AppSpacing.md),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -547,7 +586,8 @@ class _ResultsView extends ConsumerWidget {
     if (list == null) return const Center(child: CircularProgressIndicator());
 
     final summary = summarize(list);
-    final percent = summary.percent;
+    final scored = !session.kind.isFreeText;
+    final percent = scored ? summary.percent : null;
     final waiting = phase == GamePhase.waitingForPartner;
 
     return ScreenBody(
@@ -568,7 +608,9 @@ class _ResultsView extends ConsumerWidget {
         ] else
           Center(
             child: Text(
-              'Waiting for $partner',
+              scored || summary.revealed == 0
+                  ? 'Waiting for $partner'
+                  : (summary.complete ? 'All in' : 'So far'),
               style: theme.textTheme.headlineSmall,
             ),
           ),
@@ -620,9 +662,9 @@ class _RoundCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
-    final mine = picks.mine, theirs = picks.theirs;
-    String line(String who, int? pick) =>
-        '$who: ${pick == null ? 'waiting…' : prompt.optionText(pick)}';
+    final mine = _pickLabel(prompt, picks.mine, picks.mineText);
+    final theirs = _pickLabel(prompt, picks.theirs, picks.theirsText);
+    String line(String who, String? answer) => '$who: ${answer ?? 'waiting…'}';
     return PremiumCard(
       padding: const EdgeInsets.all(AppSpacing.md),
       semanticLabel:
@@ -644,7 +686,7 @@ class _RoundCard extends StatelessWidget {
               ],
             ),
           ),
-          if (picks.revealed)
+          if (picks.revealed && !prompt.freeText)
             Icon(
               picks.matched
                   ? Icons.favorite_rounded
@@ -656,3 +698,7 @@ class _RoundCard extends StatelessWidget {
     );
   }
 }
+
+/// What to show for one person's answer: the chosen option, the written words, or null if not in yet.
+String? _pickLabel(GameRound round, int? pick, String? text) =>
+    round.freeText ? text : (pick == null ? null : round.optionText(pick));

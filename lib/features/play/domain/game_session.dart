@@ -12,21 +12,27 @@ const gameInviteLifetime = Duration(days: 3);
 enum GameKind {
   wyr,
   likely,
+  sentence,
   unknown;
 
   /// The games that can be started today (in hub order).
-  static const playable = [GameKind.wyr, GameKind.likely];
+  static const playable = [GameKind.wyr, GameKind.likely, GameKind.sentence];
+
+  /// Answered with a few written words instead of a choice (shown side by side, never scored).
+  bool get isFreeText => this == GameKind.sentence;
 
   /// One line for the hub.
   String get blurb => switch (this) {
     GameKind.wyr => '10 rounds · two choices each',
     GameKind.likely => '10 rounds · pick who it sounds like',
+    GameKind.sentence => '10 sentences · answers shown together',
     GameKind.unknown => '',
   };
 
   String get title => switch (this) {
     GameKind.wyr => 'Would You Rather',
     GameKind.likely => 'Who Is More Likely To',
+    GameKind.sentence => 'Finish My Sentence',
     GameKind.unknown => 'A new game',
   };
 
@@ -34,6 +40,7 @@ enum GameKind {
   String get analyticsLabel => switch (this) {
     GameKind.wyr => 'wyr',
     GameKind.likely => 'likely',
+    GameKind.sentence => 'sentence',
     GameKind.unknown => 'other',
   };
 }
@@ -73,12 +80,14 @@ abstract class GameSession with _$GameSession {
   DateTime? get expiresAt => createdAt?.add(gameInviteLifetime);
 }
 
-/// One person's choice in one round (`…/gameSessions/{id}/picks/{round}_{uid}`): the option position.
+/// One person's answer in one round (`…/gameSessions/{id}/picks/{round}_{uid}`): the option position
+/// ([value]) for choice games, or the written words ([text]) for free-text games.
 @freezed
 abstract class GamePick with _$GamePick {
   const factory GamePick({
     required String id,
-    required int value,
+    int? value,
+    String? text,
     @TimestampConverter() DateTime? createdAt,
   }) = _GamePick;
 

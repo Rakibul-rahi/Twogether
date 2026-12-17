@@ -704,6 +704,59 @@ describe('game sessions (Together Mode)', () => {
   });
 });
 
+describe('game sessions: free-text games (Finish My Sentence)', () => {
+  const G = 'couples/c1/gameSessions/g1';
+  const game = (over = {}) => ({
+    kind: 'sentence', packId: 'sentence_v1', promptIds: ['a', 'b'], roundCount: 2, invitedBy: 'alice',
+    progress: {}, status: 'open', createdAt: Timestamp.now(), ...over,
+  });
+  const seedSentence = (extra = {}) => seed((a) => setDoc(doc(a, G), game(extra)));
+  const say = (uid, round, pick = { text: 'your smile' }) => {
+    const d = db(uid);
+    const b = writeBatch(d);
+    b.update(doc(d, G), { [`progress.${uid}`]: round + 1 });
+    b.set(doc(d, `${G}/picks/${round}_${uid}`), { ...pick, createdAt: serverTimestamp() });
+    return b.commit();
+  };
+
+  it('a member can start a sentence game', async () => {
+    await seed();
+    await assertSucceeds(setDoc(doc(db('alice'), G), game({ createdAt: serverTimestamp() })));
+  });
+
+  it('answers are written words of 1 to 280 characters, nothing else', async () => {
+    await seedSentence();
+    await assertSucceeds(say('alice', 0));
+    await seedSentence();
+    await assertFails(say('alice', 0, { text: '' }));
+    await assertFails(say('alice', 0, { text: 'x'.repeat(281) }));
+    await assertFails(say('alice', 0, { text: 42 }));
+    await assertFails(say('alice', 0, { value: 1 })); // a choice is not an answer here
+    await assertFails(say('alice', 0, { text: 'hi', value: 1 }));
+    await assertFails(say('alice', 0, { text: 'hi', extra: 'x' }));
+    await seedSentence();
+    await assertSucceeds(say('alice', 0, { text: 'x'.repeat(280) }));
+  });
+
+  it('choice games still refuse written answers', async () => {
+    await seed((a) => setDoc(doc(a, G), game({ kind: 'wyr', packId: 'wyr_v1' })));
+    await assertFails(say('alice', 0, { text: 'hello' }));
+    await assertSucceeds(say('alice', 0, { value: 1 }));
+  });
+
+  it("a partner's written answer stays hidden until you have answered that round", async () => {
+    await seedSentence({ progress: { alice: 1 } });
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `${G}/picks/0_alice`), { text: 'secret words', createdAt: Timestamp.now() });
+    });
+    await assertSucceeds(getDoc(doc(db('alice'), `${G}/picks/0_alice`)));
+    await assertFails(getDoc(doc(db('bob'), `${G}/picks/0_alice`)));
+    await assertSucceeds(say('bob', 0, { text: 'mine too' }));
+    await assertSucceeds(getDoc(doc(db('bob'), `${G}/picks/0_alice`)));
+    await assertFails(getDoc(doc(db('carol'), `${G}/picks/0_alice`)));
+  });
+});
+
 describe('chat messages', () => {
   const M = 'couples/c1/messages';
   const mediaPath = (uid = 'alice', id = 'p1', cid = 'c1') => `couples/${cid}/chat/${uid}/${id}`;

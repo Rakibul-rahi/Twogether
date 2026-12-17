@@ -34,15 +34,29 @@ GamePhase phaseFor(GameSession s, String uid, DateTime now) {
 
 /// Both people's picks for one round (null = not answered, or not readable yet).
 class RoundPicks {
-  const RoundPicks({required this.round, this.mine, this.theirs});
+  const RoundPicks({
+    required this.round,
+    this.mine,
+    this.theirs,
+    this.mineText,
+    this.theirsText,
+  });
 
   final int round;
   final int? mine;
   final int? theirs;
 
+  /// The written answers of a free-text game.
+  final String? mineText;
+  final String? theirsText;
+
   /// Both picks are in: this round can be shown.
-  bool get revealed => mine != null && theirs != null;
-  bool get matched => revealed && mine == theirs;
+  bool get revealed =>
+      (mine != null && theirs != null) ||
+      (mineText != null && theirsText != null);
+
+  /// Same choice (never true for written answers: they aren't scored).
+  bool get matched => mine != null && theirs != null && mine == theirs;
 }
 
 /// The score of a "pick the same" game.

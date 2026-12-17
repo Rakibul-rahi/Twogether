@@ -539,7 +539,7 @@ service cloud.firestore {
         allow read: if isActiveMember(cid);
         allow create: if isActiveMember(cid)
           && request.resource.data.keys().hasOnly(['kind', 'packId', 'promptIds', 'roundCount', 'invitedBy', 'progress', 'status', 'createdAt'])
-          && request.resource.data.kind in ['wyr', 'likely']
+          && request.resource.data.kind in ['wyr', 'likely', 'sentence']
           && isStr(request.resource.data.packId, 1, 60)
           && isInt(request.resource.data.roundCount, 1, 30)
           && request.resource.data.promptIds is list
@@ -574,8 +574,13 @@ service cloud.firestore {
             && myDone() < get(gamePath()).data.roundCount
             && pickId == string(myDone()) + '_' + uid()
             && getAfter(gamePath()).data.progress[uid()] == myDone() + 1
-            && request.resource.data.keys().hasOnly(['value', 'createdAt'])
-            && isInt(request.resource.data.value, 0, 1)
+            && (get(gamePath()).data.kind == 'sentence'
+              // written words: 1..280 characters, shown side by side, never scored
+              ? (request.resource.data.keys().hasOnly(['text', 'createdAt'])
+                && isStr(request.resource.data.text, 1, 280))
+              // a choice: the option position
+              : (request.resource.data.keys().hasOnly(['value', 'createdAt'])
+                && isInt(request.resource.data.value, 0, 1)))
             && request.resource.data.createdAt == request.time;
           allow update, delete: if false;
         }

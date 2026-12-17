@@ -6,7 +6,12 @@ class GameRound {
     this.detail,
     required this.a,
     required this.b,
-  });
+  }) : freeText = false;
+
+  const GameRound.text({required this.question, required String this.detail})
+    : a = '',
+      b = '',
+      freeText = true;
 
   /// The heading, e.g. "Would you rather…" or "Who is more likely to…".
   final String question;
@@ -16,8 +21,15 @@ class GameRound {
   final String a;
   final String b;
 
+  /// Answered with written words: there are no options, [detail] is the start of the sentence.
+  final bool freeText;
+
   String optionText(int pick) => pick == 0 ? a : b;
 
   /// One line that identifies the round in the results list.
-  String get summary => detail != null ? '$question $detail' : '$a  or  $b';
+  String get summary => freeText
+      ? detail!
+      : detail != null
+      ? '$question $detail'
+      : '$a  or  $b';
 }

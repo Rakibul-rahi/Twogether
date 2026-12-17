@@ -69,23 +69,30 @@ class GameRepository {
     return ref.id;
   }
 
-  /// Saves my pick for [round] and moves my counter up, in one write. [value] is the option position.
+  /// Saves my pick for [round] and moves my counter up, in one write. Give [value] (the option position)
+  /// for a choice game, or [text] for a free-text game.
   /// [finishing] marks the last round, which tells the partner.
   Future<void> submitPick({
     required String coupleId,
     required String sessionId,
     required String uid,
     required int round,
-    required int value,
+    int? value,
+    String? text,
     required bool finishing,
   }) async {
+    assert((value == null) != (text == null), 'Give a value or a text');
     final batch = _db.batch();
     batch.update(_db.doc(FirestorePaths.gameSession(coupleId, sessionId)), {
       'progress.$uid': round + 1,
     });
     batch.set(
       _db.doc(FirestorePaths.gamePick(coupleId, sessionId, round, uid)),
-      {'value': value, 'createdAt': FieldValue.serverTimestamp()},
+      {
+        'value': ?value,
+        'text': ?text,
+        'createdAt': FieldValue.serverTimestamp(),
+      },
     );
     await batch.commit();
     if (finishing) _backend.notify(coupleId, 'game_done', sessionId);

@@ -328,7 +328,7 @@ as String?,
 /// @nodoc
 mixin _$GamePick {
 
- String get id; int get value;@TimestampConverter() DateTime? get createdAt;
+ String get id; int? get value; String? get text;@TimestampConverter() DateTime? get createdAt;
 /// Create a copy of GamePick
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -342,20 +342,20 @@ $GamePickCopyWith<GamePick> get copyWith => _$GamePickCopyWithImpl<GamePick>(thi
 @override
 bool operator ==(Object other) {
   final _this = this as GamePick;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is GamePick&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.value, _this.value) || other.value == _this.value)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is GamePick&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.value, _this.value) || other.value == _this.value)&&(identical(other.text, _this.text) || other.text == _this.text)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as GamePick;
-  return Object.hash(runtimeType,_this.id,_this.value,_this.createdAt);
+  return Object.hash(runtimeType,_this.id,_this.value,_this.text,_this.createdAt);
 }
 
 @override
 String toString() {
   final _this = this as GamePick;
-  return 'GamePick(id: ${_this.id}, value: ${_this.value}, createdAt: ${_this.createdAt})';
+  return 'GamePick(id: ${_this.id}, value: ${_this.value}, text: ${_this.text}, createdAt: ${_this.createdAt})';
 }
 
 
@@ -366,7 +366,7 @@ abstract mixin class $GamePickCopyWith<$Res>  {
   factory $GamePickCopyWith(GamePick value, $Res Function(GamePick) _then) = _$GamePickCopyWithImpl;
 @useResult
 $Res call({
- String id, int value,@TimestampConverter() DateTime? createdAt
+ String id, int? value, String? text,@TimestampConverter() DateTime? createdAt
 });
 
 
@@ -383,11 +383,12 @@ class _$GamePickCopyWithImpl<$Res>
 
 /// Create a copy of GamePick
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? value = null,Object? createdAt = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? value = freezed,Object? text = freezed,Object? createdAt = freezed,}) {
   return _then(GamePick(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
-as String,value: null == value ? _self.value : value // ignore: cast_nullable_to_non_nullable
-as int,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
+as String,value: freezed == value ? _self.value : value // ignore: cast_nullable_to_non_nullable
+as int?,text: freezed == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
+as String?,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,
   ));
 }
@@ -473,10 +474,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  int value, @TimestampConverter()  DateTime? createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  int? value,  String? text, @TimestampConverter()  DateTime? createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _GamePick() when $default != null:
-return $default(_that.id,_that.value,_that.createdAt);case _:
+return $default(_that.id,_that.value,_that.text,_that.createdAt);case _:
   return orElse();
 
 }
@@ -494,10 +495,10 @@ return $default(_that.id,_that.value,_that.createdAt);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  int value, @TimestampConverter()  DateTime? createdAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  int? value,  String? text, @TimestampConverter()  DateTime? createdAt)  $default,) {final _that = this;
 switch (_that) {
 case _GamePick():
-return $default(_that.id,_that.value,_that.createdAt);case _:
+return $default(_that.id,_that.value,_that.text,_that.createdAt);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -514,10 +515,10 @@ return $default(_that.id,_that.value,_that.createdAt);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  int value, @TimestampConverter()  DateTime? createdAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  int? value,  String? text, @TimestampConverter()  DateTime? createdAt)?  $default,) {final _that = this;
 switch (_that) {
 case _GamePick() when $default != null:
-return $default(_that.id,_that.value,_that.createdAt);case _:
+return $default(_that.id,_that.value,_that.text,_that.createdAt);case _:
   return null;
 
 }
@@ -529,11 +530,12 @@ return $default(_that.id,_that.value,_that.createdAt);case _:
 @JsonSerializable()
 
 class _GamePick implements GamePick {
-  const _GamePick({required this.id, required this.value, @TimestampConverter() this.createdAt});
+  const _GamePick({required this.id, this.value, this.text, @TimestampConverter() this.createdAt});
   factory _GamePick.fromJson(Map<String, dynamic> json) => _$GamePickFromJson(json);
 
 @override final  String id;
-@override final  int value;
+@override final  int? value;
+@override final  String? text;
 @override@TimestampConverter() final  DateTime? createdAt;
 
 /// Create a copy of GamePick
@@ -549,18 +551,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _GamePick&&(identical(other.id, id) || other.id == id)&&(identical(other.value, value) || other.value == value)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _GamePick&&(identical(other.id, id) || other.id == id)&&(identical(other.value, value) || other.value == value)&&(identical(other.text, text) || other.text == text)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,value,createdAt);
+    return Object.hash(runtimeType,id,value,text,createdAt);
 }
 
 @override
 String toString() {
-    return 'GamePick(id: $id, value: $value, createdAt: $createdAt)';
+    return 'GamePick(id: $id, value: $value, text: $text, createdAt: $createdAt)';
 }
 
 
@@ -571,7 +573,7 @@ abstract mixin class _$GamePickCopyWith<$Res> implements $GamePickCopyWith<$Res>
   factory _$GamePickCopyWith(_GamePick value, $Res Function(_GamePick) _then) = __$GamePickCopyWithImpl;
 @override @useResult
 $Res call({
- String id, int value,@TimestampConverter() DateTime? createdAt
+ String id, int? value, String? text,@TimestampConverter() DateTime? createdAt
 });
 
 
@@ -588,11 +590,12 @@ class __$GamePickCopyWithImpl<$Res>
 
 /// Create a copy of GamePick
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? value = null,Object? createdAt = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? value = freezed,Object? text = freezed,Object? createdAt = freezed,}) {
   return _then(_GamePick(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
-as String,value: null == value ? _self.value : value // ignore: cast_nullable_to_non_nullable
-as int,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
+as String,value: freezed == value ? _self.value : value // ignore: cast_nullable_to_non_nullable
+as int?,text: freezed == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
+as String?,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,
   ));
 }

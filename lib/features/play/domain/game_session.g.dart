@@ -54,6 +54,7 @@ Map<String, dynamic> _$GameSessionToJson(_GameSession instance) =>
 const _$GameKindEnumMap = {
   GameKind.wyr: 'wyr',
   GameKind.likely: 'likely',
+  GameKind.sentence: 'sentence',
   GameKind.unknown: 'unknown',
 };
 
@@ -65,12 +66,14 @@ const _$GameStatusEnumMap = {
 
 _GamePick _$GamePickFromJson(Map<String, dynamic> json) => _GamePick(
   id: json['id'] as String,
-  value: (json['value'] as num).toInt(),
+  value: (json['value'] as num?)?.toInt(),
+  text: json['text'] as String?,
   createdAt: const TimestampConverter().fromJson(json['createdAt']),
 );
 
 Map<String, dynamic> _$GamePickToJson(_GamePick instance) => <String, dynamic>{
   'id': instance.id,
   'value': instance.value,
+  'text': instance.text,
   'createdAt': const TimestampConverter().toJson(instance.createdAt),
 };

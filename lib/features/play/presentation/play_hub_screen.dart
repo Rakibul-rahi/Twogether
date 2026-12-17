@@ -211,6 +211,7 @@ class _PlayHubScreenState extends ConsumerState<PlayHubScreen> {
 IconData _icon(GameKind kind) => switch (kind) {
   GameKind.wyr => Icons.compare_arrows_rounded,
   GameKind.likely => Icons.how_to_vote_rounded,
+  GameKind.sentence => Icons.edit_note_rounded,
   GameKind.unknown => Icons.sports_esports_rounded,
 };
 

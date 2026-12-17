@@ -434,4 +434,105 @@ void main() {
       },
     );
   });
+
+  group('finish my sentence', () {
+    GameSession sentence({Map<String, int> progress = const {}}) => _g(
+      'g1',
+      kind: GameKind.sentence,
+      prompts: ['s01', 's02', 's03'],
+      progress: progress,
+    );
+
+    testWidgets('starting it from the hub creates a sentence game', (
+      tester,
+    ) async {
+      await pump(tester, Routes.play);
+      repo.sessions.add(const []);
+      await settle(tester);
+      await tester.tap(find.text('Finish My Sentence'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(repo.events, ['create sentence 10']);
+      expect(analytics, ['game_started']);
+    });
+
+    testWidgets(
+      'write an answer, lock in, then see Sara\'s words appear live',
+      (tester) async {
+        await pump(tester, '${Routes.play}/g1');
+        repo.sessions.add([sentence()]);
+        await settle(tester);
+        expect(find.text('Finish the sentence…'), findsOneWidget);
+        expect(find.text('My favorite thing about you is…'), findsOneWidget);
+
+        // Nothing to send until something is written (blank spaces don't count)
+        await tester.tap(find.text('Lock in'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(repo.submitted, isEmpty);
+        await tester.enterText(find.byType(TextField), '   ');
+        await tester.pump();
+        await tester.tap(find.text('Lock in'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(repo.submittedTexts, isEmpty);
+
+        await tester.enterText(find.byType(TextField), '  how you laugh  ');
+        await tester.pump();
+        await tester.tap(find.text('Lock in'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(repo.submittedTexts, ['how you laugh']); // trimmed
+
+        repo.sessions.add([
+          sentence(progress: {'me': 1}),
+        ]);
+        repo.setPick('g1', 0, 'me', null, text: 'how you laugh');
+        await settle(tester);
+        expect(
+          find.textContaining("Waiting for Sara's answer"),
+          findsOneWidget,
+        );
+        expect(find.text('how you laugh'), findsOneWidget);
+
+        repo.setPick('g1', 0, 'you', null, text: 'your kindness');
+        await settle(tester);
+        expect(find.text('your kindness'), findsOneWidget);
+        // no scoring for written answers
+        expect(find.text('You matched!'), findsNothing);
+        expect(find.text('Different picks'), findsNothing);
+      },
+    );
+
+    testWidgets('results list both answers per round with no percentage', (
+      tester,
+    ) async {
+      await pump(tester, '${Routes.play}/g1');
+      repo.sessions.add([
+        sentence(progress: {'me': 3, 'you': 3}),
+      ]);
+      for (var r = 0; r < 3; r++) {
+        repo.setPick('g1', r, 'me', null, text: 'mine $r');
+        repo.setPick('g1', r, 'you', null, text: 'hers $r');
+      }
+      await settle(tester);
+      expect(find.text('All in'), findsOneWidget);
+      expect(find.textContaining('%'), findsNothing);
+      expect(find.text('You: mine 0'), findsOneWidget);
+      expect(find.text('Sara: hers 2'), findsOneWidget);
+      expect(find.text('Play again'), findsOneWidget);
+    });
+
+    testWidgets('while Sara has not finished, her answers show as waiting', (
+      tester,
+    ) async {
+      await pump(tester, '${Routes.play}/g1');
+      repo.sessions.add([
+        sentence(progress: {'me': 3}),
+      ]);
+      for (var r = 0; r < 3; r++) {
+        repo.setPick('g1', r, 'me', null, text: 'mine $r');
+      }
+      await settle(tester);
+      expect(find.text('Waiting for Sara'), findsOneWidget);
+      expect(find.text('Sara: waiting…'), findsNWidgets(3));
+    });
+  });
 }

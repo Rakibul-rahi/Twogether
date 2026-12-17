@@ -7,11 +7,13 @@ import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../data/game_repository.dart';
 import '../data/likely_prompts.dart';
+import '../data/sentence_prompts.dart';
 import '../data/wyr_prompts.dart';
 import '../domain/game_logic.dart';
 import '../domain/game_session.dart';
 import '../domain/game_round.dart';
 import '../domain/likely_prompt.dart';
+import '../domain/sentence_prompt.dart';
 import '../domain/wyr_prompt.dart';
 
 /// Rounds in one game.
@@ -29,6 +31,10 @@ final wyrCatalogProvider = Provider<Map<String, WyrPrompt>>(
 
 final likelyCatalogProvider = Provider<Map<String, LikelyPrompt>>(
   (ref) => {for (final p in likelyPrompts) p.id: p},
+);
+
+final sentenceCatalogProvider = Provider<Map<String, SentencePrompt>>(
+  (ref) => {for (final p in sentencePrompts) p.id: p},
 );
 
 /// The rounds of [session] as the screens show them, or null when this version of the app can't show it
@@ -71,6 +77,17 @@ final gameContentProvider = Provider.family<List<GameRound>?, GameSession>((
         );
       }
       return rounds;
+    case GameKind.sentence:
+      final catalog = ref.watch(sentenceCatalogProvider);
+      final rounds = <GameRound>[];
+      for (final id in session.promptIds) {
+        final p = catalog[id];
+        if (p == null) return null;
+        rounds.add(
+          GameRound.text(question: 'Finish the sentence…', detail: p.text),
+        );
+      }
+      return rounds;
     case GameKind.unknown:
       return null;
   }
@@ -98,7 +115,7 @@ typedef PickKey = ({String sessionId, int round, bool mine});
 
 /// One pick. Only subscribes to my partner's once I have answered that round (earlier the rules would
 /// reject the read).
-final gamePickProvider = StreamProvider.family<int?, PickKey>((ref, key) {
+final gamePickProvider = StreamProvider.family<GamePick?, PickKey>((ref, key) {
   final coupleId = ref.watch(currentCoupleIdProvider);
   final uid = ref.watch(currentUidProvider);
   final partner = ref.watch(partnerIdProvider);
@@ -116,8 +133,7 @@ final gamePickProvider = StreamProvider.family<int?, PickKey>((ref, key) {
   }
   return ref
       .watch(gameRepositoryProvider)
-      .watchPick(coupleId, key.sessionId, key.round, owner)
-      .map((p) => p?.value);
+      .watchPick(coupleId, key.sessionId, key.round, owner);
 });
 
 /// Both sets of picks for a game, round by round. Loading until every subscribed pick has arrived.
@@ -144,7 +160,13 @@ final gameRoundsProvider =
         }
         if (mine.isLoading || theirs.isLoading) return const AsyncLoading();
         rounds.add(
-          RoundPicks(round: r, mine: mine.value, theirs: theirs.value),
+          RoundPicks(
+            round: r,
+            mine: mine.value?.value,
+            theirs: theirs.value?.value,
+            mineText: mine.value?.text,
+            theirsText: theirs.value?.text,
+          ),
         );
       }
       return AsyncData(rounds);
@@ -248,6 +270,10 @@ class GameActions {
         likelyPackId,
         _ref.read(likelyCatalogProvider).keys.toList(),
       ),
+      GameKind.sentence => (
+        sentencePackId,
+        _ref.read(sentenceCatalogProvider).keys.toList(),
+      ),
       GameKind.unknown => throw StateError('Unknown game'),
     };
     return _ref
@@ -261,7 +287,8 @@ class GameActions {
         );
   }
 
-  Future<void> pick(GameSession session, int value) {
+  /// Saves my answer for the round I'm on: [value] for a choice game, [text] for a free-text game.
+  Future<void> pick(GameSession session, {int? value, String? text}) {
     final (coupleId, uid) = _who();
     final round = session.doneBy(uid);
     return _ref
@@ -272,6 +299,7 @@ class GameActions {
           uid: uid,
           round: round,
           value: value,
+          text: text,
           finishing: round + 1 >= session.roundCount,
         );
   }
