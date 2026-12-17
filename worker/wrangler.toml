@@ -22,6 +22,8 @@ CLOUDINARY_API_KEY = ""      # Cloudinary dashboard → API Key
 # Secrets (set with `npx wrangler secret put NAME`, never commit them):
 #   FIREBASE_PRIVATE_KEY   private_key from the service-account JSON
 #   CLOUDINARY_API_SECRET  Cloudinary dashboard → API Secret
+#   METERED_APP_NAME       Metered (free Open Relay): the <name> of <name>.metered.live, then METERED_API_KEY (dashboard: Get credential -> Show API Key)
+#                          and optionally METERED_REGION (e.g. asia). Used before the relays below.
 #   TURN_STATIC_URL        a relay with a fixed login (e.g. free ExpressTURN), like turn:host:3478
 #   TURN_STATIC_USERNAME   its username
 #   TURN_STATIC_PASSWORD   its password            (all three or none; used instead of Cloudflare)

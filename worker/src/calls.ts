@@ -71,6 +71,8 @@ async function ownCall(db: Firestore, couple: Doc, uid: string, rawCallId: unkno
 /** ICE servers for one call: Cloudflare STUN + TURN with short-lived credentials, straight into RTCPeerConnection. */
 export async function iceServers(env: Env, couple: Doc): Promise<{ iceServers: unknown[]; relay: boolean }> {
   requireActive(couple);
+  const metered = await meteredRelay(env);
+  if (metered) return { iceServers: metered, relay: true };
   const fixed = staticRelay(env);
   if (fixed) return { iceServers: [...STUN_ONLY, fixed], relay: true };
   if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) {
@@ -97,6 +99,57 @@ export async function iceServers(env: Env, couple: Doc): Promise<{ iceServers: u
     throw new HttpError(502, "Call servers unavailable");
   }
   return { iceServers: body.iceServers, relay: true };
+}
+
+/** Metered's answer is reused for this long (per Worker instance): its credentials don't change from call to call. */
+const METERED_CACHE_MS = 10 * 60_000;
+let meteredReading: { at: number; key: string; servers: unknown[] } | undefined;
+
+/**
+ * Relay servers from Metered (Open Relay): one GET with the credential's API key returns STUN plus TURN on ports 80
+ * and 443 over UDP and TCP. Anything wrong (not configured, refused, not an answer we understand) means undefined:
+ * the next relay option, or STUN only. The free plan has no card, so the provider's own free limit is the limit.
+ */
+async function meteredRelay(env: Env): Promise<unknown[] | undefined> {
+  const { METERED_APP_NAME: app, METERED_API_KEY: key, METERED_REGION: region } = env;
+  if (!app && !key && !region) return undefined;
+  const name = app?.trim() ?? "";
+  const apiKey = key?.trim() ?? "";
+  const where = region?.trim() ?? "";
+  const problems = [
+    !/^[A-Za-z0-9-]{1,63}$/.test(name) && "METERED_APP_NAME is missing or not a plain name like myapp",
+    !/^[A-Za-z0-9_-]{8,128}$/.test(apiKey) && "METERED_API_KEY is missing or malformed",
+    where && !/^[a-z_]{2,30}$/.test(where) && "METERED_REGION is not a region name like asia",
+  ].filter(Boolean);
+  if (problems.length > 0) {
+    console.error(`The Metered relay is ignored: ${problems.join("; ")}`);
+    return undefined;
+  }
+  const cacheKey = `${name}|${apiKey}|${where}`;
+  if (meteredReading && meteredReading.key === cacheKey && Date.now() - meteredReading.at < METERED_CACHE_MS) {
+    return meteredReading.servers;
+  }
+  try {
+    const url = new URL(`https://${name}.metered.live/api/v1/turn/credentials`);
+    url.searchParams.set("apiKey", apiKey);
+    if (where) url.searchParams.set("region", where);
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) throw new Error(`Metered answered ${res.status}`);
+    const body = (await res.json()) as unknown;
+    if (!Array.isArray(body)) throw new Error("Metered answered with something that is not a server list");
+    const servers = body.filter((s): s is Record<string, unknown> => {
+      if (typeof s !== "object" || s === null) return false;
+      const urls = (s as { urls?: unknown }).urls;
+      return typeof urls === "string" || (Array.isArray(urls) && urls.every((u) => typeof u === "string"));
+    });
+    const hasRelay = servers.some((s) => [s.urls].flat().some((u) => /^turns?:/i.test(String(u))) && s.username && s.credential);
+    if (!hasRelay) throw new Error("Metered answered without a relay server");
+    meteredReading = { at: Date.now(), key: cacheKey, servers };
+    return servers;
+  } catch (e) {
+    console.error(`Metered relay unavailable: ${e instanceof Error ? e.message : e}`);
+    return undefined;
+  }
 }
 
 /**

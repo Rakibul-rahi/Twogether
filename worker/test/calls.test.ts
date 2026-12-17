@@ -85,6 +85,104 @@ describe("POST /calls/ice-servers", () => {
   });
 });
 
+describe("the Metered relay (Open Relay)", () => {
+  const meteredEnv = { ...env, METERED_APP_NAME: "couple-dev", METERED_API_KEY: "key_ABCDEFGH12345" } as typeof env;
+  const ice = async (e: typeof env = meteredEnv, uid = "alice") => call(await post("/calls/ice-servers", { coupleId: "c1" }, { uid }), e);
+  const meteredCalls = () => backend.find((c) => c.url.includes(".metered.live"));
+
+  it("asks Metered once with the app name and key, and hands its servers to the phones as they are", async () => {
+    const res = await ice();
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    expect(body.relay).toBe(true);
+    expect(body.iceServers).toEqual(backend.metered.body);
+    expect(meteredCalls()).toHaveLength(1);
+    expect(meteredCalls()[0].url).toBe("https://couple-dev.metered.live/api/v1/turn/credentials?apiKey=key_ABCDEFGH12345");
+  });
+
+  it("can ask for a region", async () => {
+    await ice({ ...meteredEnv, METERED_REGION: "asia" } as any);
+    expect(meteredCalls()[0].url).toContain("&region=asia");
+  });
+
+  it("is used before the fixed-login relay and Cloudflare", async () => {
+    const body = await json(await ice({
+      ...meteredEnv, TURN_STATIC_URL: "turn:free.example.com:3478", TURN_STATIC_USERNAME: "u", TURN_STATIC_PASSWORD: "p",
+      TURN_KEY_ID: "k", TURN_KEY_API_TOKEN: "t",
+    } as any));
+    expect(JSON.stringify(body)).not.toContain("free.example.com");
+    expect(backend.find((c) => c.url.includes("rtc.live.cloudflare.com"))).toHaveLength(0);
+  });
+
+  it("reuses its answer for ten minutes, then asks again", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await ice();
+      await ice();
+      expect(meteredCalls()).toHaveLength(1);
+      vi.setSystemTime(Date.now() + 10 * 60_000 + 1);
+      await ice();
+      expect(meteredCalls()).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("falls back to the fixed-login relay, then to STUN only, when Metered doesn't answer properly", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fixed = { ...meteredEnv, TURN_STATIC_URL: "turn:free.example.com:3478", TURN_STATIC_USERNAME: "u", TURN_STATIC_PASSWORD: "p" } as any;
+    for (const answer of [
+      { status: 401, body: { error: "Invalid API Key" } },
+      { status: 500, body: {} },
+      // An error status never counts, even with a plausible list in it.
+      { status: 503, body: [{ urls: "turn:x.example.com:80", username: "u", credential: "c" }] },
+      { status: 200, body: { iceServers: [] } },
+      { status: 200, body: [] },
+      { status: 200, body: [{ urls: "stun:x.example.com:80" }] }, // no relay in it
+      { status: 200, body: [{ urls: "turn:x.example.com:80" }] }, // a relay without a login
+      { status: 200, body: "nope" },
+    ]) {
+      vi.resetModules();
+      worker = (await import("../src/index")).default as ExportedHandler<typeof env>;
+      backend.metered = answer;
+      const viaFixed = await json(await ice(fixed));
+      expect(viaFixed.iceServers[1].urls[0], JSON.stringify(answer)).toContain("free.example.com");
+      const stunOnly = await json(await ice(meteredEnv));
+      expect(stunOnly.relay, JSON.stringify(answer)).toBe(false);
+    }
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it("is ignored when badly set up, and the log names the setting, never the key", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const [over, mentions] of [
+      [{ METERED_APP_NAME: undefined }, "APP_NAME"],
+      [{ METERED_APP_NAME: "my app.metered.live" }, "APP_NAME"],
+      [{ METERED_API_KEY: undefined }, "API_KEY"],
+      [{ METERED_API_KEY: "short" }, "API_KEY"],
+      [{ METERED_REGION: "Asia West!" }, "REGION"],
+    ] as [Record<string, unknown>, string][]) {
+      log.mockClear();
+      backend.calls = [];
+      const body = await json(await ice({ ...meteredEnv, ...over } as any));
+      expect(body.relay, JSON.stringify(over)).toBe(false);
+      expect(meteredCalls()).toHaveLength(0);
+      const line = String(log.mock.calls[0]?.[0]);
+      expect(line, JSON.stringify(over)).toContain(mentions);
+      expect(line).not.toContain("key_ABCDEFGH12345");
+    }
+    log.mockRestore();
+  });
+
+  it("is only for members of an active couple", async () => {
+    expect((await ice(meteredEnv, "carol")).status).toBe(403);
+    backend.set("couples/c1", { members: ["alice", "bob"], status: "ended" });
+    expect((await ice()).status).toBe(403);
+    expect(meteredCalls()).toHaveLength(0);
+  });
+});
+
 describe("a relay with a fixed login (ExpressTURN)", () => {
   const fixedEnv = {
     ...env, TURN_STATIC_URL: "turn:free.example.com:3478",

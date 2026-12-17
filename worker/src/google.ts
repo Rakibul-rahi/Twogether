@@ -10,6 +10,14 @@ export interface Env {
   /** Optional. Added as a signed Cloudinary tag on every upload, so one cloud can be shared by dev and prod. */
   MEDIA_TAG?: string;
   /**
+   * Metered (Open Relay, free, no card): the app name (the `<name>` of `<name>.metered.live`) and the credential's
+   * API key (dashboard: Get credential → Show API Key). Metered says this key is safe to give to clients. Used
+   * first, ahead of the fixed-login and Cloudflare relays. METERED_REGION (optional) picks a region, e.g. `asia`.
+   */
+  METERED_APP_NAME?: string;
+  METERED_API_KEY?: string;
+  METERED_REGION?: string;
+  /**
    * A TURN server with a fixed username and password (e.g. a free ExpressTURN account). All three secrets, or
    * none. Takes precedence over Cloudflare. TURN_STATIC_URL is like `turn:host:3478`.
    */

@@ -73,6 +73,15 @@ export class FakeBackend {
   commitError: number | null = null;
   /** The next N token exchanges fail with a 500. */
   oauthFailures = 0;
+  /** What Metered's credentials API answers. */
+  metered: { status: number; body: unknown } = {
+    status: 200,
+    body: [
+      { urls: "stun:relay.example.metered.ca:80" },
+      { urls: "turn:relay.example.metered.ca:80", username: "mu", credential: "mc" },
+      { urls: "turn:relay.example.metered.ca:443?transport=tcp", username: "mu", credential: "mc" },
+    ],
+  };
   /** What Cloudflare's analytics API answers about relayed bytes (by default: nothing used). */
   analytics: { status: number; body: unknown } = {
     status: 200,
@@ -158,6 +167,7 @@ export class FakeBackend {
     }
 
     if (url.startsWith("https://api.cloudinary.com/")) return this.json({ result: "ok" });
+    if (/^https:\/\/[a-z0-9-]+\.metered\.live\/api\/v1\/turn\/credentials\?/.test(url)) return this.json(this.metered.body, this.metered.status);
     if (url === "https://api.cloudflare.com/client/v4/graphql") return this.json(this.analytics.body, this.analytics.status);
     if (url.startsWith("https://rtc.live.cloudflare.com/")) return this.json(this.turn.body, this.turn.status);
 
