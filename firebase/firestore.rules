@@ -528,6 +528,59 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // Together Mode games (Would You Rather, …): one session = a fixed list of prompts. Each person
+      // answers the rounds in order, writing `picks/{round}_{uid}` and bumping their own `progress`
+      // counter in the same batch. A partner's pick for round r is readable only once you have picked
+      // round r yourself, so every round reveals at the same moment. Scores are never stored.
+      match /gameSessions/{sid} {
+        function gamePath() { return docPath('couples/' + cid + '/gameSessions/' + sid); }
+        function pickPath(round, u) { return docPath('couples/' + cid + '/gameSessions/' + sid + '/picks/' + round + '_' + u); }
+        function myDone() { return get(gamePath()).data.progress.get(uid(), 0); }
+        allow read: if isActiveMember(cid);
+        allow create: if isActiveMember(cid)
+          && request.resource.data.keys().hasOnly(['kind', 'packId', 'promptIds', 'roundCount', 'invitedBy', 'progress', 'status', 'createdAt'])
+          && request.resource.data.kind in ['wyr']
+          && isStr(request.resource.data.packId, 1, 60)
+          && isInt(request.resource.data.roundCount, 1, 30)
+          && request.resource.data.promptIds is list
+          && request.resource.data.promptIds.size() == request.resource.data.roundCount
+          && request.resource.data.invitedBy == uid()
+          && request.resource.data.progress == {}
+          && request.resource.data.status == 'open'
+          && request.resource.data.createdAt == request.time;
+        allow update: if isActiveMember(cid) && resource.data.status == 'open' && (
+          // I answered a round: my counter goes up by one, together with that round's pick
+          (onlyChanges(['progress'])
+            && request.resource.data.progress.diff(resource.data.progress).affectedKeys().hasOnly([uid()])
+            && request.resource.data.progress[uid()] == resource.data.progress.get(uid(), 0) + 1
+            && request.resource.data.progress[uid()] <= resource.data.roundCount
+            && existsAfter(pickPath(string(resource.data.progress.get(uid(), 0)), uid())))
+          // either of us ends the game early
+          || (onlyChanges(['status', 'endedAt', 'endedBy'])
+            && request.resource.data.status == 'ended'
+            && request.resource.data.endedAt == request.time
+            && request.resource.data.endedBy == uid())
+        );
+        // The inviter can withdraw a game nobody has played yet.
+        allow delete: if isActiveMember(cid)
+          && resource.data.invitedBy == uid()
+          && resource.data.progress.size() == 0;
+
+        match /picks/{pickId} {
+          allow read: if isActiveMember(cid)
+            && (pickId.matches('[0-9]{1,2}_' + uid()) || exists(pickPath(pickId.split('_')[0], uid())));
+          allow create: if isActiveMember(cid)
+            && get(gamePath()).data.status == 'open'
+            && myDone() < get(gamePath()).data.roundCount
+            && pickId == string(myDone()) + '_' + uid()
+            && getAfter(gamePath()).data.progress[uid()] == myDone() + 1
+            && request.resource.data.keys().hasOnly(['value', 'createdAt'])
+            && isInt(request.resource.data.value, 0, 1)
+            && request.resource.data.createdAt == request.time;
+          allow update, delete: if false;
+        }
+      }
+
       // Quizzes: one quiz sent to the partner. As with the daily question, a partner's answers stay
       // hidden until you have answered too, and the second answer flips `revealed`. The score is not
       // stored: both clients compute it from the two answers.

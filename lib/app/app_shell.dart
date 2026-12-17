@@ -16,6 +16,8 @@ import '../features/calls/presentation/call_actions.dart';
 import '../features/chat/application/chat_providers.dart';
 import '../features/chat/domain/chat_announce.dart';
 import '../features/chat/domain/chat_unread.dart';
+import '../features/play/application/game_providers.dart';
+import '../features/play/domain/game_logic.dart';
 import '../features/quiz/application/quiz_providers.dart';
 import '../features/quiz/presentation/widgets/quiz_invite_banner.dart';
 import '../features/home_widget/home_widget_sync.dart';
@@ -76,6 +78,29 @@ class AppShell extends ConsumerWidget {
         title: '$name sent you a quiz',
         subtitle: invite.quizTitle,
         onTap: () => context.push(Routes.quizPlay(invite.id)),
+      );
+    });
+
+    // A game invite from the partner while the app is open: the same soft banner, same first-load rule.
+    ref.listen(gameSessionsProvider, (prev, next) {
+      final uid = ref.read(currentUidProvider);
+      if (uid == null || prev == null || !prev.hasValue || !next.hasValue) {
+        return;
+      }
+      final now = ref.read(clockProvider).value ?? DateTime.now();
+      final fresh = newGames(
+        openGameInvitesFor(uid, prev.requireValue, now),
+        openGameInvitesFor(uid, next.requireValue, now),
+      );
+      if (fresh.isEmpty) return;
+      final name =
+          ref.read(partnerProfileProvider).value?.firstName ?? 'Your partner';
+      final invite = fresh.first;
+      showQuizInviteBanner(
+        context,
+        title: '$name wants to play',
+        subtitle: invite.kind.title,
+        onTap: () => context.push(Routes.playGame(invite.id)),
       );
     });
 

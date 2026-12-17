@@ -70,11 +70,14 @@ void main() {
         routeForNotification({'type': 'quiz', 'sessionId': 's-1_x'}),
         '/quizzes/result/s-1_x',
       );
+      expect(routeForNotification({'type': 'game', 'sessionId': 'g-1_x'}), '/play/g-1_x');
     });
 
     test('missing ids fall back to the list, odd ids never build odd paths, unknown kinds do nothing', () {
       expect(routeForNotification({'type': 'letter'}), Routes.letters);
       expect(routeForNotification({'type': 'quiz'}), Routes.quizzes);
+      expect(routeForNotification({'type': 'game'}), Routes.play);
+      expect(routeForNotification({'type': 'game', 'sessionId': '../x'}), Routes.play);
       expect(
         routeForNotification({'type': 'quiz', 'sessionId': '../../settings'}),
         Routes.quizzes,

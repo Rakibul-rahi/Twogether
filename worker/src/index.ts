@@ -8,7 +8,7 @@ import { firstName, notifyUser } from "./push";
  * The couple app's only server, on Cloudflare's free plan. The app calls it with the user's
  * Firebase ID token; it checks the caller belongs to the couple before doing anything.
  *
- *   POST /notify        { coupleId, event, id? }      push to the partner after an action (incl. quiz, quiz_remind, quiz_answered, message)
+ *   POST /notify        { coupleId, event, id? }      push to the partner after an action (incl. quiz, quiz_remind, quiz_answered, game, game_done, message)
  *   POST /media/sign    { coupleId, momentId, type }  signature for a direct Cloudinary upload
  *   POST /media/delete  { coupleId, momentId }        delete a moment's media (author only)
  *   POST /media/sign    { coupleId, doodleId }          sign an upload into the caller's own doodle folder (image)
@@ -216,6 +216,30 @@ async function handleNotify(env: Env, db: Firestore, couple: Doc, uid: string, e
       { type: "quiz", sessionId: id });
     }
 
+    case "game": {
+      const game = await db.get(`couples/${coupleId}/gameSessions/${id}`);
+      if (!game || game.invitedBy !== uid || game.status !== "open") throw new HttpError(403, "Not your game invite");
+      // The app announces a game right after creating it: refuse to replay an old one.
+      const startedAt = game.createdAt instanceof Date ? game.createdAt.getTime() : 0;
+      if (Date.now() - startedAt > 2 * 60_000) throw new HttpError(403, "Too late to announce this game");
+      return notifyUser(env, db, partner, {
+        title: `${name} wants to play`,
+        body: gameTitle(game.kind),
+      }, { type: "game", sessionId: id });
+    }
+
+    case "game_done": {
+      const game = await db.get(`couples/${coupleId}/gameSessions/${id}`);
+      const progress = (game?.progress as Record<string, number> | undefined) ?? {};
+      const rounds = Number(game?.roundCount ?? 0);
+      if (!game || rounds < 1 || (progress[uid] ?? 0) < rounds) throw new HttpError(403, "You haven't finished");
+      const both = (progress[partner] ?? 0) >= rounds;
+      return notifyUser(env, db, partner, both
+        ? { title: "Your game results are ready", body: `See how you and ${name} did` }
+        : { title: `${name} finished a game`, body: `${gameTitle(game.kind)}: your turn` },
+      { type: "game", sessionId: id });
+    }
+
     case "message": {
       const message = await db.get(`couples/${coupleId}/messages/${id}`);
       if (!message || message.authorId !== uid) throw new HttpError(403, "Not your message");
@@ -384,4 +408,9 @@ async function purgeEndedCouples(env: Env, db: Firestore): Promise<void> {
       await db.batchWrite(descendants.map((d) => ({ delete: d._name })));
     }
   }
+}
+
+/** The game's name for push text, from the stored kind (never from the client). */
+function gameTitle(kind: unknown): string {
+  return kind === "wyr" ? "Would You Rather" : "A game for the two of you";
 }

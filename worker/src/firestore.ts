@@ -43,6 +43,9 @@ export function encode(v: unknown): Value {
   if (typeof v === "number") return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
   if (v instanceof Date) return { timestampValue: v.toISOString() };
   if (Array.isArray(v)) return { arrayValue: { values: v.map(encode) } };
+  if (typeof v === "object") {
+    return { mapValue: { fields: Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, encode(x)])) } };
+  }
   throw new Error(`Cannot encode ${typeof v}`);
 }
 

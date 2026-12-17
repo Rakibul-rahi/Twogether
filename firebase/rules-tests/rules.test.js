@@ -577,6 +577,131 @@ describe('quizzes', () => {
   });
 });
 
+describe('game sessions (Together Mode)', () => {
+  const G = 'couples/c1/gameSessions/g1';
+  const game = (over = {}) => ({
+    kind: 'wyr', packId: 'wyr_v1', promptIds: ['a', 'b', 'c'], roundCount: 3, invitedBy: 'alice',
+    progress: {}, status: 'open', createdAt: serverTimestamp(), ...over,
+  });
+  const seedGame = (extra = {}) => seed((a) => setDoc(doc(a, G), { ...game({ createdAt: Timestamp.now() }), ...extra }));
+  /** One round for [uid]: the pick and the counter bump together, as the app writes them. */
+  const play = (uid, round, over = {}) => {
+    const d = db(uid);
+    const b = writeBatch(d);
+    b.update(doc(d, G), { [`progress.${uid}`]: round + 1, ...over.session });
+    b.set(doc(d, `${G}/picks/${round}_${uid}`), { value: 1, createdAt: serverTimestamp(), ...over.pick });
+    return b.commit();
+  };
+  const seedPick = async (a, uid, round, value = 0) => {
+    await setDoc(doc(a, `${G}/picks/${round}_${uid}`), { value, createdAt: Timestamp.now() });
+  };
+
+  it('a member starts a game as themself; it begins empty and open', async () => {
+    await seed();
+    await assertSucceeds(setDoc(doc(db('alice'), G), game()));
+    await seed();
+    await assertFails(setDoc(doc(db('alice'), G), game({ invitedBy: 'bob' })));
+    await assertFails(setDoc(doc(db('alice'), G), game({ progress: { alice: 1 } })));
+    await assertFails(setDoc(doc(db('alice'), G), game({ status: 'ended' })));
+    await assertFails(setDoc(doc(db('alice'), G), game({ kind: 'poker' })));
+    await assertFails(setDoc(doc(db('alice'), G), game({ roundCount: 0, promptIds: [] })));
+    await assertFails(setDoc(doc(db('alice'), G), game({ roundCount: 31, promptIds: Array(31).fill('a') })));
+    await assertFails(setDoc(doc(db('alice'), G), game({ roundCount: 2 })));
+    await assertFails(setDoc(doc(db('alice'), G), game({ score: 3 })));
+    await assertFails(setDoc(doc(db('alice'), G), game({ createdAt: Timestamp.fromMillis(1) })));
+    await assertFails(setDoc(doc(db('carol'), G), game({ invitedBy: 'carol' })));
+  });
+
+  it('only the couple can read a game and its picks', async () => {
+    await seedGame();
+    await assertSucceeds(getDoc(doc(db('bob'), G)));
+    await assertFails(getDoc(doc(db('carol'), G)));
+    await assertFails(getDoc(doc(anon(), G)));
+  });
+
+  it('rounds are played in order, one pick per round, with the counter moving by one', async () => {
+    await seedGame();
+    await assertSucceeds(play('alice', 0));
+    await assertSucceeds(play('alice', 1));
+    await assertFails(play('alice', 1)); // already answered
+    await assertFails(play('alice', 3)); // skipping ahead
+    await assertSucceeds(play('bob', 0)); // the other person has their own counter
+  });
+
+  it('cannot skip a round, answer past the last one, or fake the counter', async () => {
+    await seedGame();
+    await assertFails(play('alice', 2));
+    await assertFails(play('alice', 0, { session: { 'progress.alice': 2 } }));
+    await assertFails(play('alice', 0, { session: { 'progress.bob': 1 } }));
+    await assertFails(play('alice', 0, { pick: { value: 2 } }));
+    await assertFails(play('alice', 0, { pick: { value: 'a' } }));
+    await assertFails(play('alice', 0, { pick: { extra: 1 } }));
+    await assertFails(play('alice', 0, { pick: { createdAt: Timestamp.fromMillis(1) } }));
+    await seedGame({ progress: { alice: 3 } });
+    await assertFails(play('alice', 3));
+  });
+
+  it("one batch can't smuggle in a pick for a later round next to the current one", async () => {
+    await seedGame();
+    const d = db('alice');
+    const b = writeBatch(d);
+    b.update(doc(d, G), { 'progress.alice': 1 });
+    b.set(doc(d, `${G}/picks/0_alice`), { value: 1, createdAt: serverTimestamp() });
+    b.set(doc(d, `${G}/picks/2_alice`), { value: 1, createdAt: serverTimestamp() });
+    await assertFails(b.commit());
+  });
+
+  it("a pick can't be written without bumping the counter, nor as someone else", async () => {
+    await seedGame();
+    await assertFails(setDoc(doc(db('alice'), `${G}/picks/0_alice`), { value: 1, createdAt: serverTimestamp() }));
+    const d = db('alice');
+    const b = writeBatch(d);
+    b.update(doc(d, G), { 'progress.alice': 1 });
+    b.set(doc(d, `${G}/picks/0_bob`), { value: 1, createdAt: serverTimestamp() });
+    await assertFails(b.commit());
+    await assertFails(play('carol', 0));
+  });
+
+  it("a partner's pick for a round is hidden until you have picked that round", async () => {
+    await seedGame({ progress: { alice: 2 } });
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await seedPick(ctx.firestore(), 'alice', 0);
+      await seedPick(ctx.firestore(), 'alice', 1);
+    });
+    await assertSucceeds(getDoc(doc(db('alice'), `${G}/picks/0_alice`)));
+    await assertFails(getDoc(doc(db('bob'), `${G}/picks/0_alice`)));
+    await assertSucceeds(play('bob', 0));
+    await assertSucceeds(getDoc(doc(db('bob'), `${G}/picks/0_alice`)));
+    await assertFails(getDoc(doc(db('bob'), `${G}/picks/1_alice`))); // round 1 is still hidden
+    await assertFails(getDoc(doc(db('carol'), `${G}/picks/0_alice`)));
+  });
+
+  it('picks are final', async () => {
+    await seedGame({ progress: { alice: 1 } });
+    await env.withSecurityRulesDisabled(async (ctx) => seedPick(ctx.firestore(), 'alice', 0));
+    await assertFails(updateDoc(doc(db('alice'), `${G}/picks/0_alice`), { value: 0 }));
+    await assertFails(deleteDoc(doc(db('alice'), `${G}/picks/0_alice`)));
+  });
+
+  it('either person can end an open game, and nothing more can be played after', async () => {
+    await seedGame();
+    const end = (uid, over = {}) => updateDoc(doc(db(uid), G), { status: 'ended', endedAt: serverTimestamp(), endedBy: uid, ...over });
+    await assertFails(end('bob', { endedBy: 'alice' }));
+    await assertFails(end('carol'));
+    await assertSucceeds(end('bob'));
+    await assertFails(play('alice', 0));
+    await assertFails(end('alice')); // already over
+  });
+
+  it('the inviter withdraws a game nobody has played; after play starts it stays', async () => {
+    await seedGame();
+    await assertFails(deleteDoc(doc(db('bob'), G)));
+    await assertSucceeds(deleteDoc(doc(db('alice'), G)));
+    await seedGame({ progress: { bob: 1 } });
+    await assertFails(deleteDoc(doc(db('alice'), G)));
+  });
+});
+
 describe('chat messages', () => {
   const M = 'couples/c1/messages';
   const mediaPath = (uid = 'alice', id = 'p1', cid = 'c1') => `couples/${cid}/chat/${uid}/${id}`;

@@ -48,6 +48,18 @@ abstract final class FirestorePaths {
   static String quizAnswers(String coupleId, String sessionId, String uid) =>
       'couples/$coupleId/quizSessions/$sessionId/answers/$uid';
 
+  /// Together Mode games: one session per game, with one pick per person per round.
+  static String gameSessions(String coupleId) =>
+      'couples/$coupleId/gameSessions';
+  static String gameSession(String coupleId, String sessionId) =>
+      'couples/$coupleId/gameSessions/$sessionId';
+  static String gamePick(
+    String coupleId,
+    String sessionId,
+    int round,
+    String uid,
+  ) => 'couples/$coupleId/gameSessions/$sessionId/picks/${round}_$uid';
+
   /// Quizzes published for every couple (read-only for the app; written from the console).
   static const quizzes = 'quizzes';
 

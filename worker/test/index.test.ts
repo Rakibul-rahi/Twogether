@@ -161,6 +161,37 @@ describe("POST /notify", () => {
     expect(backend.pushes()).toHaveLength(2);
   });
 
+  it("game: the inviter's fresh open game pushes a title built from the stored kind, and nothing else", async () => {
+    const game = (over: Record<string, unknown> = {}) => ({ kind: "wyr", invitedBy: "alice", status: "open", roundCount: 10, progress: {}, createdAt: new Date(), ...over });
+    backend.set("couples/c1/gameSessions/g1", game());
+    const res = await send("game", "g1", "alice", { title: "Evil" });
+    expect(res.status).toBe(200);
+    expect(backend.pushes().at(-1)).toEqual(
+      expect.objectContaining({ token: "tokB", notification: { title: "Alice wants to play", body: "Would You Rather" }, data: { type: "game", sessionId: "g1" } }),
+    );
+    expect((await send("game", "g1", "bob")).status).toBe(403); // bob did not start it
+    expect((await send("game", "ghost")).status).toBe(403);
+    expect((await send("game", undefined)).status).toBe(400);
+    backend.set("couples/c1/gameSessions/g2", game({ createdAt: new Date(Date.now() - 10 * 60_000) }));
+    expect((await send("game", "g2")).status).toBe(403); // an old invite cannot be replayed
+    backend.set("couples/c1/gameSessions/g3", game({ status: "ended" }));
+    expect((await send("game", "g3")).status).toBe(403);
+    expect(backend.pushes()).toHaveLength(1);
+  });
+
+  it("game_done: tells the partner it is their turn, or that results are ready, and needs you to have finished", async () => {
+    const game = (progress: Record<string, number>) => ({ kind: "wyr", invitedBy: "bob", status: "open", roundCount: 10, progress, createdAt: new Date() });
+    backend.set("couples/c1/gameSessions/g1", game({ alice: 10, bob: 4 }));
+    expect((await send("game_done", "g1")).status).toBe(200);
+    expect(backend.pushes().at(-1)!.notification).toEqual({ title: "Alice finished a game", body: "Would You Rather: your turn" });
+    backend.set("couples/c1/gameSessions/g1", game({ alice: 10, bob: 10 }));
+    expect((await send("game_done", "g1")).status).toBe(200);
+    expect(backend.pushes().at(-1)!.notification).toEqual({ title: "Your game results are ready", body: "See how you and Alice did" });
+    backend.set("couples/c1/gameSessions/g2", game({ alice: 9, bob: 10 }));
+    expect((await send("game_done", "g2")).status).toBe(403); // alice has not finished
+    expect(backend.pushes()).toHaveLength(2);
+  });
+
   describe("message", () => {
     const sentNow = (over: Record<string, unknown> = {}) => ({ authorId: "alice", kind: "text", text: "miss you already", createdAt: new Date(), ...over });
 

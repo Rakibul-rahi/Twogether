@@ -77,6 +77,9 @@ _Progress 2026-12-14:_ all six layers built on branch `feature/chat` (rules + te
 ## Milestone 7 — Release readiness
 - Release signing, iOS setup (Push, Associated Domains, widget extension), store listings, privacy labels, accessibility & performance pass, production deploy plan.
 
+## Together Mode (approved 2026-12-18, branch `feature/together-mode`, from `feature/calls`)
+- Shared game-session layer (`lib/features/play`, `couples/{cid}/gameSessions`) plus the games, one PR each: 1 Would You Rather (built, rules/Worker not deployed, no device run), 2 Who Is More Likely To, 3 Finish My Sentence, 4 Couple Trivia, 5 Draw & Guess, then Shared Bucket List, call overlay (after calls QA), Weekly Wrapped, Virtual Date Night, Our Little Pet. Plan and decisions: `docs/TOGETHER_MODE_PLAN.md`.
+
 ## Calls (approved 2026-12-14, in progress on `feature/calls`)
 - 1:1 voice and video calls: P2P WebRTC with Firestore signalling and Cloudflare TURN fallback; ringing via CallKit / full-screen intent. Android first, iOS when a Mac is available. Plan, layers and status: `docs/VIDEO_CALLS_PLAN.md` section 10. Layer 1 (rules + tests) done, not deployed.
 

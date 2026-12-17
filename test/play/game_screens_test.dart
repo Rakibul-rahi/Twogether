@@ -1,0 +1,343 @@
+import 'package:couple/app/router.dart';
+import 'package:couple/core/analytics/analytics.dart';
+import 'package:couple/core/theme/app_theme.dart';
+import 'package:couple/core/theme/mood_theme.dart';
+import 'package:couple/core/utils/clock.dart';
+import 'package:couple/features/couple/application/couple_providers.dart';
+import 'package:couple/features/mood/domain/mood.dart';
+import 'package:couple/features/play/application/game_providers.dart';
+import 'package:couple/features/play/domain/game_session.dart';
+import 'package:couple/features/play/presentation/game_screen.dart';
+import 'package:couple/features/play/presentation/play_hub_screen.dart';
+import 'package:couple/features/profile/application/profile_providers.dart';
+import 'package:couple/features/profile/domain/app_user.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'game_fakes.dart';
+
+final _now = DateTime(2026, 12, 18, 12);
+
+GameSession _g(
+  String id, {
+  String by = 'you',
+  Map<String, int> progress = const {},
+  GameStatus status = GameStatus.open,
+  DateTime? at,
+  GameKind kind = GameKind.wyr,
+  int rounds = 3,
+  List<String>? prompts,
+}) => GameSession(
+  id: id,
+  kind: kind,
+  packId: 'wyr_v1',
+  promptIds: prompts ?? [for (var i = 1; i <= rounds; i++) 'w0$i'],
+  roundCount: rounds,
+  invitedBy: by,
+  progress: progress,
+  status: status,
+  createdAt: at ?? _now.subtract(const Duration(hours: 2)),
+);
+
+void main() {
+  late FakeGames repo;
+  late List<String> analytics;
+
+  setUp(() {
+    repo = FakeGames();
+    analytics = [];
+  });
+
+  Future<void> pump(
+    WidgetTester tester,
+    String start, {
+    List<Override> overrides = const [],
+  }) async {
+    tester.view.physicalSize = const Size(780, 1688);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final router = GoRouter(
+      initialLocation: start,
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => const Scaffold(body: Text('HOME')),
+        ),
+        GoRoute(
+          path: Routes.play,
+          builder: (_, _) => const PlayHubScreen(),
+          routes: [
+            GoRoute(
+              path: ':id',
+              builder: (_, s) => GameScreen(sessionId: s.pathParameters['id']!),
+            ),
+          ],
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          currentUidProvider.overrideWithValue('me'),
+          currentCoupleIdProvider.overrideWithValue('c1'),
+          partnerIdProvider.overrideWithValue('you'),
+          partnerProfileProvider.overrideWith(
+            (ref) => Stream.value(
+              const AppUser(id: 'you', displayName: 'Sara Khan'),
+            ),
+          ),
+          gameRepositoryProvider.overrideWithValue(repo),
+          clockProvider.overrideWith((ref) => Stream.value(_now)),
+          analyticsProvider.overrideWithValue(
+            AppAnalytics((n, p) async => analytics.add(n)),
+          ),
+          ...overrides,
+        ],
+        child: MaterialApp.router(
+          routerConfig: router,
+          theme: AppTheme.light(MoodTheme.forMood(Mood.loved)),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+  }
+
+  group('hub', () {
+    testWidgets('sections: your turn, waiting for Sara, results, ended', (
+      tester,
+    ) async {
+      await pump(tester, Routes.play);
+      repo.sessions.add([
+        _g('a'),
+        _g('b', by: 'me', progress: {'me': 3}),
+        _g('c', progress: {'me': 3, 'you': 3}),
+        _g('d', at: _now.subtract(const Duration(days: 5))),
+        _g('e', kind: GameKind.unknown),
+      ]);
+      await settle(tester);
+      expect(find.text('START A GAME'), findsOneWidget);
+      expect(find.text('YOUR TURN'), findsOneWidget);
+      expect(find.text('WAITING FOR SARA'), findsOneWidget);
+      expect(find.text('RESULTS'), findsOneWidget);
+      expect(find.text('ENDED'), findsOneWidget);
+      // one card per known game; the one from a newer app version is not listed
+      expect(find.text('Would You Rather'), findsNWidgets(5));
+    });
+
+    testWidgets('empty: a gentle line, the game to start is still there', (
+      tester,
+    ) async {
+      await pump(tester, Routes.play);
+      repo.sessions.add(const []);
+      await settle(tester);
+      expect(
+        find.text('No games yet. Start one and Sara gets an invite.'),
+        findsOneWidget,
+      );
+      expect(find.text('Would You Rather'), findsOneWidget);
+    });
+
+    testWidgets('loading: a spinner for the list', (tester) async {
+      await pump(tester, Routes.play);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('error: a kind message, never the raw error', (tester) async {
+      await pump(
+        tester,
+        Routes.play,
+        overrides: [
+          gameSessionsProvider.overrideWith(
+            (ref) => Stream.error(StateError('boom: secret')),
+          ),
+        ],
+      );
+      await settle(tester);
+      expect(find.textContaining("Couldn't load your games"), findsOneWidget);
+      expect(find.textContaining('boom'), findsNothing);
+      expect(find.text('Try again'), findsOneWidget);
+    });
+
+    testWidgets(
+      'starting a game creates it with 10 rounds, logs it and opens it',
+      (tester) async {
+        await pump(tester, Routes.play);
+        repo.sessions.add(const []);
+        await settle(tester);
+        await tester.tap(find.text('Would You Rather'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(repo.events, ['create wyr 10']);
+        expect(analytics, ['game_started']);
+      },
+    );
+  });
+
+  group('playing', () {
+    testWidgets(
+      'pick, lock in, see the wait, then the partner\'s pick shows up live',
+      (tester) async {
+        await pump(tester, '${Routes.play}/g1');
+        repo.sessions.add([_g('g1')]);
+        await settle(tester);
+        expect(find.text('ROUND 1 OF 3'), findsOneWidget);
+        expect(find.text('Would you rather…'), findsOneWidget);
+        // Lock in does nothing until something is chosen
+        await tester.tap(find.text('Lock in'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(repo.submitted, isEmpty);
+
+        await tester.tap(find.textContaining('Travel anywhere tomorrow'));
+        await tester.pump();
+        await tester.tap(find.text('Lock in'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(repo.submitted, [(round: 0, value: 0, finishing: false)]);
+
+        // the session now says I answered round 1
+        repo.sessions.add([
+          _g('g1', progress: {'me': 1}),
+        ]);
+        repo.setPick('g1', 0, 'me', 0);
+        await settle(tester);
+        expect(find.textContaining("Waiting for Sara's pick"), findsOneWidget);
+
+        // Sara locks in the same choice: it appears without leaving the screen
+        repo.setPick('g1', 0, 'you', 0);
+        await settle(tester);
+        expect(find.text('You matched!'), findsOneWidget);
+        expect(find.textContaining("Waiting for Sara's pick"), findsNothing);
+
+        await tester.tap(find.text('Next round'));
+        await settle(tester);
+        expect(find.text('ROUND 2 OF 3'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'the last round says "See results" and logs the game as completed',
+      (tester) async {
+        await pump(tester, '${Routes.play}/g1');
+        repo.sessions.add([
+          _g('g1', progress: {'me': 2}),
+        ]);
+        await settle(tester);
+        expect(find.text('ROUND 3 OF 3'), findsOneWidget);
+        await tester.tap(
+          find.text('Only eat ice cream forever'),
+        ); // round 3 is w03: pizza or ice cream
+        await tester.pump();
+        await tester.tap(find.text('Lock in'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(repo.submitted.single.finishing, isTrue);
+        expect(analytics, ['game_completed']);
+        repo.sessions.add([
+          _g('g1', progress: {'me': 3}),
+        ]);
+        repo.setPick('g1', 2, 'me', 1);
+        await settle(tester);
+        expect(find.text('See results'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'when I am done: results fill in as Sara plays, and the score appears',
+      (tester) async {
+        await pump(tester, '${Routes.play}/g1');
+        repo.sessions.add([
+          _g('g1', progress: {'me': 3}),
+        ]);
+        for (var r = 0; r < 3; r++) {
+          repo.setPick('g1', r, 'me', 0);
+        }
+        await settle(tester);
+        expect(find.text('Waiting for Sara'), findsOneWidget);
+        expect(find.text('End this game'), findsOneWidget);
+
+        repo.sessions.add([
+          _g('g1', progress: {'me': 3, 'you': 3}),
+        ]);
+        repo.setPick('g1', 0, 'you', 0);
+        repo.setPick('g1', 1, 'you', 0);
+        repo.setPick('g1', 2, 'you', 1);
+        await settle(tester);
+        expect(find.text('67%'), findsOneWidget);
+        expect(
+          find.text('Different, in a good way'),
+          findsOneWidget,
+        ); // 67% is in the 40-69 band
+        expect(find.text('Play again'), findsOneWidget);
+        expect(find.text('End this game'), findsNothing);
+      },
+    );
+
+    testWidgets('ending a game logs it as abandoned', (tester) async {
+      await pump(tester, '${Routes.play}/g1');
+      repo.sessions.add([
+        _g('g1', progress: {'me': 3}),
+      ]);
+      for (var r = 0; r < 3; r++) {
+        repo.setPick('g1', r, 'me', 1);
+      }
+      await settle(tester);
+      await tester.tap(find.text('End this game'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(repo.events, ['end g1']);
+      expect(analytics, ['game_abandoned']);
+    });
+
+    testWidgets('an expired invite says so, with a way to play again', (
+      tester,
+    ) async {
+      await pump(tester, '${Routes.play}/g1');
+      repo.sessions.add([_g('g1', at: _now.subtract(const Duration(days: 4)))]);
+      await settle(tester);
+      expect(find.text('This game expired'), findsOneWidget);
+      expect(find.text('Play again'), findsOneWidget);
+    });
+
+    testWidgets('a game from a newer app version asks for an update', (
+      tester,
+    ) async {
+      await pump(tester, '${Routes.play}/g1');
+      repo.sessions.add([_g('g1', kind: GameKind.unknown)]);
+      await settle(tester);
+      expect(find.text('Update to open this game'), findsOneWidget);
+    });
+
+    testWidgets('a game that was withdrawn', (tester) async {
+      await pump(tester, '${Routes.play}/zzz');
+      repo.sessions.add([_g('g1')]);
+      await settle(tester);
+      expect(find.text('This game was withdrawn'), findsOneWidget);
+    });
+
+    testWidgets('error: a kind message with Try again', (tester) async {
+      await pump(
+        tester,
+        '${Routes.play}/g1',
+        overrides: [
+          gameSessionProvider.overrideWith(
+            (ref, id) => Stream.error(StateError('boom')),
+          ),
+        ],
+      );
+      await settle(tester);
+      expect(find.text("Couldn't open the game"), findsOneWidget);
+      expect(find.textContaining('boom'), findsNothing);
+    });
+  });
+}

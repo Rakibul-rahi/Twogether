@@ -28,6 +28,7 @@ class AppAnalytics {
   }
 
   static int _flag(bool value) => value ? 1 : 0;
+  static String _gameKind(String kind) => _oneOf(kind, {'wyr'});
   static String _oneOf(String value, Set<String> allowed) => allowed.contains(value) ? value : 'other';
 
   // Account
@@ -56,6 +57,9 @@ class AppAnalytics {
   void quizInvited() => _log('quiz_invited');
   void quizAnswered() => _log('quiz_answered');
   void quizReminded() => _log('quiz_reminded');
+  void gameStarted({required String kind}) => _log('game_started', {'kind': _gameKind(kind)});
+  void gameCompleted({required String kind}) => _log('game_completed', {'kind': _gameKind(kind)});
+  void gameAbandoned({required String kind}) => _log('game_abandoned', {'kind': _gameKind(kind)});
   void messageSent({required String kind}) => _log('message_sent', {'kind': _oneOf(kind, {'text', 'photo'})});
   void messageUnsent() => _log('message_unsent');
   void chatMuted({required bool muted}) => _log('chat_muted', {'muted': _flag(muted)});

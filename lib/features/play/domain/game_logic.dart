@@ -1,0 +1,127 @@
+import 'dart:math';
+
+import 'game_session.dart';
+
+/// Where a game stands, from my point of view.
+enum GamePhase {
+  /// I still have rounds to answer.
+  yourTurn,
+
+  /// I'm done; my partner isn't.
+  waitingForPartner,
+
+  /// Both of us answered every round.
+  finished,
+
+  /// Someone ended it early.
+  ended,
+
+  /// Nobody finished it in time.
+  expired,
+}
+
+GamePhase phaseFor(GameSession s, String uid, DateTime now) {
+  final mine = s.doneBy(uid);
+  final bothDone =
+      s.progress.length >= 2 &&
+      s.progress.values.every((n) => n >= s.roundCount);
+  if (bothDone) return GamePhase.finished;
+  if (s.status != GameStatus.open) return GamePhase.ended;
+  final end = s.expiresAt;
+  if (end != null && now.isAfter(end)) return GamePhase.expired;
+  return mine < s.roundCount ? GamePhase.yourTurn : GamePhase.waitingForPartner;
+}
+
+/// Both people's picks for one round (null = not answered, or not readable yet).
+class RoundPicks {
+  const RoundPicks({required this.round, this.mine, this.theirs});
+
+  final int round;
+  final int? mine;
+  final int? theirs;
+
+  /// Both picks are in: this round can be shown.
+  bool get revealed => mine != null && theirs != null;
+  bool get matched => revealed && mine == theirs;
+}
+
+/// The score of a "pick the same" game.
+class GameSummary {
+  const GameSummary({
+    required this.rounds,
+    required this.revealed,
+    required this.matches,
+    required this.complete,
+  });
+
+  final List<RoundPicks> rounds;
+
+  /// Rounds both of us have answered.
+  final int revealed;
+  final int matches;
+
+  /// Every round is revealed.
+  final bool complete;
+
+  /// 0-100 over the rounds revealed so far (null until there is one).
+  int? get percent => revealed == 0 ? null : (matches * 100 / revealed).round();
+}
+
+GameSummary summarize(List<RoundPicks> rounds) {
+  final revealed = rounds.where((r) => r.revealed).length;
+  return GameSummary(
+    rounds: rounds,
+    revealed: revealed,
+    matches: rounds.where((r) => r.matched).length,
+    complete: rounds.isNotEmpty && revealed == rounds.length,
+  );
+}
+
+/// A headline for the final score.
+String matchHeadline(int percent) => switch (percent) {
+  >= 90 => 'Practically the same person',
+  >= 70 => 'So in sync',
+  >= 40 => 'Different, in a good way',
+  _ => 'Opposites attract',
+};
+
+/// [count] prompt ids, preferring ones not in [recent], in random order. If the pool is too small, the
+/// recent ones fill the rest.
+List<String> pickPrompts(
+  List<String> all,
+  int count, {
+  Set<String> recent = const {},
+  Random? random,
+}) {
+  final rng = random ?? Random();
+  final fresh = all.where((id) => !recent.contains(id)).toList()..shuffle(rng);
+  final used = all.where(recent.contains).toList()..shuffle(rng);
+  return [...fresh, ...used].take(count).toList();
+}
+
+/// Games my partner started that I haven't played, still open, newest first.
+List<GameSession> openGameInvitesFor(
+  String uid,
+  Iterable<GameSession> sessions,
+  DateTime now,
+) => [
+  for (final s in sessions)
+    if (s.invitedBy != uid &&
+        s.kind != GameKind.unknown &&
+        s.doneBy(uid) == 0 &&
+        phaseFor(s, uid, now) == GamePhase.yourTurn)
+      s,
+];
+
+/// Games in [after] that weren't in [before] (null on the first load, so old invites don't pop up).
+List<GameSession> newGames(
+  Iterable<GameSession>? before,
+  Iterable<GameSession> after,
+) {
+  if (before == null) return const [];
+  final known = {for (final s in before) s.id};
+  return [
+    for (final s in after)
+      if (!known.contains(s.id)) s,
+  ];
+}
