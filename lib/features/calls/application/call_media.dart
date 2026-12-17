@@ -1,6 +1,7 @@
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../domain/call.dart';
+import '../domain/call_diagnostics.dart';
 
 /// The media connection's health, simplified from WebRTC's peer-connection states.
 enum MediaLink { connecting, connected, interrupted, failed }
@@ -11,9 +12,13 @@ enum MediaLink { connecting, connected, interrupted, failed }
 abstract class CallMedia {
   /// Asks for the microphone (and camera for [video]) and prepares the peer connection.
   /// Throws a `FriendlyException` when the person refused the permission.
+  ///
+  /// [relayOnly] makes the call use the relay server only (a dev-build testing switch): if it works, the relay
+  /// path works.
   Future<void> open({
     required List<Map<String, dynamic>> iceServers,
     required bool video,
+    bool relayOnly = false,
   });
 
   /// Caller: makes the offer (and sets it as the local description).
@@ -31,6 +36,12 @@ abstract class CallMedia {
   Stream<CallCandidate> get localCandidates;
 
   Stream<MediaLink> get link;
+
+  /// Connection details for finding out why a call doesn't connect, about every two seconds.
+  Stream<CallDiagnostics> get diagnostics;
+
+  /// The details right now (null if there are none).
+  Future<CallDiagnostics?> snapshot();
 
   /// For the call screen (null until available, and always null in tests).
   MediaStream? get localStream;

@@ -6,12 +6,14 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../../core/config/app_env.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/soft_avatar.dart';
 import '../../couple/application/couple_providers.dart';
 import '../application/call_controller.dart';
 import '../application/call_media.dart';
+import '../domain/call.dart';
 import 'call_format.dart';
 
 /// Keeps the screen on (a seam so widget tests don't need the plugin).
@@ -24,6 +26,15 @@ final keepScreenOnProvider = Provider<Future<void> Function(bool on)>(
     }
   },
 );
+
+/// Whether the call screen shows connection details (dev builds only), and keeps a dropped call on screen so
+/// they can be read.
+final callDiagnosticsVisibleProvider = Provider<bool>((ref) => !appEnv.isProd);
+
+/// Whether the screen stays until closed: an error has to be read, and in dev builds so does the connection
+/// detail of a call that dropped.
+bool callEndedStaysOpen(CallSession s, {required bool diagnostics}) =>
+    s.error != null || (diagnostics && s.endReason == CallEndReason.network);
 
 /// How long "Call ended" stays on screen before it closes itself.
 const callEndedLinger = Duration(seconds: 2);
@@ -70,7 +81,12 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     if (prev?.isActive != next.isActive || prev?.isVideo != next.isVideo) {
       unawaited(_keepOn(next.isActive && next.isVideo));
     }
-    if (next.phase == CallPhase.ended && next.error == null && _close == null) {
+    if (next.phase == CallPhase.ended &&
+        !callEndedStaysOpen(
+          next,
+          diagnostics: ref.read(callDiagnosticsVisibleProvider),
+        ) &&
+        _close == null) {
       _close = Timer(callEndedLinger, _leave);
     }
     if (next.phase == CallPhase.idle) _pop();
@@ -95,6 +111,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
         ? Duration.zero
         : ref.read(callNowProvider)().difference(s.connectedAt!);
     final media = s.mediaOpen ? controller.media : null;
+    final showDetails = ref.watch(callDiagnosticsVisibleProvider);
     final showVideo = s.isVideo && media != null && s.phase != CallPhase.ended;
 
     return PopScope(
@@ -121,6 +138,36 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                           s.phase == CallPhase.outgoing ||
                           s.phase == CallPhase.incoming,
                     ),
+                    if (showDetails && s.diagnostics != null)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          AppSpacing.md,
+                          AppSpacing.md,
+                          // Clear of my own preview in the corner.
+                          showVideo && s.cameraOn ? 134 : AppSpacing.md,
+                          0,
+                        ),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Colors.black45,
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.input,
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpacing.sm),
+                            child: SelectableText(
+                              s.diagnostics!.summary,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                height: 1.35,
+                                fontFamily: 'monospace',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     const Spacer(),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(
@@ -130,6 +177,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                         AppSpacing.xl,
                       ),
                       child: _Controls(
+                        showDetails: showDetails,
                         session: s,
                         controller: controller,
                         onClose: _leave,
@@ -219,7 +267,10 @@ class _Controls extends StatelessWidget {
     required this.session,
     required this.controller,
     required this.onClose,
+    required this.showDetails,
   });
+
+  final bool showDetails;
 
   final CallSession session;
   final CallController controller;
@@ -233,9 +284,9 @@ class _Controls extends StatelessWidget {
         return const SizedBox.shrink();
       case CallPhase.ended:
         // Errors stay until closed (the message has to be read); a normal end closes itself.
-        return s.error == null
-            ? const SizedBox(height: _RoundButton.size)
-            : FilledButton(onPressed: onClose, child: const Text('Close'));
+        return callEndedStaysOpen(s, diagnostics: showDetails)
+            ? FilledButton(onPressed: onClose, child: const Text('Close'))
+            : const SizedBox(height: _RoundButton.size);
       case CallPhase.incoming:
         return Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -364,21 +415,50 @@ class _RoundButton extends StatelessWidget {
 }
 
 /// The partner's video, filling the screen.
-class _RemoteVideo extends StatelessWidget {
+class _RemoteVideo extends StatefulWidget {
   const _RemoteVideo({required this.media});
 
   final CallMedia media;
 
   @override
-  Widget build(BuildContext context) => StreamBuilder<MediaStream?>(
-    stream: media.remoteStream,
-    builder: (context, snap) => snap.data == null
-        ? const SizedBox.shrink()
-        : _StreamView(
-            stream: snap.data!,
-            fit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-          ),
-  );
+  State<_RemoteVideo> createState() => _RemoteVideoState();
+}
+
+class _RemoteVideoState extends State<_RemoteVideo> {
+  StreamSubscription<MediaStream?>? _sub;
+  MediaStream? _stream;
+
+  /// Counts every announcement of the partner's stream, also repeats of the same stream: the audio track is
+  /// announced first and the video track a moment later, and the picture only appears if the renderer is
+  /// attached again when the video track is there.
+  var _announcements = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = widget.media.remoteStream.listen((s) {
+      if (!mounted) return;
+      setState(() {
+        _stream = s;
+        _announcements++;
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _stream == null
+      ? const SizedBox.shrink()
+      : _StreamView(
+          stream: _stream!,
+          version: _announcements,
+          fit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+        );
 }
 
 /// My own camera, small, in the corner.
@@ -411,10 +491,14 @@ class _StreamView extends StatefulWidget {
   const _StreamView({
     required this.stream,
     required this.fit,
+    this.version = 0,
     this.mirror = false,
   });
 
   final MediaStream stream;
+
+  /// Changes whenever the stream is announced again (see `_RemoteVideoState`): the renderer is attached again.
+  final int version;
   final RTCVideoViewObjectFit fit;
   final bool mirror;
 
@@ -439,7 +523,8 @@ class _StreamViewState extends State<_StreamView> {
   @override
   void didUpdateWidget(_StreamView old) {
     super.didUpdateWidget(old);
-    if (_ready && old.stream != widget.stream) {
+    if (_ready &&
+        (old.stream != widget.stream || old.version != widget.version)) {
       _renderer.srcObject = widget.stream;
     }
   }

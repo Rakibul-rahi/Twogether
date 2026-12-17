@@ -1,3 +1,4 @@
+import 'package:couple/features/calls/application/native_call_bridge.dart';
 import 'package:couple/app/app_shell.dart';
 import 'package:couple/app/notification_routing.dart';
 import 'package:couple/app/router.dart';
@@ -84,6 +85,7 @@ void main() {
             presenceHeartbeatProvider.overrideWith((ref) {}),
             homeWidgetSyncProvider.overrideWith((ref) {}),
             notificationRoutingProvider.overrideWith((ref) {}),
+          callNativeBridgeProvider.overrideWith((ref) {}),
             currentUidProvider.overrideWithValue(null),
             currentCoupleIdProvider.overrideWithValue(null),
             clockProvider.overrideWith(

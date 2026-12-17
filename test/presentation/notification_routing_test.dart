@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:couple/features/calls/application/native_call_bridge.dart';
 import 'package:couple/app/notification_routing.dart';
 import 'package:couple/app/router.dart';
 import 'package:couple/core/firebase/firebase_providers.dart';
@@ -203,6 +204,7 @@ void main() {
               presenceHeartbeatProvider.overrideWith((ref) {}),
               homeWidgetSyncProvider.overrideWith((ref) {}),
               notificationRoutingProvider.overrideWith((ref) {}),
+          callNativeBridgeProvider.overrideWith((ref) {}),
               incomingTapProvider.overrideWith((ref) => const Stream.empty()),
               quizSessionsProvider.overrideWith(
                 (ref) => Stream.value(const []),

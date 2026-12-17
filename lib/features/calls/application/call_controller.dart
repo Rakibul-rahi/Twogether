@@ -10,8 +10,11 @@ import '../../../core/firebase/firebase_providers.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../data/call_repository.dart';
+import 'call_push_handler.dart';
 import '../data/webrtc_call_media.dart';
 import '../domain/call.dart';
+import '../domain/call_diagnostics.dart';
+import 'call_debug.dart';
 import 'call_media.dart';
 
 final callRepositoryProvider = Provider<CallRepository>(
@@ -93,6 +96,7 @@ class CallSession {
     this.endStatus,
     this.endReason,
     this.error,
+    this.diagnostics,
   });
 
   final CallPhase phase;
@@ -116,6 +120,9 @@ class CallSession {
   /// Why the call failed on this phone, for `friendlyError`.
   final Object? error;
 
+  /// Connection details, for finding out why a call doesn't connect (the call screen shows them in dev builds).
+  final CallDiagnostics? diagnostics;
+
   /// A call is in progress (ringing or connected): another can't start.
   bool get isActive => phase != CallPhase.idle && phase != CallPhase.ended;
 
@@ -132,6 +139,7 @@ class CallSession {
     CallStatus? endStatus,
     CallEndReason? endReason,
     Object? error,
+    CallDiagnostics? diagnostics,
   }) => CallSession(
     phase: phase ?? this.phase,
     callId: callId,
@@ -147,6 +155,7 @@ class CallSession {
     endStatus: endStatus ?? this.endStatus,
     endReason: endReason ?? this.endReason,
     error: error ?? this.error,
+    diagnostics: diagnostics ?? this.diagnostics,
   );
 }
 
@@ -160,6 +169,7 @@ class CallController extends Notifier<CallSession> {
   StreamSubscription<Call?>? _callSub;
   StreamSubscription<CallCandidate>? _candidateSub;
   StreamSubscription<MediaLink>? _linkSub;
+  StreamSubscription<CallDiagnostics>? _diagSub;
   Timer? _ringTimer;
   Timer? _connectTimer;
   Timer? _flushTimer;
@@ -283,12 +293,15 @@ class CallController extends Notifier<CallSession> {
   }
 
   /// Shows a call that is ringing for me. Ignored while I'm already in a call, or if it stopped ringing.
-  void showIncoming(Call call) {
+  void showIncoming(Call call, {Duration maxAge = callRingTimeout}) {
     final uid = ref.read(currentUidProvider);
     final coupleId = ref.read(currentCoupleIdProvider);
     if (state.isActive || uid == null || coupleId == null) return;
     final now = DateTime.now();
-    if (!call.isRingingFor(uid, now) || _finishedIds.contains(call.id)) return;
+    if (!call.isRingingFor(uid, now, maxAge: maxAge) ||
+        _finishedIds.contains(call.id)) {
+      return;
+    }
     final gen = _begin(coupleId, uid);
     _latest = call;
     state = CallSession(
@@ -308,6 +321,88 @@ class CallController extends Notifier<CallSession> {
         unawaited(_finish(gen, CallStatus.missed));
       }
     });
+  }
+
+  // ── Answering from the phone's own call UI ──────────────────────────────────────────────────────
+
+  ({String callId, bool accept, String? coupleId, DateTime at})? _pending;
+
+  /// How long a lock-screen answer waits for the app to start and sign in before it is dropped. Also how old a
+  /// call may be when it is answered that way (the app may have taken a few seconds to start).
+  static const _pendingLife = Duration(seconds: 90);
+
+  /// The person tapped Accept or Decline on the phone's call UI (the full-screen ring, the lock screen).
+  /// Works whether the app was running, in the background, or has just been started by that tap: if the app isn't
+  /// ready yet (not signed in or the couple not loaded), it waits and [resolvePendingAnswer] finishes it later.
+  Future<void> answerFromNativeUi(
+    String callId, {
+    required bool accept,
+    String? coupleId,
+  }) {
+    _pending = (
+      callId: callId,
+      accept: accept,
+      coupleId: coupleId,
+      at: ref.read(callNowProvider)(),
+    );
+    return resolvePendingAnswer();
+  }
+
+  /// Whether an answer from the phone's call UI for [callId] is still waiting to be carried out.
+  bool isAnswerPending(String callId) => _pending?.callId == callId;
+
+  /// Carries out the waiting answer, if it can be done now.
+  Future<void> resolvePendingAnswer() async {
+    final p = _pending;
+    if (p == null) return;
+    if (ref.read(callNowProvider)().difference(p.at) > _pendingLife) {
+      _pending = null;
+      return;
+    }
+    // Already showing this call: answer it like a tap on the in-app buttons.
+    if (state.phase == CallPhase.incoming && state.callId == p.callId) {
+      _pending = null;
+      return p.accept ? accept() : decline();
+    }
+    final uid = ref.read(currentUidProvider);
+    final coupleId = ref.read(currentCoupleIdProvider);
+    if (state.isActive) {
+      // Busy with another call: a decline still has to reach the caller; an accept can't be honoured.
+      _pending = null;
+      final where = coupleId ?? p.coupleId;
+      if (!p.accept && uid != null && where != null) {
+        await declineRingingCall(
+          _repo,
+          coupleId: where,
+          callId: p.callId,
+          uid: uid,
+        );
+      }
+      return;
+    }
+    if (uid == null || coupleId == null) return; // still starting up
+    _pending = null;
+    if (!p.accept) {
+      await declineRingingCall(
+        _repo,
+        coupleId: coupleId,
+        callId: p.callId,
+        uid: uid,
+      );
+      return;
+    }
+    Call? call;
+    try {
+      call = await _repo.fetch(coupleId, p.callId);
+    } catch (e) {
+      debugPrint('Could not load the call to answer it: $e');
+      return;
+    }
+    if (call == null || state.isActive) return;
+    showIncoming(call, maxAge: _pendingLife + callRingTimeout);
+    if (state.phase == CallPhase.incoming && state.callId == call.id) {
+      await accept();
+    }
   }
 
   /// Picks up the incoming call.
@@ -348,7 +443,11 @@ class CallController extends Notifier<CallSession> {
   ) async {
     final media = ref.read(callMediaFactoryProvider)();
     _media = media;
-    await media.open(iceServers: servers, video: video);
+    await media.open(
+      iceServers: servers,
+      video: video,
+      relayOnly: ref.read(callRelayOnlyProvider),
+    );
     if (!_isCurrent(gen)) return null; // _release() closes it
     _candidateSub = media.localCandidates.listen((c) {
       if (!_isCurrent(gen)) return;
@@ -356,6 +455,9 @@ class CallController extends Notifier<CallSession> {
       _flushTimer ??= Timer(_timings.candidateBatch, () => _flush(gen));
     });
     _linkSub = media.link.listen((link) => _onLink(gen, link));
+    _diagSub = media.diagnostics.listen((d) {
+      if (_isCurrent(gen)) state = state.copyWith(diagnostics: d);
+    });
     state = state.copyWith(mediaOpen: true);
     return media;
   }
@@ -592,6 +694,12 @@ class CallController extends Notifier<CallSession> {
     Object? error,
   }) async {
     if (!_isCurrent(gen)) return;
+    // The last look at the connection, for the screen that says why the call ended.
+    CallDiagnostics? last;
+    try {
+      last = await _media?.snapshot();
+    } catch (_) {}
+    if (!_isCurrent(gen)) return;
     final callId = state.callId;
     if (callId != null) _finishedIds.add(callId);
     state = state.copyWith(
@@ -599,6 +707,7 @@ class CallController extends Notifier<CallSession> {
       endStatus: status,
       endReason: reason,
       error: error,
+      diagnostics: last,
     );
     await _release();
   }
@@ -610,10 +719,11 @@ class CallController extends Notifier<CallSession> {
     _flushTimer?.cancel();
     _flushTimer = null;
     _outbox.clear();
-    final subs = [_callSub, _candidateSub, _linkSub];
+    final subs = [_callSub, _candidateSub, _linkSub, _diagSub];
     _callSub = null;
     _candidateSub = null;
     _linkSub = null;
+    _diagSub = null;
     final media = _media;
     _media = null;
     for (final s in subs) {

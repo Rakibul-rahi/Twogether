@@ -5,7 +5,9 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../../../core/errors/friendly_error.dart';
 import '../application/call_media.dart';
+import '../application/latest_value.dart';
 import '../domain/call.dart';
+import '../domain/call_diagnostics.dart';
 
 /// [CallMedia] on `flutter_webrtc`: one peer connection, phone to phone, relayed by TURN only when a direct
 /// path fails. Not covered by unit tests (it needs real devices); see docs/VIDEO_CALLS_PLAN.md, section 6.
@@ -14,10 +16,17 @@ class WebRtcCallMedia implements CallMedia {
   MediaStream? _local;
   final _candidates = StreamController<CallCandidate>.broadcast();
   final _link = StreamController<MediaLink>.broadcast();
-  final _remote = StreamController<MediaStream?>.broadcast();
+  final _remote = LatestValue<MediaStream?>();
   final _pendingRemote = <RTCIceCandidate>[];
   var _haveRemoteDescription = false;
   var _closed = false;
+
+  // For the diagnostics (dev builds show them on the call screen).
+  final _diagnostics = StreamController<CallDiagnostics>.broadcast();
+  var _diag = const CallDiagnostics();
+  final _localKinds = <String, int>{};
+  final _remoteKinds = <String, int>{};
+  Timer? _statsTimer;
 
   @override
   MediaStream? get localStream => _local;
@@ -32,9 +41,53 @@ class WebRtcCallMedia implements CallMedia {
   Stream<MediaLink> get link => _link.stream;
 
   @override
+  Stream<CallDiagnostics> get diagnostics => _diagnostics.stream;
+
+  static String _name(Object state) => state
+      .toString()
+      .split('.')
+      .last
+      .replaceFirst(RegExp(r'^RTC[A-Za-z]*?State'), '');
+
+  void _emit() {
+    if (_closed) return;
+    _diag = _diag.copyWith(
+      local: Map.of(_localKinds),
+      remote: Map.of(_remoteKinds),
+    );
+    _diagnostics.add(_diag);
+  }
+
+  @override
+  Future<CallDiagnostics?> snapshot() async {
+    if (_closed) return _diag;
+    await _readStats();
+    return _diag;
+  }
+
+  Future<void> _readStats() async {
+    final pc = _pc;
+    if (pc == null || _closed) return;
+    try {
+      final stats = await pc.getStats().timeout(const Duration(seconds: 2));
+      final summary = summarizeStats([
+        for (final s in stats) StatEntry(s.id, s.type, s.values),
+      ]);
+      _diag = _diag.copyWith(
+        pairs: summary.pairs,
+        selectedPath: summary.selected,
+      );
+      _emit();
+    } catch (e) {
+      debugPrint('Reading call stats failed: $e');
+    }
+  }
+
+  @override
   Future<void> open({
     required List<Map<String, dynamic>> iceServers,
     required bool video,
+    bool relayOnly = false,
   }) async {
     try {
       _local = await navigator.mediaDevices.getUserMedia({
@@ -61,14 +114,19 @@ class WebRtcCallMedia implements CallMedia {
     final pc = await createPeerConnection({
       'iceServers': iceServers,
       'sdpSemantics': 'unified-plan',
+      if (relayOnly) 'iceTransportPolicy': 'relay',
     });
     _pc = pc;
+    _diag = _diag.copyWith(relayOnly: relayOnly);
     for (final track in _local!.getTracks()) {
       await pc.addTrack(track, _local!);
     }
     pc.onIceCandidate = (c) {
       final candidate = c.candidate;
       if (candidate == null || candidate.isEmpty || _closed) return;
+      final kind = candidateKind(candidate) ?? 'other';
+      _localKinds[kind] = (_localKinds[kind] ?? 0) + 1;
+      _emit();
       _candidates.add(
         CallCandidate(
           candidate: candidate,
@@ -82,8 +140,18 @@ class WebRtcCallMedia implements CallMedia {
         _remote.add(event.streams.first);
       }
     };
+    pc.onIceConnectionState = (state) {
+      _diag = _diag.copyWith(iceState: _name(state));
+      _emit();
+    };
+    pc.onIceGatheringState = (state) {
+      _diag = _diag.copyWith(gathering: _name(state));
+      _emit();
+    };
     pc.onConnectionState = (state) {
       if (_closed) return;
+      _diag = _diag.copyWith(connectionState: _name(state));
+      _emit();
       final link = switch (state) {
         RTCPeerConnectionState.RTCPeerConnectionStateConnected =>
           MediaLink.connected,
@@ -97,6 +165,10 @@ class WebRtcCallMedia implements CallMedia {
       };
       if (link != null) _link.add(link);
     };
+    _statsTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => unawaited(_readStats()),
+    );
     // Video calls start on the loudspeaker, voice calls at the ear, like the phone app.
     await setSpeakerOn(video);
   }
@@ -138,6 +210,9 @@ class WebRtcCallMedia implements CallMedia {
 
   @override
   Future<void> addRemoteCandidate(CallCandidate candidate) async {
+    final kind = candidateKind(candidate.candidate) ?? 'other';
+    _remoteKinds[kind] = (_remoteKinds[kind] ?? 0) + 1;
+    _emit();
     final c = RTCIceCandidate(
       candidate.candidate,
       candidate.sdpMid,
@@ -186,6 +261,7 @@ class WebRtcCallMedia implements CallMedia {
   @override
   Future<void> close() async {
     if (_closed) return;
+    _statsTimer?.cancel();
     _closed = true;
     for (final t in _local?.getTracks() ?? const <MediaStreamTrack>[]) {
       await t.stop();
@@ -197,5 +273,6 @@ class WebRtcCallMedia implements CallMedia {
     await _candidates.close();
     await _link.close();
     await _remote.close();
+    await _diagnostics.close();
   }
 }

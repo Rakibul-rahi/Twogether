@@ -87,11 +87,18 @@ abstract class Call with _$Call {
 
   /// A call [uid] is being rung for right now: ringing, to them, and young enough that the caller is still
   /// waiting (a caller whose app died leaves a "ringing" call behind until the Worker closes it).
-  bool isRingingFor(String uid, DateTime now) =>
+  ///
+  /// [maxAge] is how old it may be: someone who just pressed Accept on the lock screen may have waited for the
+  /// app to start, so that path allows a little longer than the ring itself.
+  bool isRingingFor(
+    String uid,
+    DateTime now, {
+    Duration maxAge = callRingTimeout,
+  }) =>
       status == CallStatus.ringing &&
       calleeId == uid &&
       createdAt != null &&
-      now.difference(createdAt!) < callRingTimeout;
+      now.difference(createdAt!) < maxAge;
 
   /// How long the call lasted once answered (null if it never connected or hasn't ended).
   Duration? get duration => answeredAt != null && endedAt != null

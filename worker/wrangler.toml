@@ -22,16 +22,27 @@ CLOUDINARY_API_KEY = ""      # Cloudinary dashboard → API Key
 # Secrets (set with `npx wrangler secret put NAME`, never commit them):
 #   FIREBASE_PRIVATE_KEY   private_key from the service-account JSON
 #   CLOUDINARY_API_SECRET  Cloudinary dashboard → API Secret
+#   METERED_APP_NAME       Metered (free Open Relay): the <name> of <name>.metered.live, then METERED_API_KEY (dashboard: Get credential -> Show API Key)
+#                          and optionally METERED_REGION (e.g. asia). Used before the relays below.
+#   TURN_STATIC_URL        a relay with a fixed login (e.g. free ExpressTURN), like turn:host:3478
+#   TURN_STATIC_USERNAME   its username
+#   TURN_STATIC_PASSWORD   its password            (all three or none; used instead of Cloudflare)
 #   TURN_KEY_ID            Cloudflare dashboard → Realtime → TURN → the key's ID   (calls; optional: STUN only without it)
 #   TURN_KEY_API_TOKEN     the TURN key's API token, shown once when the key is created
+#   CF_ACCOUNT_ID          Cloudflare dashboard → account ID   (without it and the next one TURN is never used)
+#   CF_ANALYTICS_API_TOKEN a Cloudflare API token with only "Account Analytics: Read" (for the usage limit)
+# The relay stops above 800 GB in the last 31 days; override with a TURN_MONTHLY_LIMIT_GB var.
 
 # ---------------------------------------------------------------------------------------------
 # DEV: own Firebase project, own Cloudinary folder/account, own secrets. Never point it at prod.
 #   npx wrangler deploy --env dev
 #   npx wrangler secret put FIREBASE_PRIVATE_KEY --env dev
 #   npx wrangler secret put CLOUDINARY_API_SECRET --env dev
+#   npx wrangler secret put TURN_STATIC_URL --env dev       (and TURN_STATIC_USERNAME, TURN_STATIC_PASSWORD)
 #   npx wrangler secret put TURN_KEY_ID --env dev          (calls; a dev TURN key, separate from prod)
 #   npx wrangler secret put TURN_KEY_API_TOKEN --env dev
+#   npx wrangler secret put CF_ACCOUNT_ID --env dev
+#   npx wrangler secret put CF_ANALYTICS_API_TOKEN --env dev
 # ---------------------------------------------------------------------------------------------
 [env.dev]
 name = "couple-worker-dev"

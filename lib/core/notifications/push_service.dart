@@ -3,12 +3,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../features/calls/application/call_background.dart';
 import '../../features/profile/application/profile_providers.dart';
 import '../firebase/firebase_providers.dart';
 
 @pragma('vm:entry-point')
 Future<void> _onBackgroundMessage(RemoteMessage message) async {
-  // Notification payloads are displayed by the OS. Add data-only handling here if needed.
+  // Notification payloads are displayed by the OS. Data-only pushes are handled here: a call rings the phone
+  // (or stops ringing and leaves a missed call). Doodles are handled natively (DoodleMessagingService.kt).
+  final type = message.data['type'];
+  if (type == 'call' || type == 'call_missed') {
+    await handleCallPushInBackground(message.data);
+  }
 }
 
 const _kPushAsked = 'push_permission_asked';

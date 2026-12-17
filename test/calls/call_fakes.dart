@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:couple/features/calls/application/call_media.dart';
+import 'package:couple/features/calls/application/native_call_ui.dart';
 import 'package:couple/features/calls/data/call_repository.dart';
 import 'package:couple/features/calls/domain/call.dart';
+import 'package:couple/features/calls/domain/call_diagnostics.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 FirebaseException denied() =>
@@ -276,8 +278,11 @@ class FakeCallMedia implements CallMedia {
   Future<void> open({
     required List<Map<String, dynamic>> iceServers,
     required bool video,
+    bool relayOnly = false,
   }) async {
-    log.add('open video=$video servers=${iceServers.length}');
+    log.add(
+      'open video=$video servers=${iceServers.length}${relayOnly ? ' relayOnly' : ''}',
+    );
     if (failOpen != null) throw failOpen!;
   }
 
@@ -308,6 +313,19 @@ class FakeCallMedia implements CallMedia {
   @override
   Stream<MediaLink> get link => _link.stream;
 
+  final _diagnostics = StreamController<CallDiagnostics>.broadcast();
+
+  /// What [snapshot] answers (the last look at the connection when the call ends).
+  CallDiagnostics? finalDiagnostics;
+
+  void emitDiagnostics(CallDiagnostics d) => _diagnostics.add(d);
+
+  @override
+  Stream<CallDiagnostics> get diagnostics => _diagnostics.stream;
+
+  @override
+  Future<CallDiagnostics?> snapshot() async => finalDiagnostics;
+
   @override
   MediaStream? get localStream => null;
 
@@ -332,4 +350,68 @@ class FakeCallMedia implements CallMedia {
     closed = true;
     log.add('close');
   }
+}
+
+/// The phone's own call UI, recording what the app asked of it; a test plays the person's taps on it.
+class FakeNativeCallUi implements NativeCallUi {
+  final log = <String>[];
+  final calls = <String, NativeActiveCall>{};
+  final _events = StreamController<NativeCallEvent>.broadcast();
+
+  /// Calls the phone's call UI reports as already there when the app starts.
+  List<NativeActiveCall> startupCalls = const [];
+
+  void tap(NativeCallEventKind kind, String callId, {String? coupleId}) =>
+      _events.add(NativeCallEvent(kind, callId, coupleId: coupleId));
+
+  @override
+  Future<void> showIncoming({
+    required String callId,
+    required String coupleId,
+    required String callerName,
+    required CallType type,
+  }) async {
+    log.add('showIncoming $callId $coupleId $callerName ${type.name}');
+    calls[callId] = NativeActiveCall(
+      callId: callId,
+      accepted: false,
+      coupleId: coupleId,
+    );
+  }
+
+  @override
+  Future<void> startOngoing({
+    required String callId,
+    required String partnerName,
+    required CallType type,
+  }) async {
+    log.add('startOngoing $callId $partnerName ${type.name}');
+    calls[callId] = NativeActiveCall(callId: callId, accepted: true);
+  }
+
+  @override
+  Future<void> markConnected(String callId) async =>
+      log.add('connected $callId');
+
+  @override
+  Future<void> showMissed({
+    required String callId,
+    required String callerName,
+    required CallType type,
+  }) async => log.add('showMissed $callId $callerName ${type.name}');
+
+  @override
+  Future<void> end(String callId) async {
+    log.add('end $callId');
+    calls.remove(callId);
+  }
+
+  @override
+  Future<List<NativeActiveCall>> activeCalls() async => [
+    ...startupCalls,
+    ...calls.values,
+  ];
+
+  @override
+  Stream<NativeCallEvent> get events => _events.stream;
 }

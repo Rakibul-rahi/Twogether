@@ -3,6 +3,8 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/analytics/analytics.dart';
+import '../../../core/config/app_env.dart';
+import '../../calls/application/call_debug.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/access_gate.dart';
 import '../../../core/utils/dates.dart';
@@ -113,6 +115,15 @@ class SettingsScreen extends ConsumerWidget {
             value: ref.watch(analyticsEnabledProvider).value ?? true,
             onChanged: (v) => ref.read(analyticsEnabledProvider.notifier).setEnabled(v),
           ),
+          // Testing aid, dev builds only: see docs/VIDEO_CALLS_PLAN.md.
+          if (!appEnv.isProd)
+            SwitchListTile(
+              secondary: const Icon(Icons.hub_outlined),
+              title: const Text('Calls: relay only (testing)'),
+              subtitle: const Text('Both phones on: the call must go through the relay server'),
+              value: ref.watch(callRelayOnlyProvider),
+              onChanged: (v) => ref.read(callRelayOnlyProvider.notifier).set(v),
+            ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.logout),

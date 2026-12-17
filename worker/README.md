@@ -11,7 +11,7 @@ The app's only server, on **Cloudflare Workers' free plan**. It replaces the Fir
 | Chat message push | `POST /notify {event: "message", id}`: text preview built from the stored message, replaces itself in the tray, skipped when the partner muted chat |
 | Date letters unlocking | Cron every 15 min: marks due letters `unlocked` and notifies the recipient |
 | Purge 30 days after unpairing | Same cron: deletes the couple's Firestore documents and Cloudinary folder |
-| Calls | `POST /calls/ice-servers` (TURN credentials), `POST /calls/ring`, `POST /calls/cancel`; the cron closes calls left ringing. TURN needs the `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` secrets (STUN only without them) |
+| Calls | `POST /calls/ice-servers` (TURN credentials), `POST /calls/ring`, `POST /calls/cancel`; the cron closes calls left ringing. A relay comes from Metered (`METERED_APP_NAME`, `METERED_API_KEY`, optional `METERED_REGION`; free Open Relay, no card), or from the `TURN_STATIC_URL` / `_USERNAME` / `_PASSWORD` secrets (a fixed login, e.g. free ExpressTURN) or from Cloudflare, which needs the `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`, `CF_ACCOUNT_ID` and `CF_ANALYTICS_API_TOKEN` secrets (STUN only without them) and stops above 800 GB in 31 days |
 
 Every request carries the user's Firebase ID token, and the Worker checks that the caller belongs to the couple.
 

@@ -9,9 +9,30 @@ export interface Env {
   CLOUDINARY_API_SECRET: string;
   /** Optional. Added as a signed Cloudinary tag on every upload, so one cloud can be shared by dev and prod. */
   MEDIA_TAG?: string;
+  /**
+   * Metered (Open Relay, free, no card): the app name (the `<name>` of `<name>.metered.live`) and the credential's
+   * API key (dashboard: Get credential → Show API Key). Metered says this key is safe to give to clients. Used
+   * first, ahead of the fixed-login and Cloudflare relays. METERED_REGION (optional) picks a region, e.g. `asia`.
+   */
+  METERED_APP_NAME?: string;
+  METERED_API_KEY?: string;
+  METERED_REGION?: string;
+  /**
+   * A TURN server with a fixed username and password (e.g. a free ExpressTURN account). All three secrets, or
+   * none. Takes precedence over Cloudflare. TURN_STATIC_URL is like `turn:host:3478`.
+   */
+  TURN_STATIC_URL?: string;
+  TURN_STATIC_USERNAME?: string;
+  TURN_STATIC_PASSWORD?: string;
   /** Cloudflare Realtime TURN key (both secrets). Without them calls get STUN only: no relay when a direct path fails. */
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;
+  /** Needed for TURN to be used at all: the relay is only handed out while this month's usage can be checked. */
+  CF_ACCOUNT_ID?: string;
+  /** A Cloudflare API token that can only read analytics (Account Analytics: Read). Secret. */
+  CF_ANALYTICS_API_TOKEN?: string;
+  /** Optional: stop handing out the relay above this many GB. Default 800 (Cloudflare's free allowance is 1,000). */
+  TURN_MONTHLY_LIMIT_GB?: string;
 }
 
 const SCOPES = [
