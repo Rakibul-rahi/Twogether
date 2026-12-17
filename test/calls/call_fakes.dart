@@ -5,6 +5,7 @@ import 'package:couple/features/calls/application/call_media.dart';
 import 'package:couple/features/calls/application/native_call_ui.dart';
 import 'package:couple/features/calls/data/call_repository.dart';
 import 'package:couple/features/calls/domain/call.dart';
+import 'package:couple/features/calls/domain/call_diagnostics.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 FirebaseException denied() =>
@@ -277,8 +278,11 @@ class FakeCallMedia implements CallMedia {
   Future<void> open({
     required List<Map<String, dynamic>> iceServers,
     required bool video,
+    bool relayOnly = false,
   }) async {
-    log.add('open video=$video servers=${iceServers.length}');
+    log.add(
+      'open video=$video servers=${iceServers.length}${relayOnly ? ' relayOnly' : ''}',
+    );
     if (failOpen != null) throw failOpen!;
   }
 
@@ -308,6 +312,19 @@ class FakeCallMedia implements CallMedia {
 
   @override
   Stream<MediaLink> get link => _link.stream;
+
+  final _diagnostics = StreamController<CallDiagnostics>.broadcast();
+
+  /// What [snapshot] answers (the last look at the connection when the call ends).
+  CallDiagnostics? finalDiagnostics;
+
+  void emitDiagnostics(CallDiagnostics d) => _diagnostics.add(d);
+
+  @override
+  Stream<CallDiagnostics> get diagnostics => _diagnostics.stream;
+
+  @override
+  Future<CallDiagnostics?> snapshot() async => finalDiagnostics;
 
   @override
   MediaStream? get localStream => null;

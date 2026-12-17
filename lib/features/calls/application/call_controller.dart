@@ -13,6 +13,8 @@ import '../data/call_repository.dart';
 import 'call_push_handler.dart';
 import '../data/webrtc_call_media.dart';
 import '../domain/call.dart';
+import '../domain/call_diagnostics.dart';
+import 'call_debug.dart';
 import 'call_media.dart';
 
 final callRepositoryProvider = Provider<CallRepository>(
@@ -94,6 +96,7 @@ class CallSession {
     this.endStatus,
     this.endReason,
     this.error,
+    this.diagnostics,
   });
 
   final CallPhase phase;
@@ -117,6 +120,9 @@ class CallSession {
   /// Why the call failed on this phone, for `friendlyError`.
   final Object? error;
 
+  /// Connection details, for finding out why a call doesn't connect (the call screen shows them in dev builds).
+  final CallDiagnostics? diagnostics;
+
   /// A call is in progress (ringing or connected): another can't start.
   bool get isActive => phase != CallPhase.idle && phase != CallPhase.ended;
 
@@ -133,6 +139,7 @@ class CallSession {
     CallStatus? endStatus,
     CallEndReason? endReason,
     Object? error,
+    CallDiagnostics? diagnostics,
   }) => CallSession(
     phase: phase ?? this.phase,
     callId: callId,
@@ -148,6 +155,7 @@ class CallSession {
     endStatus: endStatus ?? this.endStatus,
     endReason: endReason ?? this.endReason,
     error: error ?? this.error,
+    diagnostics: diagnostics ?? this.diagnostics,
   );
 }
 
@@ -161,6 +169,7 @@ class CallController extends Notifier<CallSession> {
   StreamSubscription<Call?>? _callSub;
   StreamSubscription<CallCandidate>? _candidateSub;
   StreamSubscription<MediaLink>? _linkSub;
+  StreamSubscription<CallDiagnostics>? _diagSub;
   Timer? _ringTimer;
   Timer? _connectTimer;
   Timer? _flushTimer;
@@ -434,7 +443,11 @@ class CallController extends Notifier<CallSession> {
   ) async {
     final media = ref.read(callMediaFactoryProvider)();
     _media = media;
-    await media.open(iceServers: servers, video: video);
+    await media.open(
+      iceServers: servers,
+      video: video,
+      relayOnly: ref.read(callRelayOnlyProvider),
+    );
     if (!_isCurrent(gen)) return null; // _release() closes it
     _candidateSub = media.localCandidates.listen((c) {
       if (!_isCurrent(gen)) return;
@@ -442,6 +455,9 @@ class CallController extends Notifier<CallSession> {
       _flushTimer ??= Timer(_timings.candidateBatch, () => _flush(gen));
     });
     _linkSub = media.link.listen((link) => _onLink(gen, link));
+    _diagSub = media.diagnostics.listen((d) {
+      if (_isCurrent(gen)) state = state.copyWith(diagnostics: d);
+    });
     state = state.copyWith(mediaOpen: true);
     return media;
   }
@@ -678,6 +694,12 @@ class CallController extends Notifier<CallSession> {
     Object? error,
   }) async {
     if (!_isCurrent(gen)) return;
+    // The last look at the connection, for the screen that says why the call ended.
+    CallDiagnostics? last;
+    try {
+      last = await _media?.snapshot();
+    } catch (_) {}
+    if (!_isCurrent(gen)) return;
     final callId = state.callId;
     if (callId != null) _finishedIds.add(callId);
     state = state.copyWith(
@@ -685,6 +707,7 @@ class CallController extends Notifier<CallSession> {
       endStatus: status,
       endReason: reason,
       error: error,
+      diagnostics: last,
     );
     await _release();
   }
@@ -696,10 +719,11 @@ class CallController extends Notifier<CallSession> {
     _flushTimer?.cancel();
     _flushTimer = null;
     _outbox.clear();
-    final subs = [_callSub, _candidateSub, _linkSub];
+    final subs = [_callSub, _candidateSub, _linkSub, _diagSub];
     _callSub = null;
     _candidateSub = null;
     _linkSub = null;
+    _diagSub = null;
     final media = _media;
     _media = null;
     for (final s in subs) {

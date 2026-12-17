@@ -2,6 +2,7 @@ import 'package:couple/app/router.dart';
 import 'package:couple/features/calls/application/call_controller.dart';
 import 'package:couple/features/calls/application/call_media.dart';
 import 'package:couple/features/calls/domain/call.dart';
+import 'package:couple/features/calls/domain/call_diagnostics.dart';
 import 'package:couple/features/calls/presentation/call_actions.dart';
 import 'package:couple/features/calls/presentation/call_format.dart';
 import 'package:couple/features/calls/presentation/call_screen.dart';
@@ -116,7 +117,11 @@ void main() {
     late ProviderContainer container;
     late DateTime now;
 
-    Future<void> pumpApp(WidgetTester tester, {String? partner = 'you'}) async {
+    Future<void> pumpApp(
+      WidgetTester tester, {
+      String? partner = 'you',
+      bool details = false,
+    }) async {
       repo = FakeCallRepository();
       medias = [];
       screenOn = [];
@@ -176,6 +181,7 @@ void main() {
               (on) async => screenOn.add(on),
             ),
             callNowProvider.overrideWithValue(() => now),
+            callDiagnosticsVisibleProvider.overrideWithValue(details),
           ],
           child: Builder(
             builder: (context) {
@@ -233,6 +239,68 @@ void main() {
         await frames(tester);
         expect(path(), '/');
         expect(container.read(callControllerProvider).phase, CallPhase.idle);
+        await tearDownApp(tester);
+      },
+    );
+
+    testWidgets(
+      'dev builds show the connection details and keep a dropped call on screen until closed',
+      (tester) async {
+        await pumpApp(tester, details: true);
+        await tester.tap(find.text('voice'));
+        await frames(tester);
+        medias.last.emitDiagnostics(
+          const CallDiagnostics(
+            iceState: 'Checking',
+            local: {'host': 4, 'relay': 2},
+          ),
+        );
+        await tester.pump();
+        expect(find.textContaining('ICE Checking'), findsOneWidget);
+        expect(find.textContaining('Mine: host 4 · relay 2'), findsOneWidget);
+
+        repo.partnerAccepts('k1');
+        await frames(tester);
+        medias.last.finalDiagnostics = const CallDiagnostics(
+          iceState: 'Failed',
+          pairs: PairCounts(failed: 6),
+        );
+        medias.last.emitLink(MediaLink.failed);
+        await frames(tester);
+        expect(
+          find.text('Call dropped: the connection was lost'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('ICE Failed'), findsOneWidget);
+        expect(find.textContaining('6 failed'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 5));
+        expect(path(), Routes.call); // stays: the details can be read
+        await tester.tap(find.text('Close'));
+        await frames(tester);
+        expect(path(), '/');
+        await tearDownApp(tester);
+      },
+    );
+
+    testWidgets(
+      'normal builds show no connection details, and a dropped call closes by itself',
+      (tester) async {
+        await pumpApp(tester);
+        await tester.tap(find.text('voice'));
+        await frames(tester);
+        medias.last.emitDiagnostics(
+          const CallDiagnostics(iceState: 'Checking'),
+        );
+        await tester.pump();
+        expect(find.textContaining('ICE '), findsNothing);
+        repo.partnerAccepts('k1');
+        await frames(tester);
+        medias.last.emitLink(MediaLink.failed);
+        await frames(tester);
+        expect(find.text('Close'), findsNothing);
+        await tester.pump(callEndedLinger);
+        await frames(tester);
+        expect(path(), '/');
         await tearDownApp(tester);
       },
     );

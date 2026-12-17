@@ -1,5 +1,7 @@
 import 'package:couple/core/errors/friendly_error.dart';
 import 'package:couple/features/calls/application/call_controller.dart';
+import 'package:couple/features/calls/application/call_debug.dart';
+import 'package:couple/features/calls/domain/call_diagnostics.dart';
 import 'package:couple/features/calls/application/call_media.dart';
 import 'package:couple/features/calls/domain/call.dart';
 import 'package:couple/features/couple/application/couple_providers.dart';
@@ -303,6 +305,44 @@ void main() {
       await wait(200);
       expect(repo.events.last, 'end k1 ended network');
       expect(s().phase, CallPhase.ended);
+    });
+
+    test(
+      'the relay-only switch reaches the media; it is off by default',
+      () async {
+        await ctl().startCall(CallType.audio);
+        expect(media().log.first, 'open video=false servers=1');
+        await ctl().hangUp();
+        ctl().dismiss();
+        c.read(callRelayOnlyProvider.notifier).state = true;
+        await ctl().startCall(CallType.audio);
+        expect(media().log.first, 'open video=false servers=1 relayOnly');
+      },
+    );
+
+    test('connection details follow the call, and the last look is kept when it ends', () async {
+      await ctl().startCall(CallType.audio);
+      expect(s().diagnostics, isNull);
+      media().emitDiagnostics(
+        const CallDiagnostics(iceState: 'Checking', local: {'relay': 2}),
+      );
+      await settle();
+      expect(s().diagnostics!.iceState, 'Checking');
+      media().finalDiagnostics = const CallDiagnostics(
+        iceState: 'Failed',
+        local: {'relay': 2, 'host': 4},
+      );
+      repo.partnerAccepts('k1');
+      await settle();
+      media().emitLink(MediaLink.failed);
+      await settle();
+      expect(s().phase, CallPhase.ended);
+      expect(s().endReason, CallEndReason.network);
+      expect(
+        s().diagnostics!.iceState,
+        'Failed',
+      ); // the final snapshot, not the earlier one
+      expect(s().diagnostics!.local['host'], 4);
     });
 
     test('dismiss returns to idle only once the call has ended', () async {
