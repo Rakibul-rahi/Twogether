@@ -5,6 +5,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../../../core/errors/friendly_error.dart';
 import '../application/call_media.dart';
+import '../application/latest_value.dart';
 import '../domain/call.dart';
 import '../domain/call_diagnostics.dart';
 
@@ -15,7 +16,7 @@ class WebRtcCallMedia implements CallMedia {
   MediaStream? _local;
   final _candidates = StreamController<CallCandidate>.broadcast();
   final _link = StreamController<MediaLink>.broadcast();
-  final _remote = StreamController<MediaStream?>.broadcast();
+  final _remote = LatestValue<MediaStream?>();
   final _pendingRemote = <RTCIceCandidate>[];
   var _haveRemoteDescription = false;
   var _closed = false;

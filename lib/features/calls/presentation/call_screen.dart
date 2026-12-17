@@ -140,10 +140,11 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                     ),
                     if (showDetails && s.diagnostics != null)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(
+                        padding: EdgeInsets.fromLTRB(
                           AppSpacing.md,
                           AppSpacing.md,
-                          AppSpacing.md,
+                          // Clear of my own preview in the corner.
+                          showVideo && s.cameraOn ? 134 : AppSpacing.md,
                           0,
                         ),
                         child: DecoratedBox(
@@ -414,21 +415,50 @@ class _RoundButton extends StatelessWidget {
 }
 
 /// The partner's video, filling the screen.
-class _RemoteVideo extends StatelessWidget {
+class _RemoteVideo extends StatefulWidget {
   const _RemoteVideo({required this.media});
 
   final CallMedia media;
 
   @override
-  Widget build(BuildContext context) => StreamBuilder<MediaStream?>(
-    stream: media.remoteStream,
-    builder: (context, snap) => snap.data == null
-        ? const SizedBox.shrink()
-        : _StreamView(
-            stream: snap.data!,
-            fit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-          ),
-  );
+  State<_RemoteVideo> createState() => _RemoteVideoState();
+}
+
+class _RemoteVideoState extends State<_RemoteVideo> {
+  StreamSubscription<MediaStream?>? _sub;
+  MediaStream? _stream;
+
+  /// Counts every announcement of the partner's stream, also repeats of the same stream: the audio track is
+  /// announced first and the video track a moment later, and the picture only appears if the renderer is
+  /// attached again when the video track is there.
+  var _announcements = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = widget.media.remoteStream.listen((s) {
+      if (!mounted) return;
+      setState(() {
+        _stream = s;
+        _announcements++;
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _stream == null
+      ? const SizedBox.shrink()
+      : _StreamView(
+          stream: _stream!,
+          version: _announcements,
+          fit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+        );
 }
 
 /// My own camera, small, in the corner.
@@ -461,10 +491,14 @@ class _StreamView extends StatefulWidget {
   const _StreamView({
     required this.stream,
     required this.fit,
+    this.version = 0,
     this.mirror = false,
   });
 
   final MediaStream stream;
+
+  /// Changes whenever the stream is announced again (see `_RemoteVideoState`): the renderer is attached again.
+  final int version;
   final RTCVideoViewObjectFit fit;
   final bool mirror;
 
@@ -489,7 +523,8 @@ class _StreamViewState extends State<_StreamView> {
   @override
   void didUpdateWidget(_StreamView old) {
     super.didUpdateWidget(old);
-    if (_ready && old.stream != widget.stream) {
+    if (_ready &&
+        (old.stream != widget.stream || old.version != widget.version)) {
       _renderer.srcObject = widget.stream;
     }
   }
