@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:couple/features/play/data/likely_prompts.dart';
 import 'package:couple/features/play/data/sentence_prompts.dart';
+import 'package:couple/features/play/data/trivia_prompts.dart';
 import 'package:couple/features/play/data/wyr_prompts.dart';
 import 'package:couple/features/play/domain/game_logic.dart';
 import 'package:couple/features/play/domain/game_session.dart';
@@ -260,6 +261,7 @@ void main() {
       GameKind.wyr,
       GameKind.likely,
       GameKind.sentence,
+      GameKind.trivia,
     ]);
     for (final k in GameKind.playable) {
       expect(k.title, isNotEmpty);
@@ -313,6 +315,59 @@ void main() {
     test('a pick reads text or a choice from the document', () {
       expect(GamePick.fromJson({'id': '0_a', 'text': 'hello'}).text, 'hello');
       expect(GamePick.fromJson({'id': '0_a', 'value': 1}).value, 1);
+    });
+  });
+
+  group('couple trivia', () {
+    test('the pack has unique ids and four distinct options each', () {
+      expect(
+        triviaPrompts.map((p) => p.id).toSet(),
+        hasLength(triviaPrompts.length),
+      );
+      expect(triviaPrompts.length, greaterThanOrEqualTo(10));
+      expect(
+        triviaPrompts.map((p) => p.topic).toSet(),
+        hasLength(triviaPrompts.length),
+      );
+      for (final p in triviaPrompts) {
+        expect(p.topic.trim(), isNotEmpty);
+        expect(p.options, hasLength(4));
+        expect(p.options.toSet(), hasLength(4), reason: p.topic);
+      }
+    });
+
+    test('rounds alternate, starting with whoever started the game', () {
+      final mine = game(by: 'me');
+      expect(
+        [for (var r = 0; r < 4; r++) roundIsAboutMe(mine, r, 'me')],
+        [true, false, true, false],
+      );
+      final theirs = game(by: 'you');
+      expect(
+        [for (var r = 0; r < 4; r++) roundIsAboutMe(theirs, r, 'me')],
+        [false, true, false, true],
+      );
+      // both phones agree: a round is about me exactly when it is not about my partner
+      for (var r = 0; r < 4; r++) {
+        expect(
+          roundIsAboutMe(mine, r, 'me'),
+          isNot(roundIsAboutMe(mine, r, 'you')),
+        );
+      }
+    });
+
+    test('scores each of us on the rounds about the other, over revealed rounds only', () {
+      final g = game(by: 'me', rounds: 4);
+      final s = triviaScore(g, const [
+        RoundPicks(round: 0, mine: 1, theirs: 1), // about me, Sara knew
+        RoundPicks(round: 1, mine: 2, theirs: 3), // about Sara, I missed
+        RoundPicks(round: 2, mine: 0, theirs: 1), // about me, Sara missed
+        RoundPicks(round: 3, mine: 2), // about Sara, not revealed yet
+      ], 'me');
+      expect((s.iKnew, s.iGuessed), (0, 1));
+      expect((s.theyKnew, s.theyGuessed), (1, 2));
+      expect(s.total, 1);
+      expect(s.answered, 3);
     });
   });
 }

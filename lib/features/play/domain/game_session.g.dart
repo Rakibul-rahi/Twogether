@@ -55,6 +55,7 @@ const _$GameKindEnumMap = {
   GameKind.wyr: 'wyr',
   GameKind.likely: 'likely',
   GameKind.sentence: 'sentence',
+  GameKind.trivia: 'trivia',
   GameKind.unknown: 'unknown',
 };
 

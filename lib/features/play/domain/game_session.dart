@@ -13,10 +13,16 @@ enum GameKind {
   wyr,
   likely,
   sentence,
+  trivia,
   unknown;
 
   /// The games that can be started today (in hub order).
-  static const playable = [GameKind.wyr, GameKind.likely, GameKind.sentence];
+  static const playable = [
+    GameKind.wyr,
+    GameKind.likely,
+    GameKind.sentence,
+    GameKind.trivia,
+  ];
 
   /// Answered with a few written words instead of a choice (shown side by side, never scored).
   bool get isFreeText => this == GameKind.sentence;
@@ -26,6 +32,7 @@ enum GameKind {
     GameKind.wyr => '10 rounds · two choices each',
     GameKind.likely => '10 rounds · pick who it sounds like',
     GameKind.sentence => '10 sentences · answers shown together',
+    GameKind.trivia => '10 rounds · guess each other\'s answers',
     GameKind.unknown => '',
   };
 
@@ -33,6 +40,7 @@ enum GameKind {
     GameKind.wyr => 'Would You Rather',
     GameKind.likely => 'Who Is More Likely To',
     GameKind.sentence => 'Finish My Sentence',
+    GameKind.trivia => 'Couple Trivia',
     GameKind.unknown => 'A new game',
   };
 
@@ -41,6 +49,7 @@ enum GameKind {
     GameKind.wyr => 'wyr',
     GameKind.likely => 'likely',
     GameKind.sentence => 'sentence',
+    GameKind.trivia => 'trivia',
     GameKind.unknown => 'other',
   };
 }

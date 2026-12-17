@@ -56,7 +56,7 @@ void main() {
     String start, {
     List<Override> overrides = const [],
   }) async {
-    tester.view.physicalSize = const Size(780, 2400);
+    tester.view.physicalSize = const Size(780, 3200);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     final router = GoRouter(
@@ -533,6 +533,136 @@ void main() {
       await settle(tester);
       expect(find.text('Waiting for Sara'), findsOneWidget);
       expect(find.text('Sara: waiting…'), findsNWidgets(3));
+    });
+  });
+
+  group('couple trivia', () {
+    GameSession trivia({
+      String by = 'you',
+      Map<String, int> progress = const {},
+    }) => _g(
+      'g1',
+      by: by,
+      kind: GameKind.trivia,
+      prompts: ['t01', 't02', 't03'],
+      progress: progress,
+    );
+
+    testWidgets('starting it from the hub creates a trivia game', (
+      tester,
+    ) async {
+      await pump(tester, Routes.play);
+      repo.sessions.add(const []);
+      await settle(tester);
+      await tester.tap(find.text('Couple Trivia'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(repo.events, ['create trivia 10']);
+      expect(analytics, ['game_started']);
+    });
+
+    testWidgets(
+      'round 1 is about Sara when she started it: I guess among four options; round 2 is about me',
+      (tester) async {
+        await pump(tester, '${Routes.play}/g1');
+        repo.sessions.add([trivia()]);
+        await settle(tester);
+        expect(find.text("What's Sara's favorite season?"), findsOneWidget);
+        for (final o in ['Spring', 'Summer', 'Autumn', 'Winter']) {
+          expect(find.text(o), findsOneWidget);
+        }
+        await tester.tap(find.text('Autumn'));
+        await tester.pump();
+        await tester.tap(find.text('Lock in'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(repo.submitted, [(round: 0, value: 2, finishing: false)]);
+
+        repo.sessions.add([
+          trivia(progress: {'me': 1}),
+        ]);
+        repo.setPick('g1', 0, 'me', 2);
+        repo.setPick('g1', 0, 'you', 2);
+        await settle(tester);
+        expect(find.text('You knew it!'), findsOneWidget);
+        expect(find.text('Your guess'.toUpperCase()), findsOneWidget);
+        expect(find.text("Sara's answer".toUpperCase()), findsOneWidget);
+
+        await tester.tap(find.text('Next round'));
+        await settle(tester);
+        expect(find.text("What's your ideal weekend?"), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'when I started it, round 1 is about me and round 2 is about Sara',
+      (tester) async {
+        await pump(tester, '${Routes.play}/g1');
+        repo.sessions.add([trivia(by: 'me')]);
+        await settle(tester);
+        expect(find.text("What's your favorite season?"), findsOneWidget);
+        repo.sessions.add([
+          trivia(by: 'me', progress: {'me': 1}),
+        ]);
+        await settle(tester);
+        expect(find.text("What's Sara's ideal weekend?"), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'a wrong guess is told kindly; the subject hears that Sara guessed',
+      (tester) async {
+        await pump(tester, '${Routes.play}/g1');
+        repo.sessions.add([trivia()]);
+        await settle(tester);
+        await tester.tap(find.text('Spring'));
+        await tester.pump();
+        await tester.tap(find.text('Lock in'));
+        await tester.pump(const Duration(milliseconds: 100));
+        repo.sessions.add([
+          trivia(progress: {'me': 1}),
+        ]);
+        repo.setPick('g1', 0, 'me', 0);
+        repo.setPick('g1', 0, 'you', 3);
+        await settle(tester);
+        expect(find.text('Not quite'), findsOneWidget);
+        expect(
+          find.text('Winter'),
+          findsOneWidget,
+        ); // Sara's real answer is shown
+      },
+    );
+
+    testWidgets('results: who knew what, with each answer labelled', (
+      tester,
+    ) async {
+      await pump(tester, '${Routes.play}/g1');
+      repo.sessions.add([
+        trivia(by: 'me', progress: {'me': 3, 'you': 3}),
+      ]);
+      // round 0 about me (Sara knew), round 1 about Sara (I missed), round 2 about me (Sara knew)
+      for (final (r, mine, theirs) in [(0, 0, 0), (1, 2, 1), (2, 3, 3)]) {
+        repo.setPick('g1', r, 'me', mine);
+        repo.setPick('g1', r, 'you', theirs);
+      }
+      await settle(tester);
+      expect(find.text('You knew 0 of 1'), findsOneWidget);
+      expect(find.text('Sara knew 2 of 2'), findsOneWidget);
+      expect(find.text('Your answer: Spring'), findsOneWidget);
+      expect(find.text("Sara's guess: Spring"), findsOneWidget);
+      expect(find.text('Your guess: Seeing friends'), findsOneWidget);
+      expect(find.text("Sara's answer: Cozy at home"), findsOneWidget);
+      expect(find.textContaining('%'), findsNothing);
+    });
+
+    testWidgets('a trivia question this app does not know asks for an update', (
+      tester,
+    ) async {
+      await pump(tester, '${Routes.play}/g1');
+      repo.sessions.add([
+        _g('g1', kind: GameKind.trivia, prompts: ['t01', 't99', 't03']),
+      ]);
+      await settle(tester);
+      expect(find.text('Update to open this game'), findsOneWidget);
     });
   });
 }

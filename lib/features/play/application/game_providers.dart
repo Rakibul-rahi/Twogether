@@ -8,12 +8,14 @@ import '../../profile/application/profile_providers.dart';
 import '../data/game_repository.dart';
 import '../data/likely_prompts.dart';
 import '../data/sentence_prompts.dart';
+import '../data/trivia_prompts.dart';
 import '../data/wyr_prompts.dart';
 import '../domain/game_logic.dart';
 import '../domain/game_session.dart';
 import '../domain/game_round.dart';
 import '../domain/likely_prompt.dart';
 import '../domain/sentence_prompt.dart';
+import '../domain/trivia_prompt.dart';
 import '../domain/wyr_prompt.dart';
 
 /// Rounds in one game.
@@ -31,6 +33,10 @@ final wyrCatalogProvider = Provider<Map<String, WyrPrompt>>(
 
 final likelyCatalogProvider = Provider<Map<String, LikelyPrompt>>(
   (ref) => {for (final p in likelyPrompts) p.id: p},
+);
+
+final triviaCatalogProvider = Provider<Map<String, TriviaPrompt>>(
+  (ref) => {for (final p in triviaPrompts) p.id: p},
 );
 
 final sentenceCatalogProvider = Provider<Map<String, SentencePrompt>>(
@@ -55,7 +61,9 @@ final gameContentProvider = Provider.family<List<GameRound>?, GameSession>((
       for (final id in session.promptIds) {
         final p = catalog[id];
         if (p == null) return null;
-        rounds.add(GameRound(question: 'Would you rather…', a: p.a, b: p.b));
+        rounds.add(
+          GameRound(question: 'Would you rather…', options: [p.a, p.b]),
+        );
       }
       return rounds;
     case GameKind.likely:
@@ -71,8 +79,8 @@ final gameContentProvider = Provider.family<List<GameRound>?, GameSession>((
           GameRound(
             question: 'Who is more likely to…',
             detail: p.text,
-            a: inviter,
-            b: other,
+            options: [inviter, other],
+            nameOptions: true,
           ),
         );
       }
@@ -85,6 +93,32 @@ final gameContentProvider = Provider.family<List<GameRound>?, GameSession>((
         if (p == null) return null;
         rounds.add(
           GameRound.text(question: 'Finish the sentence…', detail: p.text),
+        );
+      }
+      return rounds;
+    case GameKind.trivia:
+      if (uid == null) return null;
+      final catalog = ref.watch(triviaCatalogProvider);
+      final name = partner ?? 'Your partner';
+      final rounds = <GameRound>[];
+      for (final (r, id) in session.promptIds.indexed) {
+        final p = catalog[id];
+        if (p == null) return null;
+        // The subject answers about themselves; the other one guesses.
+        final aboutMe = roundIsAboutMe(session, r, uid);
+        final question = aboutMe
+            ? "What's your ${p.topic}?"
+            : "What's $name's ${p.topic}?";
+        rounds.add(
+          GameRound(
+            question: question,
+            options: p.options,
+            headline: question,
+            myLabel: aboutMe ? 'Your answer' : 'Your guess',
+            theirLabel: aboutMe ? "$name's guess" : "$name's answer",
+            matchedText: aboutMe ? '$name knew it!' : 'You knew it!',
+            missedText: aboutMe ? "$name didn't guess it" : 'Not quite',
+          ),
         );
       }
       return rounds;
@@ -273,6 +307,10 @@ class GameActions {
       GameKind.sentence => (
         sentencePackId,
         _ref.read(sentenceCatalogProvider).keys.toList(),
+      ),
+      GameKind.trivia => (
+        triviaPackId,
+        _ref.read(triviaCatalogProvider).keys.toList(),
       ),
       GameKind.unknown => throw StateError('Unknown game'),
     };

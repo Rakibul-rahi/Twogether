@@ -139,3 +139,54 @@ List<GameSession> newGames(
       if (!known.contains(s.id)) s,
   ];
 }
+
+/// Couple Trivia: whether [round] is about me (I answer for myself, my partner guesses). The rounds
+/// alternate, starting with whoever started the game, so both phones agree without storing anything.
+bool roundIsAboutMe(GameSession session, int round, String myUid) =>
+    round.isEven == (session.invitedBy == myUid);
+
+/// How many of each other's answers we guessed right, over the rounds revealed so far.
+class TriviaScore {
+  const TriviaScore({
+    required this.iKnew,
+    required this.iGuessed,
+    required this.theyKnew,
+    required this.theyGuessed,
+  });
+
+  /// Right guesses by me, out of [iGuessed] revealed rounds about my partner.
+  final int iKnew;
+  final int iGuessed;
+
+  /// Right guesses by my partner, out of [theyGuessed] revealed rounds about me.
+  final int theyKnew;
+  final int theyGuessed;
+
+  int get total => iKnew + theyKnew;
+  int get answered => iGuessed + theyGuessed;
+}
+
+/// Scores a Couple Trivia game for me, over the rounds both of us have answered.
+TriviaScore triviaScore(
+  GameSession session,
+  List<RoundPicks> rounds,
+  String myUid,
+) {
+  var iKnew = 0, iGuessed = 0, theyKnew = 0, theyGuessed = 0;
+  for (final r in rounds) {
+    if (!r.revealed) continue;
+    if (roundIsAboutMe(session, r.round, myUid)) {
+      theyGuessed++;
+      if (r.matched) theyKnew++;
+    } else {
+      iGuessed++;
+      if (r.matched) iKnew++;
+    }
+  }
+  return TriviaScore(
+    iKnew: iKnew,
+    iGuessed: iGuessed,
+    theyKnew: theyKnew,
+    theyGuessed: theyGuessed,
+  );
+}

@@ -28,7 +28,7 @@ class AppAnalytics {
   }
 
   static int _flag(bool value) => value ? 1 : 0;
-  static String _gameKind(String kind) => _oneOf(kind, {'wyr', 'likely', 'sentence'});
+  static String _gameKind(String kind) => _oneOf(kind, {'wyr', 'likely', 'sentence', 'trivia'});
   static String _oneOf(String value, Set<String> allowed) => allowed.contains(value) ? value : 'other';
 
   // Account

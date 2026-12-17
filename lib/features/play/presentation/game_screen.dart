@@ -334,21 +334,17 @@ class _QuestionView extends StatelessWidget {
                     hintText: 'Your answer stays hidden until you both answer',
                   ),
                 )
-              else ...[
-                _ChoiceTile(
-                  letter: prompt.detail != null ? prompt.a[0] : 'A',
-                  text: prompt.a,
-                  selected: selected == 0,
-                  onTap: sending ? null : () => onSelect(0),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                _ChoiceTile(
-                  letter: prompt.detail != null ? prompt.b[0] : 'B',
-                  text: prompt.b,
-                  selected: selected == 1,
-                  onTap: sending ? null : () => onSelect(1),
-                ),
-              ],
+              else
+                for (final (i, option) in prompt.options.indexed)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: _ChoiceTile(
+                      letter: prompt.letterFor(i),
+                      text: option,
+                      selected: selected == i,
+                      onTap: sending ? null : () => onSelect(i),
+                    ),
+                  ),
             ],
           ),
         ),
@@ -456,10 +452,10 @@ class _RevealView extends ConsumerWidget {
                 style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4),
               ),
               const SizedBox(height: AppSpacing.md),
-              _PickLine(who: 'You', text: mine ?? '…'),
+              _PickLine(who: prompt.myLabel ?? 'You', text: mine ?? '…'),
               const SizedBox(height: AppSpacing.sm),
               if (theirs != null)
-                _PickLine(who: partner, text: theirs)
+                _PickLine(who: prompt.theirLabel ?? partner, text: theirs)
               else
                 PremiumCard(
                   child: Row(
@@ -491,7 +487,9 @@ class _RevealView extends ConsumerWidget {
                     ),
                     const SizedBox(width: AppSpacing.xs),
                     Text(
-                      picks.matched ? 'You matched!' : 'Different picks',
+                      picks.matched
+                          ? (prompt.matchedText ?? 'You matched!')
+                          : (prompt.missedText ?? 'Different picks'),
                       style: theme.textTheme.titleMedium,
                     ),
                   ],
@@ -586,13 +584,29 @@ class _ResultsView extends ConsumerWidget {
     if (list == null) return const Center(child: CircularProgressIndicator());
 
     final summary = summarize(list);
-    final scored = !session.kind.isFreeText;
+    final trivia = session.kind == GameKind.trivia;
+    final uid = ref.watch(currentUidProvider) ?? '';
+    final score = trivia ? triviaScore(session, list, uid) : null;
+    final scored = !session.kind.isFreeText && !trivia;
     final percent = scored ? summary.percent : null;
     final waiting = phase == GamePhase.waitingForPartner;
 
     return ScreenBody(
       children: [
-        if (percent != null) ...[
+        if (score != null && score.answered > 0) ...[
+          Center(
+            child: Text(
+              'You knew ${score.iKnew} of ${score.iGuessed}',
+              style: theme.textTheme.headlineMedium,
+            ),
+          ),
+          Center(
+            child: Text(
+              '$partner knew ${score.theyKnew} of ${score.theyGuessed}',
+              style: theme.textTheme.headlineMedium,
+            ),
+          ),
+        ] else if (percent != null) ...[
           Center(
             child: Text('$percent%', style: theme.textTheme.displayMedium),
           ),
@@ -664,11 +678,13 @@ class _RoundCard extends StatelessWidget {
     final muted = theme.colorScheme.onSurfaceVariant;
     final mine = _pickLabel(prompt, picks.mine, picks.mineText);
     final theirs = _pickLabel(prompt, picks.theirs, picks.theirsText);
+    final meLabel = prompt.myLabel ?? 'You';
+    final themLabel = prompt.theirLabel ?? partner;
     String line(String who, String? answer) => '$who: ${answer ?? 'waiting…'}';
     return PremiumCard(
       padding: const EdgeInsets.all(AppSpacing.md),
       semanticLabel:
-          'Round ${picks.round + 1}. ${line('You', mine)}. ${line(partner, theirs)}',
+          'Round ${picks.round + 1}. ${line(meLabel, mine)}. ${line(themLabel, theirs)}',
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -681,8 +697,11 @@ class _RoundCard extends StatelessWidget {
                   style: theme.textTheme.bodySmall?.copyWith(color: muted),
                 ),
                 const SizedBox(height: AppSpacing.xxs),
-                Text(line('You', mine), style: theme.textTheme.bodyMedium),
-                Text(line(partner, theirs), style: theme.textTheme.bodyMedium),
+                Text(line(meLabel, mine), style: theme.textTheme.bodyMedium),
+                Text(
+                  line(themLabel, theirs),
+                  style: theme.textTheme.bodyMedium,
+                ),
               ],
             ),
           ),

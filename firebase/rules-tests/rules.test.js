@@ -757,6 +757,55 @@ describe('game sessions: free-text games (Finish My Sentence)', () => {
   });
 });
 
+describe('game sessions: Couple Trivia (four options)', () => {
+  const G = 'couples/c1/gameSessions/g1';
+  const trivia = (over = {}) => ({
+    kind: 'trivia', packId: 'trivia_v1', promptIds: ['a', 'b'], roundCount: 2, invitedBy: 'alice',
+    progress: {}, status: 'open', createdAt: Timestamp.now(), ...over,
+  });
+  const answer = (uid, round, value) => {
+    const d = db(uid);
+    const b = writeBatch(d);
+    b.update(doc(d, G), { [`progress.${uid}`]: round + 1 });
+    b.set(doc(d, `${G}/picks/${round}_${uid}`), { value, createdAt: serverTimestamp() });
+    return b.commit();
+  };
+
+  it('a member can start a trivia game', async () => {
+    await seed();
+    await assertSucceeds(setDoc(doc(db('alice'), G), trivia({ createdAt: serverTimestamp() })));
+  });
+
+  it('options 0 to 3 are valid, anything else is not', async () => {
+    for (const value of [0, 1, 2, 3]) {
+      await seed((a) => setDoc(doc(a, G), trivia()));
+      await assertSucceeds(answer('alice', 0, value));
+    }
+    for (const value of [4, -1, 1.5, '2']) {
+      await seed((a) => setDoc(doc(a, G), trivia()));
+      await assertFails(answer('alice', 0, value));
+    }
+  });
+
+  it('the subject and the guesser both answer, and the reveal is mutual', async () => {
+    await seed((a) => setDoc(doc(a, G), trivia({ progress: { alice: 1 } })));
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `${G}/picks/0_alice`), { value: 2, createdAt: Timestamp.now() });
+    });
+    await assertFails(getDoc(doc(db('bob'), `${G}/picks/0_alice`)));
+    await assertSucceeds(answer('bob', 0, 3));
+    await assertSucceeds(getDoc(doc(db('bob'), `${G}/picks/0_alice`)));
+  });
+
+  it('the other games still only take two options', async () => {
+    await seed((a) => setDoc(doc(a, G), trivia({ kind: 'wyr', packId: 'wyr_v1' })));
+    await assertFails(answer('alice', 0, 2));
+    await seed((a) => setDoc(doc(a, G), trivia({ kind: 'likely', packId: 'likely_v1' })));
+    await assertFails(answer('alice', 0, 3));
+    await assertSucceeds(answer('alice', 0, 1));
+  });
+});
+
 describe('chat messages', () => {
   const M = 'couples/c1/messages';
   const mediaPath = (uid = 'alice', id = 'p1', cid = 'c1') => `couples/${cid}/chat/${uid}/${id}`;
