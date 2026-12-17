@@ -6,23 +6,75 @@ import '../../../core/utils/clock.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../data/game_repository.dart';
+import '../data/likely_prompts.dart';
 import '../data/wyr_prompts.dart';
 import '../domain/game_logic.dart';
 import '../domain/game_session.dart';
+import '../domain/game_round.dart';
+import '../domain/likely_prompt.dart';
 import '../domain/wyr_prompt.dart';
 
-/// Rounds in one Would You Rather game.
-const wyrRounds = 10;
+/// Rounds in one game.
+const gameRounds = 10;
 
 final gameRepositoryProvider = Provider<GameRepository>(
   (ref) =>
       GameRepository(ref.watch(firestoreProvider), ref.watch(backendProvider)),
 );
 
-/// The prompts the app knows, by id (a seam so tests can use their own).
+/// The prompts the app knows, by id (seams so tests can use their own).
 final wyrCatalogProvider = Provider<Map<String, WyrPrompt>>(
   (ref) => {for (final p in wyrPrompts) p.id: p},
 );
+
+final likelyCatalogProvider = Provider<Map<String, LikelyPrompt>>(
+  (ref) => {for (final p in likelyPrompts) p.id: p},
+);
+
+/// The rounds of [session] as the screens show them, or null when this version of the app can't show it
+/// (a kind or prompt it doesn't know). For Who Is More Likely To, option 0 is whoever started the game and
+/// option 1 the other person, so both phones read a pick the same way.
+final gameContentProvider = Provider.family<List<GameRound>?, GameSession>((
+  ref,
+  session,
+) {
+  final uid = ref.watch(currentUidProvider);
+  final partner = ref.watch(
+    partnerProfileProvider.select((p) => p.value?.firstName),
+  );
+  switch (session.kind) {
+    case GameKind.wyr:
+      final catalog = ref.watch(wyrCatalogProvider);
+      final rounds = <GameRound>[];
+      for (final id in session.promptIds) {
+        final p = catalog[id];
+        if (p == null) return null;
+        rounds.add(GameRound(question: 'Would you rather…', a: p.a, b: p.b));
+      }
+      return rounds;
+    case GameKind.likely:
+      final catalog = ref.watch(likelyCatalogProvider);
+      final mine = session.invitedBy == uid;
+      final inviter = mine ? 'You' : (partner ?? 'Your partner');
+      final other = mine ? (partner ?? 'Your partner') : 'You';
+      final rounds = <GameRound>[];
+      for (final id in session.promptIds) {
+        final p = catalog[id];
+        if (p == null) return null;
+        rounds.add(
+          GameRound(
+            question: 'Who is more likely to…',
+            detail: p.text,
+            a: inviter,
+            b: other,
+          ),
+        );
+      }
+      return rounds;
+    case GameKind.unknown:
+      return null;
+  }
+});
 
 /// All of the couple's games, newest first.
 final gameSessionsProvider = StreamProvider<List<GameSession>>((ref) {
@@ -181,28 +233,31 @@ class GameActions {
     return (coupleId, uid);
   }
 
-  /// Starts Would You Rather: [wyrRounds] prompts, avoiding ones from the couple's recent games.
-  Future<String> startWyr() {
+  /// Starts a game of [kind]: [gameRounds] prompts, avoiding ones from the couple's recent games of it.
+  Future<String> start(GameKind kind) {
     final (coupleId, uid) = _who();
     final recent = {
       for (final s
           in (_ref.read(gameSessionsProvider).value ?? const <GameSession>[])
-              .take(5))
-        if (s.kind == GameKind.wyr) ...s.promptIds,
+              .take(8))
+        if (s.kind == kind) ...s.promptIds,
     };
-    final ids = pickPrompts(
-      _ref.read(wyrCatalogProvider).keys.toList(),
-      wyrRounds,
-      recent: recent,
-    );
+    final (packId, allIds) = switch (kind) {
+      GameKind.wyr => (wyrPackId, _ref.read(wyrCatalogProvider).keys.toList()),
+      GameKind.likely => (
+        likelyPackId,
+        _ref.read(likelyCatalogProvider).keys.toList(),
+      ),
+      GameKind.unknown => throw StateError('Unknown game'),
+    };
     return _ref
         .read(gameRepositoryProvider)
         .createSession(
           coupleId: coupleId,
           uid: uid,
-          kind: GameKind.wyr,
-          packId: wyrPackId,
-          promptIds: ids,
+          kind: kind,
+          packId: packId,
+          promptIds: pickPrompts(allIds, gameRounds, recent: recent),
         );
   }
 

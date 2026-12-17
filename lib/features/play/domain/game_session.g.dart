@@ -51,7 +51,11 @@ Map<String, dynamic> _$GameSessionToJson(_GameSession instance) =>
       'endedBy': instance.endedBy,
     };
 
-const _$GameKindEnumMap = {GameKind.wyr: 'wyr', GameKind.unknown: 'unknown'};
+const _$GameKindEnumMap = {
+  GameKind.wyr: 'wyr',
+  GameKind.likely: 'likely',
+  GameKind.unknown: 'unknown',
+};
 
 const _$GameStatusEnumMap = {
   GameStatus.open: 'open',

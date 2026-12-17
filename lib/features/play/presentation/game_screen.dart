@@ -15,7 +15,7 @@ import '../../profile/application/profile_providers.dart';
 import '../application/game_providers.dart';
 import '../domain/game_logic.dart';
 import '../domain/game_session.dart';
-import '../domain/wyr_prompt.dart';
+import '../domain/game_round.dart';
 
 /// Playing one Would You Rather game: pick a side each round, see the reveal when you have both picked,
 /// then the results. All state lives in Firestore, so leaving and coming back picks up where you were.
@@ -64,18 +64,19 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       () => ref.read(gameActionsProvider).end(s.id),
       action: 'end the game',
     );
-    if (ok)
+    if (ok) {
       ref.read(analyticsProvider).gameAbandoned(kind: s.kind.analyticsLabel);
+    }
   }
 
-  Future<void> _again() async {
+  Future<void> _again(GameKind kind) async {
     final router = GoRouter.of(context);
     String? id;
     final ok = await guarded(context, () async {
-      id = await ref.read(gameActionsProvider).startWyr();
+      id = await ref.read(gameActionsProvider).start(kind);
     }, action: 'start the game');
     if (!ok || id == null || !mounted) return;
-    ref.read(analyticsProvider).gameStarted(kind: GameKind.wyr.analyticsLabel);
+    ref.read(analyticsProvider).gameStarted(kind: kind.analyticsLabel);
     router.pushReplacement(Routes.playGame(id!));
   }
 
@@ -86,14 +87,12 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     final uid = ref.watch(currentUidProvider);
     final partner =
         ref.watch(partnerProfileProvider).value?.firstName ?? 'your partner';
-    final catalog = ref.watch(wyrCatalogProvider);
     final now = ref.watch(clockProvider).value ?? DateTime.now();
 
-    Widget scaffold(Widget body, {String title = 'Would You Rather'}) =>
-        Scaffold(
-          appBar: AppBar(title: Text(title)),
-          body: body,
-        );
+    Widget scaffold(Widget body, {String title = 'Play together'}) => Scaffold(
+      appBar: AppBar(title: Text(title)),
+      body: body,
+    );
 
     return session.when(
       loading: () => scaffold(const Center(child: CircularProgressIndicator())),
@@ -124,12 +123,10 @@ class _GameScreenState extends ConsumerState<GameScreen> {
             ),
           );
         }
-        final prompts = [
-          for (final pid in s.promptIds)
-            if (catalog[pid] != null) catalog[pid]!,
-        ];
-        if (s.kind != GameKind.wyr || prompts.length != s.promptIds.length) {
-          return scaffold(
+        final prompts = ref.watch(gameContentProvider(s));
+        Widget titled(Widget body) => scaffold(body, title: s.kind.title);
+        if (prompts == null) {
+          return titled(
             _Notice(
               icon: Icons.system_update_rounded,
               title: 'Update to open this game',
@@ -145,7 +142,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         final phase = phaseFor(s, uid, now);
         final reveal = _reveal;
         if (reveal != null && reveal < s.roundCount) {
-          return scaffold(
+          return titled(
             _RevealView(
               session: s,
               prompt: prompts[reveal],
@@ -158,7 +155,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         }
         if (phase == GamePhase.yourTurn) {
           final round = s.doneBy(uid);
-          return scaffold(
+          return titled(
             _QuestionView(
               prompt: prompts[round],
               round: round,
@@ -172,7 +169,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         }
         if (s.doneBy(uid) < s.roundCount) {
           // Over (expired or ended) before I finished.
-          return scaffold(
+          return titled(
             _Notice(
               icon: Icons.schedule_rounded,
               title: phase == GamePhase.expired
@@ -182,18 +179,18 @@ class _GameScreenState extends ConsumerState<GameScreen> {
               action: GradientButton(
                 label: 'Play again',
                 expanded: false,
-                onPressed: _again,
+                onPressed: () => _again(s.kind),
               ),
             ),
           );
         }
-        return scaffold(
+        return titled(
           _ResultsView(
             session: s,
             prompts: prompts,
             phase: phase,
             partner: partner,
-            onAgain: _again,
+            onAgain: () => _again(s.kind),
             onEnd: () => _end(s),
           ),
         );
@@ -260,7 +257,7 @@ class _QuestionView extends StatelessWidget {
     required this.onLock,
   });
 
-  final WyrPrompt prompt;
+  final GameRound prompt;
   final int round;
   final int total;
   final int? selected;
@@ -296,17 +293,21 @@ class _QuestionView extends StatelessWidget {
                 style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4),
               ),
               const SizedBox(height: AppSpacing.xs),
-              Text('Would you rather…', style: theme.textTheme.headlineSmall),
+              Text(prompt.question, style: theme.textTheme.headlineSmall),
+              if (prompt.detail != null) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(prompt.detail!, style: theme.textTheme.headlineMedium),
+              ],
               const SizedBox(height: AppSpacing.lg),
               _ChoiceTile(
-                letter: 'A',
+                letter: prompt.detail != null ? prompt.a[0] : 'A',
                 text: prompt.a,
                 selected: selected == 0,
                 onTap: sending ? null : () => onSelect(0),
               ),
               const SizedBox(height: AppSpacing.sm),
               _ChoiceTile(
-                letter: 'B',
+                letter: prompt.detail != null ? prompt.b[0] : 'B',
                 text: prompt.b,
                 selected: selected == 1,
                 onTap: sending ? null : () => onSelect(1),
@@ -388,7 +389,7 @@ class _RevealView extends ConsumerWidget {
   });
 
   final GameSession session;
-  final WyrPrompt prompt;
+  final GameRound prompt;
   final int round;
   final String partner;
   final bool last;
@@ -518,7 +519,7 @@ class _ResultsView extends ConsumerWidget {
   });
 
   final GameSession session;
-  final List<WyrPrompt> prompts;
+  final List<GameRound> prompts;
   final GamePhase phase;
   final String partner;
   final VoidCallback onAgain;
@@ -612,7 +613,7 @@ class _RoundCard extends StatelessWidget {
   });
 
   final RoundPicks picks;
-  final WyrPrompt prompt;
+  final GameRound prompt;
   final String partner;
 
   @override
@@ -634,7 +635,7 @@ class _RoundCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${prompt.a}  or  ${prompt.b}',
+                  prompt.summary,
                   style: theme.textTheme.bodySmall?.copyWith(color: muted),
                 ),
                 const SizedBox(height: AppSpacing.xxs),

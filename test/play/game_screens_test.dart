@@ -56,7 +56,7 @@ void main() {
     String start, {
     List<Override> overrides = const [],
   }) async {
-    tester.view.physicalSize = const Size(780, 1688);
+    tester.view.physicalSize = const Size(780, 2400);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     final router = GoRouter(
@@ -339,5 +339,99 @@ void main() {
       expect(find.text("Couldn't open the game"), findsOneWidget);
       expect(find.textContaining('boom'), findsNothing);
     });
+  });
+
+  group('who is more likely to', () {
+    testWidgets('starting it from the hub creates a likely game', (
+      tester,
+    ) async {
+      await pump(tester, Routes.play);
+      repo.sessions.add(const []);
+      await settle(tester);
+      expect(find.text('Who Is More Likely To'), findsOneWidget);
+      await tester.tap(find.text('Who Is More Likely To'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(repo.events, ['create likely 10']);
+      expect(analytics, ['game_started']);
+    });
+
+    testWidgets(
+      'invited by Sara: option A is Sara, B is me; picking me stores 1',
+      (tester) async {
+        await pump(tester, '${Routes.play}/g1');
+        repo.sessions.add([
+          _g('g1', kind: GameKind.likely, prompts: ['l01', 'l02', 'l03']),
+        ]);
+        await settle(tester);
+        expect(find.text('Who is more likely to…'), findsOneWidget);
+        expect(find.text('forget where they parked'), findsOneWidget);
+        expect(find.text('Sara'), findsOneWidget);
+        await tester.tap(find.text('You'));
+        await tester.pump();
+        await tester.tap(find.text('Lock in'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(repo.submitted, [(round: 0, value: 1, finishing: false)]);
+      },
+    );
+
+    testWidgets('I invited: option A is me, B is Sara; picking Sara stores 1', (
+      tester,
+    ) async {
+      await pump(tester, '${Routes.play}/g1');
+      repo.sessions.add([
+        _g(
+          'g1',
+          by: 'me',
+          kind: GameKind.likely,
+          prompts: ['l01', 'l02', 'l03'],
+        ),
+      ]);
+      await settle(tester);
+      await tester.tap(find.text('Sara'));
+      await tester.pump();
+      await tester.tap(find.text('Lock in'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(repo.submitted.single.value, 1);
+    });
+
+    testWidgets(
+      'results name who each of us picked, and agreeing on the same person is a match',
+      (tester) async {
+        await pump(tester, '${Routes.play}/g1');
+        final g = _g(
+          'g1',
+          by: 'me',
+          kind: GameKind.likely,
+          prompts: ['l01', 'l02', 'l03'],
+          progress: {'me': 3, 'you': 3},
+        );
+        repo.sessions.add([g]);
+        // round 1: both say it's me (0); round 2: both say Sara (1); round 3: we disagree
+        for (final (r, mine, theirs) in [(0, 0, 0), (1, 1, 1), (2, 0, 1)]) {
+          repo.setPick('g1', r, 'me', mine);
+          repo.setPick('g1', r, 'you', theirs);
+        }
+        await settle(tester);
+        expect(find.text('67%'), findsOneWidget);
+        expect(
+          find.text('Who is more likely to… forget where they parked'),
+          findsOneWidget,
+        );
+        expect(find.text('Sara: You'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'a likely game with a prompt this app does not know asks for an update',
+      (tester) async {
+        await pump(tester, '${Routes.play}/g1');
+        repo.sessions.add([
+          _g('g1', kind: GameKind.likely, prompts: ['l01', 'l99', 'l03']),
+        ]);
+        await settle(tester);
+        expect(find.text('Update to open this game'), findsOneWidget);
+      },
+    );
   });
 }

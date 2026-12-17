@@ -25,19 +25,19 @@ class PlayHubScreen extends ConsumerStatefulWidget {
 }
 
 class _PlayHubScreenState extends ConsumerState<PlayHubScreen> {
-  bool _starting = false;
+  GameKind? _starting;
 
-  Future<void> _start() async {
+  Future<void> _start(GameKind kind) async {
     final router = GoRouter.of(context);
-    setState(() => _starting = true);
+    setState(() => _starting = kind);
     String? id;
     final ok = await guarded(context, () async {
-      id = await ref.read(gameActionsProvider).startWyr();
+      id = await ref.read(gameActionsProvider).start(kind);
     }, action: 'start the game');
     if (!mounted) return;
-    setState(() => _starting = false);
+    setState(() => _starting = null);
     if (!ok || id == null) return;
-    ref.read(analyticsProvider).gameStarted(kind: GameKind.wyr.analyticsLabel);
+    ref.read(analyticsProvider).gameStarted(kind: kind.analyticsLabel);
     router.push(Routes.playGame(id!));
   }
 
@@ -59,44 +59,45 @@ class _PlayHubScreenState extends ConsumerState<PlayHubScreen> {
       ),
       const SizedBox(height: AppSpacing.md),
       const _Heading('Start a game'),
-      PremiumCard(
-        delay: const Duration(milliseconds: 60),
-        onTap: _starting ? null : _start,
-        semanticLabel: 'Start Would You Rather with $partner',
-        child: Row(
-          children: [
-            Icon(
-              Icons.compare_arrows_rounded,
-              color: theme.colorScheme.primary,
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(GameKind.wyr.title, style: theme.textTheme.titleMedium),
-                  Text(
-                    '10 rounds · two choices each',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+      for (final (i, kind) in GameKind.playable.indexed)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: PremiumCard(
+            delay: Duration(milliseconds: 60 * (i + 1)),
+            onTap: _starting != null ? null : () => _start(kind),
+            semanticLabel: 'Start ${kind.title} with $partner',
+            child: Row(
+              children: [
+                Icon(_icon(kind), color: theme.colorScheme.primary),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(kind.title, style: theme.textTheme.titleMedium),
+                      Text(
+                        kind.blurb,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                if (_starting == kind)
+                  const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+              ],
             ),
-            if (_starting)
-              const SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            else
-              Icon(
-                Icons.chevron_right_rounded,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-          ],
+          ),
         ),
-      ),
       const SizedBox(height: AppSpacing.md),
     ];
 
@@ -206,6 +207,12 @@ class _PlayHubScreenState extends ConsumerState<PlayHubScreen> {
     );
   }
 }
+
+IconData _icon(GameKind kind) => switch (kind) {
+  GameKind.wyr => Icons.compare_arrows_rounded,
+  GameKind.likely => Icons.how_to_vote_rounded,
+  GameKind.unknown => Icons.sports_esports_rounded,
+};
 
 class _Heading extends StatelessWidget {
   const _Heading(this.text);

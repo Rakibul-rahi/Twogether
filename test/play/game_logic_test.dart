@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:couple/features/play/data/likely_prompts.dart';
 import 'package:couple/features/play/data/wyr_prompts.dart';
 import 'package:couple/features/play/domain/game_logic.dart';
 import 'package:couple/features/play/domain/game_session.dart';
@@ -236,5 +237,29 @@ void main() {
         expect(future.status, GameStatus.unknown);
       },
     );
+  });
+
+  test('the Who Is More Likely To pack has unique ids and real text', () {
+    expect(
+      likelyPrompts.map((p) => p.id).toSet(),
+      hasLength(likelyPrompts.length),
+    );
+    expect(likelyPrompts.length, greaterThanOrEqualTo(10));
+    expect(
+      likelyPrompts.map((p) => p.text).toSet(),
+      hasLength(likelyPrompts.length),
+    );
+    for (final p in likelyPrompts) {
+      expect(p.text.trim(), isNotEmpty);
+    }
+  });
+
+  test('every playable kind has a title, a blurb and an analytics label', () {
+    expect(GameKind.playable, [GameKind.wyr, GameKind.likely]);
+    for (final k in GameKind.playable) {
+      expect(k.title, isNotEmpty);
+      expect(k.blurb, isNotEmpty);
+      expect(k.analyticsLabel, isNot('other'));
+    }
   });
 }

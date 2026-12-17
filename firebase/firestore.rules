@@ -539,7 +539,7 @@ service cloud.firestore {
         allow read: if isActiveMember(cid);
         allow create: if isActiveMember(cid)
           && request.resource.data.keys().hasOnly(['kind', 'packId', 'promptIds', 'roundCount', 'invitedBy', 'progress', 'status', 'createdAt'])
-          && request.resource.data.kind in ['wyr']
+          && request.resource.data.kind in ['wyr', 'likely']
           && isStr(request.resource.data.packId, 1, 60)
           && isInt(request.resource.data.roundCount, 1, 30)
           && request.resource.data.promptIds is list

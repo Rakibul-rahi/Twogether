@@ -18,4 +18,5 @@ Approved by the product owner on 2026-12-18 (all recommendations). Branch `featu
 1 Would You Rather (with the shared layer) · 2 Who Is More Likely To · 3 Finish My Sentence · 4 Couple Trivia · 5 Draw & Guess · Shared Bucket List · call overlay · Weekly Wrapped · Virtual Date Night · Our Little Pet.
 
 ## Status
+- Who Is More Likely To: built on `feature/who-is-more-likely` (based on `feature/together-mode`). Same layer; a pick names a person (0 = whoever started the game). Rules (116), Worker (119), Flutter (480) pass locally; not deployed, no device run.
 - Layer + Would You Rather: built. Rules (116 tests), Worker (119 tests), Flutter (473 tests) and analyze pass locally. Not deployed anywhere. No device run.

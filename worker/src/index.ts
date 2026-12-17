@@ -412,5 +412,7 @@ async function purgeEndedCouples(env: Env, db: Firestore): Promise<void> {
 
 /** The game's name for push text, from the stored kind (never from the client). */
 function gameTitle(kind: unknown): string {
-  return kind === "wyr" ? "Would You Rather" : "A game for the two of you";
+  if (kind === "wyr") return "Would You Rather";
+  if (kind === "likely") return "Who Is More Likely To";
+  return "A game for the two of you";
 }

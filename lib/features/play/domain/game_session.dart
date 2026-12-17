@@ -11,16 +11,29 @@ const gameInviteLifetime = Duration(days: 3);
 /// The games Together Mode can start. `unknown` is a kind from a newer app version: shown, never opened.
 enum GameKind {
   wyr,
+  likely,
   unknown;
+
+  /// The games that can be started today (in hub order).
+  static const playable = [GameKind.wyr, GameKind.likely];
+
+  /// One line for the hub.
+  String get blurb => switch (this) {
+    GameKind.wyr => '10 rounds · two choices each',
+    GameKind.likely => '10 rounds · pick who it sounds like',
+    GameKind.unknown => '',
+  };
 
   String get title => switch (this) {
     GameKind.wyr => 'Would You Rather',
+    GameKind.likely => 'Who Is More Likely To',
     GameKind.unknown => 'A new game',
   };
 
   /// The label sent to analytics (a fixed set).
   String get analyticsLabel => switch (this) {
     GameKind.wyr => 'wyr',
+    GameKind.likely => 'likely',
     GameKind.unknown => 'other',
   };
 }

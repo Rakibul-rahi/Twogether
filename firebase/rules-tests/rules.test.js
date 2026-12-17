@@ -603,6 +603,8 @@ describe('game sessions (Together Mode)', () => {
     await assertFails(setDoc(doc(db('alice'), G), game({ invitedBy: 'bob' })));
     await assertFails(setDoc(doc(db('alice'), G), game({ progress: { alice: 1 } })));
     await assertFails(setDoc(doc(db('alice'), G), game({ status: 'ended' })));
+    await assertSucceeds(setDoc(doc(db('alice'), G), game({ kind: 'likely', packId: 'likely_v1' })));
+    await seed();
     await assertFails(setDoc(doc(db('alice'), G), game({ kind: 'poker' })));
     await assertFails(setDoc(doc(db('alice'), G), game({ roundCount: 0, promptIds: [] })));
     await assertFails(setDoc(doc(db('alice'), G), game({ roundCount: 31, promptIds: Array(31).fill('a') })));
