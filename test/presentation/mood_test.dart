@@ -118,7 +118,7 @@ void main() {
     late List<String> events;
 
     Future<void> pump(WidgetTester tester, {String? partnerMood, String? myMood}) async {
-      tester.view.physicalSize = const Size(780, 1688);
+      tester.view.physicalSize = const Size(780, 3200); // tall: your mood is below the quick actions and today's question
       tester.view.devicePixelRatio = 2;
       addTearDown(tester.view.reset);
       users = _FakeUsers();

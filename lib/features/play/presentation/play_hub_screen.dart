@@ -1,21 +1,24 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/router.dart';
-import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/clock.dart';
-import '../../../core/widgets/premium_card.dart';
 import '../../../core/widgets/screen_body.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../quiz/presentation/quiz_format.dart';
 import '../../quiz/presentation/widgets/quiz_cards.dart';
 import '../../quiz/presentation/widgets/quiz_status_chip.dart';
 import '../application/game_providers.dart';
+import '../domain/game_info.dart';
+import '../domain/game_logic.dart';
 import '../domain/game_session.dart';
-import 'date_screen.dart';
+import '../../profile/application/profile_providers.dart';
+import '../application/play_sync.dart';
+import 'play_nav.dart';
+import 'play_start.dart';
+import 'widgets/date_night_card.dart';
+import 'widgets/game_card.dart';
 
 /// Together Mode: pick a game to play with your partner, and see the ones in progress.
 class PlayHubScreen extends ConsumerStatefulWidget {
@@ -28,18 +31,14 @@ class PlayHubScreen extends ConsumerStatefulWidget {
 class _PlayHubScreenState extends ConsumerState<PlayHubScreen> {
   GameKind? _starting;
 
+  /// The filter above the games: a category, "on a call", or neither (all).
+  GameCategory? _category;
+  bool _onCall = false;
+
   Future<void> _start(GameKind kind) async {
-    final router = GoRouter.of(context);
     setState(() => _starting = kind);
-    String? id;
-    final ok = await guarded(context, () async {
-      id = await ref.read(gameActionsProvider).start(kind);
-    }, action: 'start the game');
-    if (!mounted) return;
-    setState(() => _starting = null);
-    if (!ok || id == null) return;
-    ref.read(analyticsProvider).gameStarted(kind: kind.analyticsLabel);
-    router.push(Routes.playGame(id!));
+    await startGameFlow(context, ref, kind);
+    if (mounted) setState(() => _starting = null);
   }
 
   @override
@@ -47,9 +46,12 @@ class _PlayHubScreenState extends ConsumerState<PlayHubScreen> {
     final theme = Theme.of(context);
     final partner =
         ref.watch(partnerProfileProvider).value?.firstName ?? 'your partner';
+    final uid = ref.watch(currentUidProvider) ?? '';
     final sessions = ref.watch(gameSessionsProvider);
     final hub = ref.watch(gameHubProvider);
     final now = ref.watch(clockProvider).value ?? DateTime.now();
+    final games = gamesWhere(category: _category, onCall: _onCall);
+    final again = playAgainKinds(sessions.value ?? const [], uid);
 
     final children = <Widget>[
       Text(
@@ -59,75 +61,86 @@ class _PlayHubScreenState extends ConsumerState<PlayHubScreen> {
         ),
       ),
       const SizedBox(height: AppSpacing.md),
+      // During a call: answer each round together, or at your own pace.
+      if (PlayNav.of(context).inCall) ...[
+        Card(
+          margin: EdgeInsets.zero,
+          child: SwitchListTile(
+            title: const Text('Play in sync'),
+            subtitle: Text(
+              ref.watch(playInSyncProvider)
+                  ? 'Each round waits for $partner, so you answer together.'
+                  : 'Go at your own pace; $partner can catch up.',
+            ),
+            value: ref.watch(playInSyncProvider),
+            onChanged: ref.read(playInSyncProvider.notifier).set,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+      ],
       const _Heading('Date night'),
-      PremiumCard(
-        delay: const Duration(milliseconds: 40),
-        onTap: () => showDateThemePicker(context),
-        semanticLabel: 'Plan a Virtual Date Night with $partner',
+      DateNightCard(partner: partner, delay: const Duration(milliseconds: 40)),
+      const SizedBox(height: AppSpacing.md),
+      const _Heading('Games'),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            Icon(Icons.nightlife_rounded, color: theme.colorScheme.primary),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(GameKind.date.title, style: theme.textTheme.titleMedium),
-                  Text(
-                    GameKind.date.blurb,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
+            _FilterChip(
+              label: 'All',
+              selected: _category == null && !_onCall,
+              onSelected: () => setState(() {
+                _category = null;
+                _onCall = false;
+              }),
             ),
-            Icon(
-              Icons.chevron_right_rounded,
-              color: theme.colorScheme.onSurfaceVariant,
+            for (final c in usedCategories())
+              _FilterChip(
+                label: c.label,
+                selected: _category == c,
+                onSelected: () => setState(() {
+                  _category = _category == c ? null : c;
+                  _onCall = false;
+                }),
+              ),
+            _FilterChip(
+              label: 'On a call',
+              icon: Icons.videocam_rounded,
+              selected: _onCall,
+              onSelected: () => setState(() {
+                _onCall = !_onCall;
+                _category = null;
+              }),
             ),
           ],
         ),
       ),
-      const SizedBox(height: AppSpacing.md),
-      const _Heading('Start a game'),
-      for (final (i, kind) in GameKind.playable.indexed)
+      const SizedBox(height: AppSpacing.sm),
+      if (again.isNotEmpty) ...[
+        Wrap(
+          spacing: AppSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('Play again', style: theme.textTheme.labelLarge),
+            for (final k in again)
+              ActionChip(
+                avatar: Icon(gameIcon(k), size: 18),
+                label: Text(k.title),
+                onPressed: _starting != null ? null : () => _start(k),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+      ],
+      for (final (i, info) in games.indexed)
         Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-          child: PremiumCard(
+          child: GameCard(
+            info: info,
+            partner: partner,
             delay: Duration(milliseconds: 60 * (i + 1)),
-            onTap: _starting != null ? null : () => _start(kind),
-            semanticLabel: 'Start ${kind.title} with $partner',
-            child: Row(
-              children: [
-                Icon(_icon(kind), color: theme.colorScheme.primary),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(kind.title, style: theme.textTheme.titleMedium),
-                      Text(
-                        kind.blurb,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (_starting == kind)
-                  const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                else
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-              ],
-            ),
+            busy: _starting == info.kind,
+            onPlay: _starting != null ? null : () => _start(info.kind),
           ),
         ),
       const SizedBox(height: AppSpacing.md),
@@ -189,7 +202,7 @@ class _PlayHubScreenState extends ConsumerState<PlayHubScreen> {
                 subtitle: subtitle(s),
                 chip: chip,
                 delay: Duration(milliseconds: 60 * i),
-                onTap: () => context.push(Routes.playGame(s.id)),
+                onTap: () => PlayNav.of(context).open(s.id),
               ),
             ),
           );
@@ -240,15 +253,30 @@ class _PlayHubScreenState extends ConsumerState<PlayHubScreen> {
   }
 }
 
-IconData _icon(GameKind kind) => switch (kind) {
-  GameKind.wyr => Icons.compare_arrows_rounded,
-  GameKind.likely => Icons.how_to_vote_rounded,
-  GameKind.sentence => Icons.edit_note_rounded,
-  GameKind.trivia => Icons.psychology_alt_rounded,
-  GameKind.draw => Icons.brush_rounded,
-  GameKind.date => Icons.nightlife_rounded,
-  GameKind.unknown => Icons.sports_esports_rounded,
-};
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+    this.icon,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onSelected;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: AppSpacing.xs),
+    child: ChoiceChip(
+      avatar: icon == null ? null : Icon(icon, size: 18),
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onSelected(),
+    ),
+  );
+}
 
 class _Heading extends StatelessWidget {
   const _Heading(this.text);

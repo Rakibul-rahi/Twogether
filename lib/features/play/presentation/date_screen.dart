@@ -1,14 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/router.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/clock.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../../../core/widgets/premium_card.dart';
+import '../../calls/application/call_games.dart';
 import '../../calls/domain/call.dart';
 import '../../calls/presentation/call_actions.dart';
 import '../../couple/application/couple_providers.dart';
@@ -17,6 +16,7 @@ import '../application/date_providers.dart';
 import '../application/draw_providers.dart';
 import '../domain/date_theme.dart';
 import '../domain/game_session.dart';
+import 'play_nav.dart';
 import 'widgets/game_notice.dart';
 
 /// Shows the date-night themes; picking one starts it and opens it.
@@ -38,8 +38,8 @@ class _ThemePickerState extends ConsumerState<_ThemePicker> {
   String? _starting;
 
   Future<void> _start(DateTheme theme) async {
-    final nav = Navigator.of(context);
-    final router = GoRouter.of(context);
+    final sheet = Navigator.of(context);
+    final nav = PlayNav.of(context);
     setState(() => _starting = theme.id);
     String? id;
     final ok = await guarded(context, () async {
@@ -49,8 +49,8 @@ class _ThemePickerState extends ConsumerState<_ThemePicker> {
     setState(() => _starting = null);
     if (!ok || id == null) return;
     ref.read(analyticsProvider).dateStarted(theme: theme.id);
-    nav.pop();
-    router.push(Routes.playGame(id!));
+    sheet.pop();
+    nav.open(id!);
   }
 
   @override
@@ -162,7 +162,7 @@ class _DateNightViewState extends ConsumerState<DateNightView> {
   }
 
   Future<void> _startStep(DateTheme theme) async {
-    final router = GoRouter.of(context);
+    final nav = PlayNav.of(context);
     setState(() => _busy = true);
     String? id;
     final ok = await guarded(context, () async {
@@ -170,7 +170,7 @@ class _DateNightViewState extends ConsumerState<DateNightView> {
     }, action: 'start this step');
     if (!mounted) return;
     setState(() => _busy = false);
-    if (ok && id != null) router.push(Routes.playGame(id!));
+    if (ok && id != null) nav.open(id!);
   }
 
   @override
@@ -186,7 +186,7 @@ class _DateNightViewState extends ConsumerState<DateNightView> {
         action: GradientButton(
           label: 'Back',
           expanded: false,
-          onPressed: () => context.pop(),
+          onPressed: () => PlayNav.of(context).back(),
         ),
       );
     }
@@ -198,7 +198,7 @@ class _DateNightViewState extends ConsumerState<DateNightView> {
         action: GradientButton(
           label: 'Back',
           expanded: false,
-          onPressed: () => context.pop(),
+          onPressed: () => PlayNav.of(context).back(),
         ),
       );
     }
@@ -246,10 +246,15 @@ class _DateNightViewState extends ConsumerState<DateNightView> {
                 style: t.textTheme.bodyMedium,
               ),
             ),
-            if (!finished)
+            // Already in the call: nothing to start.
+            if (!finished && !PlayNav.of(context).inCall)
               IconButton.filledTonal(
                 tooltip: 'Start a video call',
-                onPressed: () => startCallFromUi(context, ref, CallType.video),
+                // The date carries on inside the call once it connects.
+                onPressed: () {
+                  ref.read(callGameRequestProvider.notifier).ask(session.id);
+                  startCallFromUi(context, ref, CallType.video);
+                },
                 icon: const Icon(Icons.videocam_rounded),
               ),
           ],
@@ -295,7 +300,7 @@ class _DateNightViewState extends ConsumerState<DateNightView> {
             onStart: () => _startStep(theme),
             onOpen: childId == null
                 ? null
-                : () => context.push(Routes.playGame(childId)),
+                : () => PlayNav.of(context).open(childId),
             onSkip: () => _run(
               () => ref.read(dateActionsProvider).next(session, theme),
               'skip this step',

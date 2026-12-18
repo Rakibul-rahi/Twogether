@@ -7,6 +7,7 @@ import 'package:couple/core/notifications/push_service.dart';
 import 'package:couple/core/theme/app_theme.dart';
 import 'package:couple/core/utils/clock.dart';
 import 'package:couple/core/widgets/access_gate.dart';
+import 'package:couple/features/album/application/album_providers.dart';
 import 'package:couple/features/chat/presentation/chat_screen.dart';
 import 'package:couple/features/couple/application/couple_providers.dart';
 import 'package:couple/features/doodle/application/doodle_providers.dart';
@@ -17,6 +18,7 @@ import 'package:couple/features/letters/domain/letter.dart';
 import 'package:couple/features/memories/presentation/memories_screen.dart';
 import 'package:couple/features/profile/application/profile_providers.dart';
 import 'package:couple/features/profile/domain/app_user.dart';
+import 'package:couple/features/timeline/application/timeline_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -218,6 +220,10 @@ void main() {
               Stream.value(const AppUser(id: 'you', displayName: 'Sara Khan')),
         ),
         lettersProvider.overrideWith((ref) => Stream.value(letters)),
+        // the scrapbook previews above the letters and doodles
+        albumsProvider.overrideWith((ref) => Stream.value(const [])),
+        milestonesProvider.overrideWith((ref) => Stream.value(const [])),
+        currentCoupleProvider.overrideWith((ref) => Stream.value(null)),
         partnerDoodleProvider.overrideWith(
           (ref) => Stream.value(
             partnerDoodle

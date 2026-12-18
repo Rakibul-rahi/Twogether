@@ -11,6 +11,7 @@ import '../features/couple/application/couple_providers.dart';
 import '../features/love/application/love_providers.dart';
 import '../features/love/presentation/love_banner.dart';
 import '../features/calls/application/call_controller.dart';
+import '../features/calls/application/call_games.dart';
 import '../features/calls/application/native_call_bridge.dart';
 import '../features/calls/presentation/call_actions.dart';
 import '../features/chat/application/chat_providers.dart';
@@ -100,7 +101,10 @@ class AppShell extends ConsumerWidget {
         context,
         title: '$name wants to play',
         subtitle: invite.kind.title,
-        onTap: () => context.push(Routes.playGame(invite.id)),
+        onTap: () => ref.read(gameOpenerProvider)(
+          invite.id,
+          () => context.push(Routes.playGame(invite.id)),
+        ),
       );
     });
 

@@ -1,8 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/router.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/theme/app_theme.dart';
@@ -17,7 +15,9 @@ import '../domain/game_logic.dart';
 import '../domain/game_session.dart';
 import '../domain/game_round.dart';
 import 'date_screen.dart';
+import '../application/play_sync.dart';
 import 'draw_screen.dart';
+import 'play_nav.dart';
 import 'widgets/game_notice.dart';
 
 /// Playing one Would You Rather game: pick a side each round, see the reveal when you have both picked,
@@ -84,14 +84,14 @@ class _GameScreenState extends ConsumerState<GameScreen> {
   }
 
   Future<void> _again(GameKind kind) async {
-    final router = GoRouter.of(context);
+    final nav = PlayNav.of(context);
     String? id;
     final ok = await guarded(context, () async {
       id = await ref.read(gameActionsProvider).start(kind);
     }, action: 'start the game');
     if (!ok || id == null || !mounted) return;
     ref.read(analyticsProvider).gameStarted(kind: kind.analyticsLabel);
-    router.pushReplacement(Routes.playGame(id!));
+    nav.replace(id!);
   }
 
   @override
@@ -132,7 +132,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
               action: GradientButton(
                 label: 'Back',
                 expanded: false,
-                onPressed: () => context.pop(),
+                onPressed: () => PlayNav.of(context).back(),
               ),
             ),
           );
@@ -146,7 +146,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
                   children: [
                     _DateBar(
                       // Always to the date itself, even when the game was opened from a notification.
-                      onBack: () => context.go(Routes.playGame(dateId)),
+                      onBack: () => PlayNav.of(context).backToDate(dateId),
                     ),
                     Expanded(child: body),
                   ],
@@ -175,7 +175,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
               action: GradientButton(
                 label: 'Back',
                 expanded: false,
-                onPressed: () => context.pop(),
+                onPressed: () => PlayNav.of(context).back(),
               ),
             ),
           );
@@ -185,6 +185,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         if (reveal != null && reveal < s.roundCount) {
           return titled(
             _RevealView(
+              key: ValueKey('${s.id}/$reveal'), // "Don't wait" lasts for one round
               session: s,
               prompt: prompts[reveal],
               round: reveal,
@@ -395,8 +396,9 @@ class _ChoiceTile extends StatelessWidget {
 }
 
 /// Right after locking in: my pick next to my partner's, or a wait line that fills in live.
-class _RevealView extends ConsumerWidget {
+class _RevealView extends ConsumerStatefulWidget {
   const _RevealView({
+    super.key,
     required this.session,
     required this.prompt,
     required this.round,
@@ -413,7 +415,20 @@ class _RevealView extends ConsumerWidget {
   final VoidCallback onNext;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_RevealView> createState() => _RevealViewState();
+}
+
+class _RevealViewState extends ConsumerState<_RevealView> {
+  /// I chose to carry on without waiting for my partner (this round only).
+  bool _dontWait = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final session = widget.session;
+    final prompt = widget.prompt;
+    final round = widget.round;
+    final partner = widget.partner;
+    final last = widget.last;
     final theme = Theme.of(context);
     final rounds = ref.watch(gameRoundsProvider(session.id));
     final picks = rounds.value?[round];
@@ -425,6 +440,13 @@ class _RevealView extends ConsumerWidget {
         ? null
         : _pickLabel(prompt, picks.theirs, picks.theirsText);
     final noun = prompt.freeText ? 'answer' : 'pick';
+    // In a call with "play in sync" on, the next round waits until my partner has answered this one too.
+    final waitForPartner = mustWaitForPartner(
+      inCall: PlayNav.of(context).inCall,
+      sync: ref.watch(playInSyncProvider),
+      partnerAnswered: picks?.theirs != null || picks?.theirsText != null,
+      dontWait: _dontWait,
+    );
 
     return Column(
       children: [
@@ -491,9 +513,21 @@ class _RevealView extends ConsumerWidget {
               AppSpacing.lg,
               AppSpacing.md,
             ),
-            child: GradientButton(
-              label: last ? 'See results' : 'Next round',
-              onPressed: onNext,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                GradientButton(
+                  label: waitForPartner
+                      ? 'Waiting for $partner…'
+                      : (last ? 'See results' : 'Next round'),
+                  onPressed: waitForPartner ? null : widget.onNext,
+                ),
+                if (waitForPartner)
+                  TextButton(
+                    onPressed: () => setState(() => _dontWait = true),
+                    child: const Text("Don't wait"),
+                  ),
+              ],
             ),
           ),
         ),
