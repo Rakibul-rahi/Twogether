@@ -578,10 +578,19 @@ service cloud.firestore {
         function myDone() { return get(gamePath()).data.progress.get(uid(), 0); }
         function roundPath(r) { return docPath('couples/' + cid + '/gameSessions/' + sid + '/rounds/' + string(r)); }
         function secretPath(r) { return docPath('couples/' + cid + '/gameSessions/' + sid + '/rounds/' + string(r) + '/secret/word'); }
+        function sessionPath(id) { return docPath('couples/' + cid + '/gameSessions/' + id); }
+        // A game played as a step of a date night: its date is open and attaches it in the same write.
+        function partOfOk(d) {
+          return d.kind != 'date'
+            && d.partOf is string && d.partOf.matches('[A-Za-z0-9]{1,40}')
+            && getAfter(sessionPath(d.partOf)).data.kind == 'date'
+            && getAfter(sessionPath(d.partOf)).data.status == 'open'
+            && sid in getAfter(sessionPath(d.partOf)).data.children.values();
+        }
         allow read: if isActiveMember(cid);
         allow create: if isActiveMember(cid)
-          && request.resource.data.keys().hasOnly(['kind', 'packId', 'promptIds', 'roundCount', 'invitedBy', 'progress', 'status', 'createdAt'])
-          && request.resource.data.kind in ['wyr', 'likely', 'sentence', 'trivia', 'draw']
+          && request.resource.data.keys().hasOnly(['kind', 'packId', 'promptIds', 'roundCount', 'invitedBy', 'progress', 'status', 'createdAt', 'step', 'children', 'partOf'])
+          && request.resource.data.kind in ['wyr', 'likely', 'sentence', 'trivia', 'draw', 'date']
           && isStr(request.resource.data.packId, 1, 60)
           && isInt(request.resource.data.roundCount, 1, 30)
           && request.resource.data.promptIds is list
@@ -590,7 +599,18 @@ service cloud.firestore {
             ? (request.resource.data.promptIds.size() == 0
               && request.resource.data.roundCount % 2 == 0
               && request.resource.data.roundCount <= 12)
+            : request.resource.data.kind == 'date'
+            // a date night: its steps come from the bundled theme; it starts at the first step, nothing attached
+            ? (request.resource.data.promptIds.size() == 0
+              && request.resource.data.roundCount >= 2
+              && request.resource.data.roundCount <= 12
+              && request.resource.data.step == 0
+              && request.resource.data.children == {})
             : request.resource.data.promptIds.size() == request.resource.data.roundCount)
+          // only a date has steps
+          && (request.resource.data.kind == 'date'
+            || (!('step' in request.resource.data) && !('children' in request.resource.data)))
+          && (!('partOf' in request.resource.data) || partOfOk(request.resource.data))
           && request.resource.data.invitedBy == uid()
           && request.resource.data.progress == {}
           && request.resource.data.status == 'open'
@@ -607,8 +627,8 @@ service cloud.firestore {
             && request.resource.data.status == 'ended'
             && request.resource.data.endedAt == request.time
             && request.resource.data.endedBy == uid())
-          // Draw & Guess: I'm here (stamped about every 15 seconds while the game is on screen)
-          || (resource.data.kind == 'draw'
+          // Draw & Guess and date nights: I'm here (stamped about every 15 seconds while it is on screen)
+          || (resource.data.kind in ['draw', 'date']
             && resource.data.get('finishedAt', null) == null
             && onlyChanges(['presence'])
             && request.resource.data.presence.diff(resource.data.get('presence', {})).affectedKeys().hasOnly([uid()])
@@ -619,12 +639,27 @@ service cloud.firestore {
             && onlyChanges(['finishedAt'])
             && request.resource.data.finishedAt == request.time
             && get(roundPath(resource.data.roundCount - 1)).data.status in ['solved', 'timeout'])
+          // Date night: the game for the step we are on is created and attached in one write, once
+          || (resource.data.kind == 'date'
+            && resource.data.get('finishedAt', null) == null
+            && onlyChanges(['children'])
+            && request.resource.data.children.diff(resource.data.children).affectedKeys().hasOnly([string(resource.data.step)])
+            && !(string(resource.data.step) in resource.data.children)
+            && getAfter(sessionPath(request.resource.data.children[string(resource.data.step)])).data.partOf == sid)
+          // Date night: on to the next step (either of us; a step may be skipped); the last one finishes the date
+          || (resource.data.kind == 'date'
+            && resource.data.get('finishedAt', null) == null
+            && request.resource.data.step == resource.data.step + 1
+            && (request.resource.data.step < resource.data.roundCount
+              ? onlyChanges(['step'])
+              : (onlyChanges(['step', 'finishedAt']) && request.resource.data.finishedAt == request.time)))
         );
         // The inviter can withdraw a game nobody has played yet.
         allow delete: if isActiveMember(cid)
           && resource.data.invitedBy == uid()
           && resource.data.progress.size() == 0
-          && !exists(roundPath(0));
+          && !exists(roundPath(0))
+          && resource.data.get('children', {}).size() == 0;
 
         match /picks/{pickId} {
           allow read: if isActiveMember(cid)
