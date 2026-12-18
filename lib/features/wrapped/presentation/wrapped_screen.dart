@@ -8,6 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../../../core/widgets/network_photo.dart';
 import '../../couple/application/couple_providers.dart';
+import '../../play/domain/game_session.dart';
 import '../application/wrapped_providers.dart';
 import '../domain/wrapped_logic.dart';
 
@@ -203,7 +204,9 @@ List<WrapPage> wrappedPages(Wrapped w, String partner) {
       outro,
     ];
   }
+  final dates = w.gamesByKind[GameKind.date] ?? 0;
   final games = <String>[
+    if (dates > 0) '$dates ${plural(dates, 'date night', 'date nights')}',
     if (w.topGame != null) 'Most played: ${w.topGame!.title}',
     if (w.bestDrawScore != null) 'Best Draw & Guess score: ${w.bestDrawScore}',
     if (w.quizzes > 0)

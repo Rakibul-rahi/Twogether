@@ -42,6 +42,8 @@ void main() {
       ..bucketItemAdded(category: 'food')
       ..bucketItemDone()
       ..wrappedViewed()
+      ..dateStarted(theme: 'cozy_v1')
+      ..dateCompleted(theme: 'dreams_v1')
       ..gameCompleted(kind: 'wyr')
       ..gameAbandoned(kind: 'wyr')
       ..messageSent(kind: 'photo')
@@ -77,6 +79,8 @@ void main() {
       ev('bucket_item_added', {'category': 'food'}),
       ev('bucket_item_done'),
       ev('wrapped_viewed'),
+      ev('date_started', {'theme': 'cozy_v1'}),
+      ev('date_completed', {'theme': 'dreams_v1'}),
       ev('game_completed', {'kind': 'wyr'}),
       ev('game_abandoned', {'kind': 'wyr'}),
       ev('message_sent', {'kind': 'photo'}),
@@ -93,11 +97,13 @@ void main() {
       ..momentShared(type: 'Alice at home <alice@example.com>', hasCaption: false)
       ..letterSent(unlockType: 'Open when you miss me, love Bob')
       ..gameStarted(kind: 'Would You Rather with Bob')
-      ..bucketItemAdded(category: 'Dinner at Alice\'s');
+      ..bucketItemAdded(category: 'Dinner at Alice\'s')
+      ..dateStarted(theme: 'Our anniversary in Paris');
     expect(events[0].$2, {'type': 'other', 'has_caption': 0});
     expect(events[1].$2, {'unlock_type': 'other'});
     expect(events[2].$2, {'kind': 'other'});
     expect(events[3].$2, {'category': 'other'});
+    expect(events[4].$2, {'theme': 'other'});
 
     // Every parameter name and value across all events is on the allowlist.
     analytics
@@ -109,9 +115,10 @@ void main() {
       ..momentShared(type: 'photo', hasCaption: true)
       ..letterSent(unlockType: 'mood')
       ..gameCompleted(kind: 'wyr')
-      ..bucketItemAdded(category: 'dreams');
-    const allowedKeys = {'category', 'kind', 'method', 'firebase_screen', 'firebase_screen_class', 'has_message', 'had_message', 'type', 'has_caption', 'unlock_type'};
-    const allowedStrings = {'dreams', 'wyr', 'likely', 'sentence', 'trivia', 'draw', 'email', 'Flutter', 'home', 'other', 'photo', 'video', 'mood', 'date'};
+      ..bucketItemAdded(category: 'dreams')
+      ..dateStarted(theme: 'cozy_v1');
+    const allowedKeys = {'theme', 'category', 'kind', 'method', 'firebase_screen', 'firebase_screen_class', 'has_message', 'had_message', 'type', 'has_caption', 'unlock_type'};
+    const allowedStrings = {'cozy_v1', 'dreams', 'wyr', 'likely', 'sentence', 'trivia', 'draw', 'email', 'Flutter', 'home', 'other', 'photo', 'video', 'mood', 'date'};
     for (final (_, params) in events) {
       for (final MapEntry(:key, :value) in (params ?? {}).entries) {
         expect(allowedKeys, contains(key));

@@ -1160,6 +1160,114 @@ describe('weekly wrapped reads', () => {
   });
 });
 
+describe('game sessions: date nights', () => {
+  const D = 'couples/c1/gameSessions/d1';
+  const date = (over = {}) => ({
+    kind: 'date', packId: 'cozy_v1', promptIds: [], roundCount: 6, invitedBy: 'alice', progress: {},
+    status: 'open', createdAt: serverTimestamp(), step: 0, children: {}, ...over,
+  });
+  const child = (over = {}) => ({
+    kind: 'wyr', packId: 'wyr_v1', promptIds: ['w01', 'w02', 'w03'], roundCount: 3, invitedBy: 'bob', progress: {},
+    status: 'open', createdAt: serverTimestamp(), partOf: 'd1', ...over,
+  });
+  const seedDate = (over = {}, extra) => seed(async (a) => {
+    await setDoc(doc(a, D), { ...date(over), createdAt: Timestamp.now() });
+    if (extra) await extra(a);
+  });
+  /** Creates the step's game and attaches it to the date in one write, as the app does. */
+  const startStep = (uid, { id = 'c1g', key = '0', game = {}, attach = true, create = true, dateId = 'd1' } = {}) => {
+    const d = db(uid);
+    const b = writeBatch(d);
+    if (create) b.set(doc(d, `couples/c1/gameSessions/${id}`), child({ invitedBy: uid, partOf: dateId, ...game }));
+    if (attach) b.update(doc(d, `couples/c1/gameSessions/${dateId}`), { [`children.${key}`]: id });
+    return b.commit();
+  };
+
+  it('a member starts a date night at its first step, with nothing attached', async () => {
+    await seed();
+    await assertSucceeds(setDoc(doc(db('alice'), D), date()));
+    for (const over of [
+      { step: 1 }, { children: { 0: 'x' } }, { promptIds: ['a'] }, { roundCount: 1 }, { roundCount: 13 },
+      { partOf: 'd0' }, { invitedBy: 'bob' },
+    ]) {
+      await seed();
+      await assertFails(setDoc(doc(db('alice'), D), date(over)));
+    }
+    await seed();
+    const { step, ...noStep } = date();
+    await assertFails(setDoc(doc(db('alice'), D), noStep));
+  });
+
+  it('only a date has steps', async () => {
+    await seed();
+    const { partOf, ...plain } = child({ invitedBy: 'alice' });
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/gameSessions/w1'), { ...plain, step: 0 }));
+    await assertFails(setDoc(doc(db('alice'), 'couples/c1/gameSessions/w1'), { ...plain, children: {} }));
+    await assertSucceeds(setDoc(doc(db('alice'), 'couples/c1/gameSessions/w1'), plain));
+  });
+
+  it("a step's game is created and attached to the date in one write", async () => {
+    await seedDate();
+    await assertSucceeds(startStep('bob'));
+    await seedDate();
+    await assertFails(startStep('bob', { attach: false })); // a game can't claim a date on its own
+    await seedDate();
+    await assertFails(startStep('bob', { create: false })); // nor can a date point at a game that isn't there
+    await seedDate();
+    await assertFails(startStep('bob', { key: '1' })); // not the step we're on
+    await seedDate();
+    await assertFails(startStep('bob', { game: { kind: 'date' } }));
+    await assertFails(startStep('carol'));
+  });
+
+  it('a step gets one game: a second one is refused', async () => {
+    await seedDate({ children: { 0: 'first' } });
+    await assertFails(startStep('bob', { id: 'second' }));
+  });
+
+  it('a game can only be part of an open date', async () => {
+    await seedDate({ status: 'ended' });
+    await assertFails(startStep('bob'));
+    const { partOf, ...notADate } = child();
+    await seedDate({}, (a) => setDoc(doc(a, 'couples/c1/gameSessions/w9'), { ...notADate, createdAt: Timestamp.now(), children: {} }));
+    await assertFails(startStep('bob', { dateId: 'w9' })); // not a date
+  });
+
+  it('either of us moves on one step at a time; the last step finishes the date', async () => {
+    await seedDate();
+    await assertSucceeds(updateDoc(doc(db('bob'), D), { step: 1 }));
+    await assertFails(updateDoc(doc(db('bob'), D), { step: 3 }));
+    await assertFails(updateDoc(doc(db('bob'), D), { step: 0 }));
+    await assertFails(updateDoc(doc(db('bob'), D), { step: 2, finishedAt: serverTimestamp() })); // not the last
+    await assertFails(updateDoc(doc(db('carol'), D), { step: 2 }));
+    await seedDate({ step: 5 });
+    await assertFails(updateDoc(doc(db('alice'), D), { step: 6 })); // the last one must finish it
+    await assertFails(updateDoc(doc(db('alice'), D), { step: 6, finishedAt: Timestamp.fromMillis(1) }));
+    await assertSucceeds(updateDoc(doc(db('alice'), D), { step: 6, finishedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db('alice'), D), { step: 7 }));
+  });
+
+  it('nothing changes on a finished date, except that it shows as finished', async () => {
+    await seedDate({ step: 6, finishedAt: Timestamp.now() });
+    await assertFails(updateDoc(doc(db('alice'), D), { 'presence.alice': serverTimestamp() }));
+    await assertFails(startStep('bob', { key: '6' }));
+  });
+
+  it('each of us stamps presence on a date', async () => {
+    await seedDate();
+    await assertSucceeds(updateDoc(doc(db('alice'), D), { 'presence.alice': serverTimestamp() }));
+    await assertFails(updateDoc(doc(db('alice'), D), { 'presence.bob': serverTimestamp() }));
+  });
+
+  it('a date can be withdrawn before any game was attached, and ended any time', async () => {
+    await seedDate();
+    await assertSucceeds(deleteDoc(doc(db('alice'), D)));
+    await seedDate({ children: { 0: 'g' } });
+    await assertFails(deleteDoc(doc(db('alice'), D)));
+    await assertSucceeds(updateDoc(doc(db('bob'), D), { status: 'ended', endedAt: serverTimestamp(), endedBy: 'bob' }));
+  });
+});
+
 describe('chat messages', () => {
   const M = 'couples/c1/messages';
   const mediaPath = (uid = 'alice', id = 'p1', cid = 'c1') => `couples/${cid}/chat/${uid}/${id}`;

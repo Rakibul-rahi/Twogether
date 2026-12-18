@@ -28,7 +28,9 @@ class AppAnalytics {
   }
 
   static int _flag(bool value) => value ? 1 : 0;
-  static String _gameKind(String kind) => _oneOf(kind, {'wyr', 'likely', 'sentence', 'trivia', 'draw'});
+  static String _gameKind(String kind) => _oneOf(kind, {'wyr', 'likely', 'sentence', 'trivia', 'draw', 'date'});
+  static String _dateTheme(String theme) =>
+      _oneOf(theme, {'cozy_v1', 'world_v1', 'throwback_v1', 'dreams_v1'});
   static String _oneOf(String value, Set<String> allowed) => allowed.contains(value) ? value : 'other';
 
   // Account
@@ -64,6 +66,8 @@ class AppAnalytics {
       _log('bucket_item_added', {'category': _oneOf(category, {'places', 'food', 'experiences', 'dreams'})});
   void bucketItemDone() => _log('bucket_item_done');
   void wrappedViewed() => _log('wrapped_viewed');
+  void dateStarted({required String theme}) => _log('date_started', {'theme': _dateTheme(theme)});
+  void dateCompleted({required String theme}) => _log('date_completed', {'theme': _dateTheme(theme)});
   void messageSent({required String kind}) => _log('message_sent', {'kind': _oneOf(kind, {'text', 'photo'})});
   void messageUnsent() => _log('message_unsent');
   void chatMuted({required bool muted}) => _log('chat_muted', {'muted': _flag(muted)});

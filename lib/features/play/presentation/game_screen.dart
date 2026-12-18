@@ -16,6 +16,7 @@ import '../application/game_providers.dart';
 import '../domain/game_logic.dart';
 import '../domain/game_session.dart';
 import '../domain/game_round.dart';
+import 'date_screen.dart';
 import 'draw_screen.dart';
 import 'widgets/game_notice.dart';
 
@@ -136,7 +137,25 @@ class _GameScreenState extends ConsumerState<GameScreen> {
             ),
           );
         }
-        Widget titled(Widget body) => scaffold(body, title: s.kind.title);
+        final dateId = s.partOf;
+        Widget titled(Widget body) => scaffold(
+          // A game played as a step of a date night: a way back to the date.
+          dateId == null
+              ? body
+              : Column(
+                  children: [
+                    _DateBar(
+                      // Always to the date itself, even when the game was opened from a notification.
+                      onBack: () => context.go(Routes.playGame(dateId)),
+                    ),
+                    Expanded(child: body),
+                  ],
+                ),
+          title: s.kind.title,
+        );
+        if (s.kind == GameKind.date) {
+          return titled(DateNightView(session: s, onEnd: () => _end(s)));
+        }
         if (s.kind == GameKind.draw) {
           return titled(
             DrawGameView(
@@ -686,3 +705,44 @@ class _RoundCard extends StatelessWidget {
 /// What to show for one person's answer: the chosen option, the written words, or null if not in yet.
 String? _pickLabel(GameRound round, int? pick, String? text) =>
     round.freeText ? text : (pick == null ? null : round.optionText(pick));
+
+/// Above a game that is a step of a date night.
+class _DateBar extends StatelessWidget {
+  const _DateBar({required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.xxs,
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.nightlife_rounded,
+              size: 18,
+              color: theme.colorScheme.onSecondaryContainer,
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: Text(
+                'Part of your date night',
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+            TextButton(
+              onPressed: onBack,
+              child: const Text('Back to the date'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

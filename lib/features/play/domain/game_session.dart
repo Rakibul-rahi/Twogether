@@ -15,6 +15,7 @@ enum GameKind {
   sentence,
   trivia,
   draw,
+  date,
   unknown;
 
   /// The games that can be started today (in hub order).
@@ -25,6 +26,9 @@ enum GameKind {
     GameKind.trivia,
     GameKind.draw,
   ];
+
+  /// A date night: a sequence of steps (games and small things to do together), started from its own card.
+  bool get isDate => this == GameKind.date;
 
   /// Played live, both of you in the game at once, instead of at your own pace.
   bool get isLive => this == GameKind.draw;
@@ -39,6 +43,7 @@ enum GameKind {
     GameKind.sentence => '10 sentences · answers shown together',
     GameKind.trivia => '10 rounds · guess each other\'s answers',
     GameKind.draw => '6 rounds · draw it, they guess · play together live',
+    GameKind.date => 'An evening of games and little moments',
     GameKind.unknown => '',
   };
 
@@ -48,6 +53,7 @@ enum GameKind {
     GameKind.sentence => 'Finish My Sentence',
     GameKind.trivia => 'Couple Trivia',
     GameKind.draw => 'Draw & Guess',
+    GameKind.date => 'Virtual Date Night',
     GameKind.unknown => 'A new game',
   };
 
@@ -58,6 +64,7 @@ enum GameKind {
     GameKind.sentence => 'sentence',
     GameKind.trivia => 'trivia',
     GameKind.draw => 'draw',
+    GameKind.date => 'date',
     GameKind.unknown => 'other',
   };
 }
@@ -91,8 +98,17 @@ abstract class GameSession with _$GameSession {
     @Default(<String, DateTime>{})
     Map<String, DateTime> presence,
 
-    /// Draw & Guess: set once the last round is over.
+    /// Draw & Guess: set once the last round is over. A date night: set once the last step is done.
     @TimestampConverter() DateTime? finishedAt,
+
+    /// A date night: the step we're on (0-based; equal to [roundCount] once finished).
+    @Default(0) int step,
+
+    /// A date night: the game played for each game step, by step number ("0", "1", …).
+    @Default(<String, String>{}) Map<String, String> children,
+
+    /// A game played as a step of a date night: that date's id. Kept out of the games list and banners.
+    String? partOf,
   }) = _GameSession;
 
   factory GameSession.fromJson(Map<String, dynamic> json) =>
