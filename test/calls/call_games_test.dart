@@ -9,10 +9,12 @@ import 'package:couple/features/calls/application/call_media.dart';
 import 'package:couple/features/calls/domain/call.dart';
 import 'package:couple/features/calls/presentation/call_actions.dart';
 import 'package:couple/features/calls/presentation/call_screen.dart';
+import 'package:couple/core/widgets/gradient_button.dart';
 import 'package:couple/features/couple/application/couple_providers.dart';
 import 'package:couple/features/mood/domain/mood.dart';
 import 'package:couple/features/play/application/draw_providers.dart';
 import 'package:couple/features/play/application/game_providers.dart';
+import 'package:couple/features/play/application/play_sync.dart';
 import 'package:couple/features/play/domain/draw_models.dart';
 import 'package:couple/features/play/domain/game_session.dart';
 import 'package:couple/features/play/presentation/game_screen.dart';
@@ -197,6 +199,9 @@ void main() {
     games.sessions.add([
       _game('new1', by: 'me', prompts: const ['w01']),
     ]);
+    // the panel under the call strip is short: bring the list up to the game cards
+    await tester.drag(find.byType(PlayHubScreen), const Offset(0, -400));
+    await frames(tester);
     await tester.tap(find.text('Would You Rather').first);
     await frames(tester);
     expect(games.events, ['create wyr 10']);
@@ -465,4 +470,162 @@ void main() {
       },
     );
   }
+
+  group('play in sync', () {
+    GameSession wyr({Map<String, int> progress = const {}}) =>
+        _game('g1', progress: progress);
+
+    /// In a call, in the game, my pick of round 1 is locked in and my partner's is not.
+    Future<void> lockedInAlone(WidgetTester tester) async {
+      await pumpApp(tester);
+      await callNow(tester);
+      games.sessions.add([wyr()]);
+      container.read(gameOpenerProvider)('g1', () {});
+      await frames(tester);
+      await tester.tap(find.text('Travel anywhere tomorrow'));
+      await tester.pump();
+      await tester.tap(find.text('Lock in'));
+      await frames(tester);
+      games.sessions.add([
+        wyr(progress: const {'me': 1}),
+      ]);
+      games.setPick('g1', 0, 'me', 0);
+      await frames(tester);
+    }
+
+    testWidgets(
+      'on in a call: the next round waits for Sam, and goes on when Sam has answered',
+      (tester) async {
+        await lockedInAlone(tester);
+        expect(find.text('Waiting for Sam…'), findsOneWidget);
+        expect(find.text('Next round'), findsNothing);
+        // the button is dimmed and does nothing
+        expect(
+          tester
+              .widget<GradientButton>(
+                find.widgetWithText(GradientButton, 'Waiting for Sam\u2026'),
+              )
+              .onPressed,
+          isNull,
+        );
+        await tester.tap(find.text('Waiting for Sam\u2026'));
+        await frames(tester);
+        expect(find.text('ROUND 2 OF 3'), findsNothing);
+
+        games.setPick('g1', 0, 'you', 1);
+        await frames(tester);
+        expect(find.text('Waiting for Sam…'), findsNothing);
+        expect(find.text('Next round'), findsOneWidget);
+        await tester.tap(find.text('Next round'));
+        await frames(tester);
+        expect(find.text('ROUND 2 OF 3'), findsOneWidget);
+        expectCallOn();
+        await close(tester);
+      },
+    );
+
+    testWidgets('"Don\'t wait" carries on alone, for that round only', (
+      tester,
+    ) async {
+      await lockedInAlone(tester);
+      await tester.tap(find.text("Don't wait"));
+      await frames(tester);
+      expect(find.text('Next round'), findsOneWidget);
+      await tester.tap(find.text('Next round'));
+      await frames(tester);
+      expect(find.text('ROUND 2 OF 3'), findsOneWidget);
+      // the next round waits again
+      await tester.tap(find.text('Always have to sing instead of speaking'));
+      await tester.pump();
+      await tester.tap(find.text('Lock in'));
+      await frames(tester);
+      games.sessions.add([
+        wyr(progress: const {'me': 2}),
+      ]);
+      games.setPick('g1', 1, 'me', 0);
+      await frames(tester);
+      expect(find.text('Waiting for Sam…'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets(
+      'the switch on the games list turns it off, and then nobody is waited for',
+      (tester) async {
+        await pumpApp(tester);
+        await callNow(tester);
+        await tester.tap(find.byTooltip('Play'));
+        await frames(tester);
+        expect(find.text('Play in sync'), findsOneWidget);
+        expect(
+          find.text('Each round waits for Sam, so you answer together.'),
+          findsOneWidget,
+        );
+        await tester.tap(find.byType(Switch));
+        await frames(tester);
+        expect(
+          find.text('Go at your own pace; Sam can catch up.'),
+          findsOneWidget,
+        );
+
+        games.sessions.add([wyr()]);
+        container.read(gameOpenerProvider)('g1', () {});
+        await frames(tester);
+        await tester.tap(find.text('Travel anywhere tomorrow'));
+        await tester.pump();
+        await tester.tap(find.text('Lock in'));
+        await frames(tester);
+        games.sessions.add([
+          wyr(progress: const {'me': 1}),
+        ]);
+        games.setPick('g1', 0, 'me', 0);
+        await frames(tester);
+        expect(find.text('Waiting for Sam…'), findsNothing);
+        expect(find.text('Next round'), findsOneWidget);
+        await close(tester);
+      },
+    );
+
+    testWidgets(
+      'outside a call there is no switch and nobody is ever waited for',
+      (tester) async {
+        await pumpApp(tester, start: '/play');
+        await frames(tester);
+        expect(find.text('Play in sync'), findsNothing);
+        games.sessions.add([wyr()]);
+        router.push('/play/g1');
+        await frames(tester);
+        await tester.tap(find.text('Travel anywhere tomorrow'));
+        await tester.pump();
+        await tester.tap(find.text('Lock in'));
+        await frames(tester);
+        games.sessions.add([
+          wyr(progress: const {'me': 1}),
+        ]);
+        games.setPick('g1', 0, 'me', 0);
+        await frames(tester);
+        expect(find.text('Waiting for Sam…'), findsNothing);
+        expect(find.text('Next round'), findsOneWidget);
+        await close(tester);
+      },
+    );
+
+    test('the rule, in one place', () {
+      bool wait({
+        bool inCall = true,
+        bool sync = true,
+        bool answered = false,
+        bool dontWait = false,
+      }) => mustWaitForPartner(
+        inCall: inCall,
+        sync: sync,
+        partnerAnswered: answered,
+        dontWait: dontWait,
+      );
+      expect(wait(), isTrue);
+      expect(wait(inCall: false), isFalse);
+      expect(wait(sync: false), isFalse);
+      expect(wait(answered: true), isFalse);
+      expect(wait(dontWait: true), isFalse);
+    });
+  });
 }

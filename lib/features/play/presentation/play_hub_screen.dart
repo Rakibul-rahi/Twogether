@@ -14,6 +14,7 @@ import '../domain/game_info.dart';
 import '../domain/game_logic.dart';
 import '../domain/game_session.dart';
 import '../../profile/application/profile_providers.dart';
+import '../application/play_sync.dart';
 import 'play_nav.dart';
 import 'play_start.dart';
 import 'widgets/date_night_card.dart';
@@ -60,6 +61,23 @@ class _PlayHubScreenState extends ConsumerState<PlayHubScreen> {
         ),
       ),
       const SizedBox(height: AppSpacing.md),
+      // During a call: answer each round together, or at your own pace.
+      if (PlayNav.of(context).inCall) ...[
+        Card(
+          margin: EdgeInsets.zero,
+          child: SwitchListTile(
+            title: const Text('Play in sync'),
+            subtitle: Text(
+              ref.watch(playInSyncProvider)
+                  ? 'Each round waits for $partner, so you answer together.'
+                  : 'Go at your own pace; $partner can catch up.',
+            ),
+            value: ref.watch(playInSyncProvider),
+            onChanged: ref.read(playInSyncProvider.notifier).set,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+      ],
       const _Heading('Date night'),
       DateNightCard(partner: partner, delay: const Duration(milliseconds: 40)),
       const SizedBox(height: AppSpacing.md),
