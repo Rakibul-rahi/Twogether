@@ -17,6 +17,7 @@ import 'package:couple/features/timeline/application/timeline_providers.dart';
 import 'package:couple/features/timeline/data/timeline_repository.dart';
 import 'package:couple/features/timeline/domain/milestone.dart';
 import 'package:couple/features/timeline/presentation/timeline_screen.dart';
+import 'package:couple/features/memories/presentation/memories_screen.dart';
 import 'package:couple/features/together/presentation/together_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -318,8 +319,8 @@ void main() {
     });
   });
 
-  group('Together tab', () {
-    testWidgets('shows the albums and timeline previews with real counts', (tester) async {
+  group('Memories and Together tabs', () {
+    testWidgets('Memories shows the albums and timeline previews with real counts', (tester) async {
       tester.view.physicalSize = const Size(780, 3600); // tall enough to build every card
       tester.view.devicePixelRatio = 2;
       addTearDown(tester.view.reset);
@@ -333,6 +334,30 @@ void main() {
           albumCoverProvider.overrideWith((ref, id) => Stream.value(photo('p1'))),
           milestonesProvider.overrideWith((ref) => Stream.value([Milestone(id: 'm1', title: 'First date', date: DateTime(2024, 2, 14))])),
           currentCoupleProvider.overrideWith((ref) => Stream.value(const Couple(id: 'c1', members: ['me', 'you']))),
+        ],
+        child: MaterialApp(theme: AppTheme.light(), home: const MemoriesScreen()),
+      ));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(find.text('OUR TIMELINE'), findsOneWidget);
+      expect(find.text('PHOTO ALBUMS'), findsOneWidget);
+      expect(find.text('Our photos'), findsOneWidget);
+      expect(find.text('2 albums shared between you'), findsOneWidget);
+      expect(find.text('Our story'), findsOneWidget);
+      expect(find.text('First date'), findsOneWidget);
+    });
+
+    testWidgets('Together no longer has the albums and timeline; it keeps the quizzes', (tester) async {
+      tester.view.physicalSize = const Size(780, 3600);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          currentUidProvider.overrideWithValue('me'),
+          currentCoupleIdProvider.overrideWithValue('c1'),
+          currentUserProfileProvider.overrideWith((ref) => Stream.value(const AppUser(id: 'me', displayName: 'Me', coupleId: 'c1'))),
+          partnerProfileProvider.overrideWith((ref) => Stream.value(const AppUser(id: 'you', displayName: 'Sara', coupleId: 'c1'))),
           quizSessionsProvider.overrideWith(
             (ref) => Stream.value([
               QuizSession(id: 'q1', quizId: 'deep_talk_v1', quizTitle: 'Deep talk', questionCount: 8, invitedBy: 'you', createdAt: DateTime.now()),
@@ -344,10 +369,8 @@ void main() {
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 300));
       }
-      expect(find.text('Our photos'), findsOneWidget);
-      expect(find.text('2 albums shared between you'), findsOneWidget);
-      expect(find.text('Our story'), findsOneWidget);
-      expect(find.text('First date'), findsOneWidget);
+      expect(find.text('Our photos'), findsNothing);
+      expect(find.text('Our story'), findsNothing);
       expect(find.text('How alike are you?'), findsOneWidget);
       expect(find.text('1 waiting for you'), findsOneWidget);
     });

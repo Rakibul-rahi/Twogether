@@ -12,8 +12,9 @@ import '../../doodle/application/doodle_providers.dart';
 import '../../letters/application/letters_providers.dart';
 import '../../letters/domain/letter.dart';
 import '../../profile/application/profile_providers.dart';
+import 'widgets/memory_cards.dart';
 
-/// The Memories tab: keepsakes between the two of you. Today: Open When letters and doodles.
+/// The Memories tab: the scrapbook of your story. Our Timeline, Photo Albums, Our Letters, Our Doodles.
 class MemoriesScreen extends ConsumerWidget {
   const MemoriesScreen({super.key});
 
@@ -25,11 +26,10 @@ class MemoriesScreen extends ConsumerWidget {
         body: const LockedFeature(
           icon: Icons.auto_stories_outlined,
           title: 'Your memories',
-          description: 'Open When letters and doodles you keep for each other, all in one place.',
+          description: 'Your story, photo albums, letters and doodles, all in one place.',
         ),
       );
     }
-    final theme = Theme.of(context);
     final uid = ref.watch(currentUidProvider);
     final partner = ref.watch(partnerProfileProvider).value?.firstName ?? 'your partner';
     final letters = ref.watch(lettersProvider).value ?? const <Letter>[];
@@ -40,13 +40,17 @@ class MemoriesScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Memories')),
       body: ScreenBody(
         children: [
+          const TimelineCard(),
+          const SizedBox(height: AppSpacing.md),
+          const AlbumsCard(),
+          const SizedBox(height: AppSpacing.md),
           PremiumCard(
             delay: const Duration(milliseconds: 40),
             onTap: () => context.push(Routes.letters),
             semanticLabel: waiting == 0 ? 'Open When letters' : 'Open When letters, $waiting waiting for you',
             child: _Row(
               icon: Icons.mail_outline_rounded,
-              eyebrow: 'Letters',
+              eyebrow: 'Our Letters',
               title: 'Open When',
               text: waiting == 0 ? 'Letters that unlock on a date or when they are needed.' : '$waiting waiting for you',
               highlight: waiting > 0,
@@ -59,16 +63,10 @@ class MemoriesScreen extends ConsumerWidget {
             semanticLabel: 'Doodles',
             child: _Row(
               icon: Icons.draw_outlined,
-              eyebrow: 'Doodles',
+              eyebrow: 'Our Doodles',
               title: 'Little drawings',
               text: hasDoodle ? 'See the latest from $partner, and draw one back.' : 'Draw something for $partner. It shows on their home screen.',
             ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Text(
-            'More is coming here: your story by month, and "on this day".',
-            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-            textAlign: TextAlign.center,
           ),
         ],
       ),
