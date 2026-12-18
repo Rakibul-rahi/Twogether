@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-import '../../../core/config/app_env.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/soft_avatar.dart';
@@ -27,9 +26,9 @@ final keepScreenOnProvider = Provider<Future<void> Function(bool on)>(
   },
 );
 
-/// Whether the call screen shows connection details (dev builds only), and keeps a dropped call on screen so
-/// they can be read.
-final callDiagnosticsVisibleProvider = Provider<bool>((ref) => !appEnv.isProd);
+/// Whether the call screen shows connection details, and keeps a dropped call on screen so they can be read.
+/// Off: the QA that needed them is done. Set to `!appEnv.isProd` to bring them back in dev builds.
+final callDiagnosticsVisibleProvider = Provider<bool>((ref) => false);
 
 /// Whether the screen stays until closed: an error has to be read, and in dev builds so does the connection
 /// detail of a call that dropped.
