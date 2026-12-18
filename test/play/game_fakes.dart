@@ -9,6 +9,20 @@ class FakeGames implements GameRepository {
   final sessions = Live<List<GameSession>>();
   final _picks = <String, Live<GamePick?>>{};
   final events = <String>[];
+
+  /// Makes the next write fail once (a test of the error message).
+  Object? failNext;
+
+  void _maybeFail() {
+    final e = failNext;
+    if (e != null) {
+      failNext = null;
+      throw e;
+    }
+  }
+
+  /// The prompts of the last game created.
+  List<String> lastPromptIds = const [];
   final submitted = <({int round, int value, bool finishing})>[];
 
   /// The written answers sent for free-text games, in order.
@@ -61,6 +75,7 @@ class FakeGames implements GameRepository {
     required List<String> promptIds,
     int? roundCount,
   }) async {
+    lastPromptIds = promptIds;
     events.add('create ${kind.name} ${roundCount ?? promptIds.length}');
     return 'new1';
   }
@@ -79,6 +94,45 @@ class FakeGames implements GameRepository {
     if (text != null) submittedTexts.add(text);
     events.add('pick $sessionId $round');
     onPick?.call(sessionId, round, value ?? -1);
+  }
+
+  @override
+  Future<String> createDate({
+    required String coupleId,
+    required String uid,
+    required String themeId,
+    required int steps,
+  }) async {
+    events.add('date $themeId $steps');
+    return 'date1';
+  }
+
+  @override
+  Future<String> startDateStep({
+    required String coupleId,
+    required String dateId,
+    required int step,
+    required String uid,
+    required GameKind kind,
+    required String packId,
+    required List<String> promptIds,
+    required int roundCount,
+  }) async {
+    events.add(
+      'step $dateId $step ${kind.name} ${promptIds.join(',')} $roundCount',
+    );
+    return 'child$step';
+  }
+
+  @override
+  Future<void> advanceDate({
+    required String coupleId,
+    required String dateId,
+    required int from,
+    required bool finishing,
+  }) async {
+    _maybeFail();
+    events.add('advance $dateId $from${finishing ? ' finish' : ''}');
   }
 
   @override

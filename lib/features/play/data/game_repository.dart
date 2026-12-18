@@ -101,6 +101,73 @@ class GameRepository {
     if (finishing) _backend.notify(coupleId, 'game_done', sessionId);
   }
 
+  /// Starts a date night on [themeId] with [steps] steps; returns its id. The push is best effort.
+  Future<String> createDate({
+    required String coupleId,
+    required String uid,
+    required String themeId,
+    required int steps,
+  }) async {
+    final ref = _db.collection(FirestorePaths.gameSessions(coupleId)).doc();
+    await ref.set({
+      'kind': 'date',
+      'packId': themeId,
+      'promptIds': <String>[],
+      'roundCount': steps,
+      'invitedBy': uid,
+      'progress': <String, int>{},
+      'status': 'open',
+      'step': 0,
+      'children': <String, String>{},
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    _backend.notify(coupleId, 'game', ref.id);
+    return ref.id;
+  }
+
+  /// Starts the game for step [step] of date [dateId] and attaches it to the date, in one write (the rules
+  /// insist). Returns the game's id. No push: the partner sees it on the date screen.
+  Future<String> startDateStep({
+    required String coupleId,
+    required String dateId,
+    required int step,
+    required String uid,
+    required GameKind kind,
+    required String packId,
+    required List<String> promptIds,
+    required int roundCount,
+  }) async {
+    final game = _db.collection(FirestorePaths.gameSessions(coupleId)).doc();
+    final batch = _db.batch();
+    batch.set(game, {
+      'kind': kind.name,
+      'packId': packId,
+      'promptIds': promptIds,
+      'roundCount': roundCount,
+      'invitedBy': uid,
+      'progress': <String, int>{},
+      'status': 'open',
+      'partOf': dateId,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    batch.update(_db.doc(FirestorePaths.gameSession(coupleId, dateId)), {
+      'children.$step': game.id,
+    });
+    await batch.commit();
+    return game.id;
+  }
+
+  /// Moves date [dateId] on from step [from]; the last step also marks the date finished.
+  Future<void> advanceDate({
+    required String coupleId,
+    required String dateId,
+    required int from,
+    required bool finishing,
+  }) => _db.doc(FirestorePaths.gameSession(coupleId, dateId)).update({
+    'step': from + 1,
+    if (finishing) 'finishedAt': FieldValue.serverTimestamp(),
+  });
+
   /// Ends a game early (either of us can).
   Future<void> end({
     required String coupleId,

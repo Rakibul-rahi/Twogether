@@ -44,7 +44,9 @@ final triviaCatalogProvider = Provider<Map<String, TriviaPrompt>>(
 );
 
 final sentenceCatalogProvider = Provider<Map<String, SentencePrompt>>(
-  (ref) => {for (final p in sentencePrompts) p.id: p},
+  (ref) => {
+    for (final p in [...sentencePrompts, ...sentenceExtraPrompts]) p.id: p,
+  },
 );
 
 /// The rounds of [session] as the screens show them, or null when this version of the app can't show it
@@ -126,7 +128,7 @@ final gameContentProvider = Provider.family<List<GameRound>?, GameSession>((
         );
       }
       return rounds;
-    case GameKind.draw || GameKind.unknown:
+    case GameKind.draw || GameKind.date || GameKind.unknown:
       // Draw & Guess has its own screens and no fixed prompts.
       return null;
   }
@@ -248,7 +250,8 @@ class GameHub {
         finished = <GameSession>[],
         over = <GameSession>[];
     for (final s in all) {
-      if (s.kind == GameKind.unknown) continue;
+      // Games played inside a date night are shown on the date, not here.
+      if (s.kind == GameKind.unknown || s.partOf != null) continue;
       switch (phaseFor(s, uid, now)) {
         case GamePhase.yourTurn:
           turn.add(s);
@@ -311,13 +314,15 @@ class GameActions {
       ),
       GameKind.sentence => (
         sentencePackId,
-        _ref.read(sentenceCatalogProvider).keys.toList(),
+        // the regular pack only: the date-night closers are never picked at random
+        [for (final p in sentencePrompts) p.id],
       ),
       GameKind.trivia => (
         triviaPackId,
         _ref.read(triviaCatalogProvider).keys.toList(),
       ),
       GameKind.draw => (drawPackId, const <String>[]),
+      GameKind.date => throw StateError('A date night starts from its theme'),
       GameKind.unknown => throw StateError('Unknown game'),
     };
     return _ref

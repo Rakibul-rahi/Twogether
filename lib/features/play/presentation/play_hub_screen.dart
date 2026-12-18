@@ -15,6 +15,7 @@ import '../../quiz/presentation/widgets/quiz_cards.dart';
 import '../../quiz/presentation/widgets/quiz_status_chip.dart';
 import '../application/game_providers.dart';
 import '../domain/game_session.dart';
+import 'date_screen.dart';
 
 /// Together Mode: pick a game to play with your partner, and see the ones in progress.
 class PlayHubScreen extends ConsumerStatefulWidget {
@@ -55,6 +56,37 @@ class _PlayHubScreenState extends ConsumerState<PlayHubScreen> {
         'Play together. Every answer stays hidden until you have both picked.',
         style: theme.textTheme.bodyMedium?.copyWith(
           color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      const _Heading('Date night'),
+      PremiumCard(
+        delay: const Duration(milliseconds: 40),
+        onTap: () => showDateThemePicker(context),
+        semanticLabel: 'Plan a Virtual Date Night with $partner',
+        child: Row(
+          children: [
+            Icon(Icons.nightlife_rounded, color: theme.colorScheme.primary),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(GameKind.date.title, style: theme.textTheme.titleMedium),
+                  Text(
+                    GameKind.date.blurb,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ],
         ),
       ),
       const SizedBox(height: AppSpacing.md),
@@ -214,6 +246,7 @@ IconData _icon(GameKind kind) => switch (kind) {
   GameKind.sentence => Icons.edit_note_rounded,
   GameKind.trivia => Icons.psychology_alt_rounded,
   GameKind.draw => Icons.brush_rounded,
+  GameKind.date => Icons.nightlife_rounded,
   GameKind.unknown => Icons.sports_esports_rounded,
 };
 

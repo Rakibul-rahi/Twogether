@@ -122,6 +122,7 @@ List<GameSession> openGameInvitesFor(
   for (final s in sessions)
     if (s.invitedBy != uid &&
         s.kind != GameKind.unknown &&
+        s.partOf == null &&
         s.doneBy(uid) == 0 &&
         phaseFor(s, uid, now) == GamePhase.yourTurn)
       s,

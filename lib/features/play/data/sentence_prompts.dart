@@ -4,6 +4,11 @@ import '../domain/sentence_prompt.dart';
 /// reorder or reuse one. New prompts get new ids (or a new pack).
 const sentencePackId = 'sentence_v1';
 
+/// Starters used only by date nights (never picked at random for a Finish My Sentence game).
+const sentenceExtraPrompts = <SentencePrompt>[
+  SentencePrompt(id: 'x01', text: 'One thing I loved tonight was…'),
+];
+
 const sentencePrompts = <SentencePrompt>[
   SentencePrompt(id: 's01', text: 'My favorite thing about you is…'),
   SentencePrompt(id: 's02', text: 'The first thing I noticed about you was…'),
