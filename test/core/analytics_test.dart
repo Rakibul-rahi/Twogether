@@ -38,6 +38,7 @@ void main() {
       ..gameStarted(kind: 'likely')
       ..gameStarted(kind: 'sentence')
       ..gameStarted(kind: 'trivia')
+      ..gameStarted(kind: 'draw')
       ..gameCompleted(kind: 'wyr')
       ..gameAbandoned(kind: 'wyr')
       ..messageSent(kind: 'photo')
@@ -69,6 +70,7 @@ void main() {
       ev('game_started', {'kind': 'likely'}),
       ev('game_started', {'kind': 'sentence'}),
       ev('game_started', {'kind': 'trivia'}),
+      ev('game_started', {'kind': 'draw'}),
       ev('game_completed', {'kind': 'wyr'}),
       ev('game_abandoned', {'kind': 'wyr'}),
       ev('message_sent', {'kind': 'photo'}),
@@ -100,7 +102,7 @@ void main() {
       ..letterSent(unlockType: 'mood')
       ..gameCompleted(kind: 'wyr');
     const allowedKeys = {'kind', 'method', 'firebase_screen', 'firebase_screen_class', 'has_message', 'had_message', 'type', 'has_caption', 'unlock_type'};
-    const allowedStrings = {'wyr', 'likely', 'sentence', 'trivia', 'email', 'Flutter', 'home', 'other', 'photo', 'video', 'mood', 'date'};
+    const allowedStrings = {'wyr', 'likely', 'sentence', 'trivia', 'draw', 'email', 'Flutter', 'home', 'other', 'photo', 'video', 'mood', 'date'};
     for (final (_, params) in events) {
       for (final MapEntry(:key, :value) in (params ?? {}).entries) {
         expect(allowedKeys, contains(key));

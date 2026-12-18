@@ -16,6 +16,8 @@ import '../application/game_providers.dart';
 import '../domain/game_logic.dart';
 import '../domain/game_session.dart';
 import '../domain/game_round.dart';
+import 'draw_screen.dart';
+import 'widgets/game_notice.dart';
 
 /// Playing one Would You Rather game: pick a side each round, see the reveal when you have both picked,
 /// then the results. All state lives in Firestore, so leaving and coming back picks up where you were.
@@ -108,7 +110,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     return session.when(
       loading: () => scaffold(const Center(child: CircularProgressIndicator())),
       error: (e, _) => scaffold(
-        _Notice(
+        GameNotice(
           icon: Icons.cloud_off_rounded,
           title: "Couldn't open the game",
           text: friendlyError(e, action: 'open this game'),
@@ -122,7 +124,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       data: (s) {
         if (s == null || uid == null) {
           return scaffold(
-            _Notice(
+            GameNotice(
               icon: Icons.undo_rounded,
               title: 'This game was withdrawn',
               text: 'The invite is no longer there.',
@@ -134,11 +136,20 @@ class _GameScreenState extends ConsumerState<GameScreen> {
             ),
           );
         }
-        final prompts = ref.watch(gameContentProvider(s));
         Widget titled(Widget body) => scaffold(body, title: s.kind.title);
+        if (s.kind == GameKind.draw) {
+          return titled(
+            DrawGameView(
+              session: s,
+              onAgain: () => _again(s.kind),
+              onEnd: () => _end(s),
+            ),
+          );
+        }
+        final prompts = ref.watch(gameContentProvider(s));
         if (prompts == null) {
           return titled(
-            _Notice(
+            GameNotice(
               icon: Icons.system_update_rounded,
               title: 'Update to open this game',
               text: "This game isn't available in this version of the app yet.",
@@ -186,7 +197,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         if (s.doneBy(uid) < s.roundCount) {
           // Over (expired or ended) before I finished.
           return titled(
-            _Notice(
+            GameNotice(
               icon: Icons.schedule_rounded,
               title: phase == GamePhase.expired
                   ? 'This game expired'
@@ -211,52 +222,6 @@ class _GameScreenState extends ConsumerState<GameScreen> {
           ),
         );
       },
-    );
-  }
-}
-
-class _Notice extends StatelessWidget {
-  const _Notice({
-    required this.icon,
-    required this.title,
-    required this.text,
-    required this.action,
-  });
-
-  final IconData icon;
-  final String title;
-  final String text;
-  final Widget action;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 40, color: theme.colorScheme.primary),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              title,
-              style: theme.textTheme.headlineSmall,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            action,
-          ],
-        ),
-      ),
     );
   }
 }
@@ -569,7 +534,7 @@ class _ResultsView extends ConsumerWidget {
     final rounds = ref.watch(gameRoundsProvider(session.id));
 
     if (rounds.hasError && !rounds.hasValue) {
-      return _Notice(
+      return GameNotice(
         icon: Icons.cloud_off_rounded,
         title: "Couldn't load the results",
         text: friendlyError(rounds.error!, action: 'load the results'),

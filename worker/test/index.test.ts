@@ -178,6 +178,9 @@ describe("POST /notify", () => {
     backend.set("couples/c1/gameSessions/g6", game({ kind: "trivia" }));
     expect((await send("game", "g6")).status).toBe(200);
     expect(backend.pushes().at(-1)!.notification).toEqual({ title: "Alice wants to play", body: "Couple Trivia" });
+    backend.set("couples/c1/gameSessions/g7", game({ kind: "draw" }));
+    expect((await send("game", "g7")).status).toBe(200);
+    expect(backend.pushes().at(-1)!.notification).toEqual({ title: "Alice wants to play", body: "Draw & Guess" });
     expect((await send("game", "g1", "bob")).status).toBe(403); // bob did not start it
     expect((await send("game", "ghost")).status).toBe(403);
     expect((await send("game", undefined)).status).toBe(400);
@@ -185,7 +188,7 @@ describe("POST /notify", () => {
     expect((await send("game", "g2")).status).toBe(403); // an old invite cannot be replayed
     backend.set("couples/c1/gameSessions/g3", game({ status: "ended" }));
     expect((await send("game", "g3")).status).toBe(403);
-    expect(backend.pushes()).toHaveLength(4);
+    expect(backend.pushes()).toHaveLength(5);
   });
 
   it("game_done: tells the partner it is their turn, or that results are ready, and needs you to have finished", async () => {

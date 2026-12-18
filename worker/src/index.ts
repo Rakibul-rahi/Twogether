@@ -416,5 +416,6 @@ function gameTitle(kind: unknown): string {
   if (kind === "likely") return "Who Is More Likely To";
   if (kind === "sentence") return "Finish My Sentence";
   if (kind === "trivia") return "Couple Trivia";
+  if (kind === "draw") return "Draw & Guess";
   return "A game for the two of you";
 }
