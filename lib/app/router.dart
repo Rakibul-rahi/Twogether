@@ -13,6 +13,10 @@ import '../features/doodle/presentation/doodles_screen.dart';
 import '../features/memories/presentation/memories_screen.dart';
 import '../features/onboarding/application/onboarding_providers.dart';
 import '../features/onboarding/presentation/onboarding_screen.dart';
+import '../features/bucket/presentation/bucket_list_screen.dart';
+import '../features/play/presentation/game_screen.dart';
+import '../features/wrapped/presentation/wrapped_screen.dart';
+import '../features/play/presentation/play_hub_screen.dart';
 import '../features/quiz/presentation/quiz_hub_screen.dart';
 import '../features/quiz/presentation/quiz_play_screen.dart';
 import '../features/quiz/presentation/quiz_result_screen.dart';
@@ -48,6 +52,10 @@ abstract final class Routes {
   static const doodle = '/doodle';
   static const doodles = '/memories/doodles';
   static const quizzes = '/quizzes';
+  static const play = '/play';
+  static const bucket = '/bucket';
+  static const wrapped = '/wrapped';
+  static String playGame(String id) => '/play/$id';
   static const call = '/call';
   static String quizPlay(String id) => '/quizzes/play/$id';
   static String quizResult(String id) => '/quizzes/result/$id';
@@ -132,6 +140,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           (loc.startsWith('${Routes.memories}/') ||
               loc.startsWith(Routes.albums) ||
               loc.startsWith(Routes.quizzes) ||
+              loc.startsWith(Routes.play) ||
+              loc == Routes.bucket ||
+              loc == Routes.wrapped ||
               loc == Routes.call ||
               loc == Routes.timeline ||
               loc == Routes.doodle)) {
@@ -187,6 +198,25 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'result/:id',
             builder: (_, state) =>
                 QuizResultScreen(sessionId: state.pathParameters['id']!),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: Routes.wrapped,
+        builder: (_, _) => const WrappedScreen(),
+      ),
+      GoRoute(
+        path: Routes.bucket,
+        builder: (_, _) => const BucketListScreen(),
+      ),
+      GoRoute(
+        path: Routes.play,
+        builder: (_, _) => const PlayHubScreen(),
+        routes: [
+          GoRoute(
+            path: ':id',
+            builder: (_, state) =>
+                GameScreen(sessionId: state.pathParameters['id']!),
           ),
         ],
       ),

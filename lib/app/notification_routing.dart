@@ -29,6 +29,9 @@ String? routeForNotification(Map<String, dynamic> data) {
       return Routes.chat;
     case 'question':
       return Routes.together;
+    case 'game':
+      final game = id('sessionId');
+      return game.isEmpty ? Routes.play : Routes.playGame(game);
     case 'quiz':
       final session = id('sessionId');
       return session.isEmpty ? Routes.quizzes : Routes.quizResult(session);

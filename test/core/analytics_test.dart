@@ -34,6 +34,16 @@ void main() {
       ..quizInvited()
       ..quizAnswered()
       ..quizReminded()
+      ..gameStarted(kind: 'wyr')
+      ..gameStarted(kind: 'likely')
+      ..gameStarted(kind: 'sentence')
+      ..gameStarted(kind: 'trivia')
+      ..gameStarted(kind: 'draw')
+      ..bucketItemAdded(category: 'food')
+      ..bucketItemDone()
+      ..wrappedViewed()
+      ..gameCompleted(kind: 'wyr')
+      ..gameAbandoned(kind: 'wyr')
       ..messageSent(kind: 'photo')
       ..messageUnsent()
       ..chatMuted(muted: true)
@@ -59,6 +69,16 @@ void main() {
       ev('quiz_invited'),
       ev('quiz_answered'),
       ev('quiz_reminded'),
+      ev('game_started', {'kind': 'wyr'}),
+      ev('game_started', {'kind': 'likely'}),
+      ev('game_started', {'kind': 'sentence'}),
+      ev('game_started', {'kind': 'trivia'}),
+      ev('game_started', {'kind': 'draw'}),
+      ev('bucket_item_added', {'category': 'food'}),
+      ev('bucket_item_done'),
+      ev('wrapped_viewed'),
+      ev('game_completed', {'kind': 'wyr'}),
+      ev('game_abandoned', {'kind': 'wyr'}),
       ev('message_sent', {'kind': 'photo'}),
       ev('message_unsent'),
       ev('chat_muted', {'muted': 1}),
@@ -71,9 +91,13 @@ void main() {
     // Try to smuggle personal text through every string parameter.
     analytics
       ..momentShared(type: 'Alice at home <alice@example.com>', hasCaption: false)
-      ..letterSent(unlockType: 'Open when you miss me, love Bob');
+      ..letterSent(unlockType: 'Open when you miss me, love Bob')
+      ..gameStarted(kind: 'Would You Rather with Bob')
+      ..bucketItemAdded(category: 'Dinner at Alice\'s');
     expect(events[0].$2, {'type': 'other', 'has_caption': 0});
     expect(events[1].$2, {'unlock_type': 'other'});
+    expect(events[2].$2, {'kind': 'other'});
+    expect(events[3].$2, {'category': 'other'});
 
     // Every parameter name and value across all events is on the allowlist.
     analytics
@@ -83,9 +107,11 @@ void main() {
       ..pairCodeCreated(hasMessage: true)
       ..pairingCompleted(hadMessage: true)
       ..momentShared(type: 'photo', hasCaption: true)
-      ..letterSent(unlockType: 'mood');
-    const allowedKeys = {'method', 'firebase_screen', 'firebase_screen_class', 'has_message', 'had_message', 'type', 'has_caption', 'unlock_type'};
-    const allowedStrings = {'email', 'Flutter', 'home', 'other', 'photo', 'video', 'mood', 'date'};
+      ..letterSent(unlockType: 'mood')
+      ..gameCompleted(kind: 'wyr')
+      ..bucketItemAdded(category: 'dreams');
+    const allowedKeys = {'category', 'kind', 'method', 'firebase_screen', 'firebase_screen_class', 'has_message', 'had_message', 'type', 'has_caption', 'unlock_type'};
+    const allowedStrings = {'dreams', 'wyr', 'likely', 'sentence', 'trivia', 'draw', 'email', 'Flutter', 'home', 'other', 'photo', 'video', 'mood', 'date'};
     for (final (_, params) in events) {
       for (final MapEntry(:key, :value) in (params ?? {}).entries) {
         expect(allowedKeys, contains(key));

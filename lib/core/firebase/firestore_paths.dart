@@ -21,6 +21,7 @@ abstract final class FirestorePaths {
   static String letters(String coupleId) => 'couples/$coupleId/letters';
   static String letterContent(String coupleId, String letterId) =>
       'couples/$coupleId/letterContents/$letterId';
+  static String questions(String coupleId) => 'couples/$coupleId/questions';
   static String question(String coupleId, String dateKey) =>
       'couples/$coupleId/questions/$dateKey';
   static String answer(String coupleId, String dateKey, String uid) =>
@@ -47,6 +48,33 @@ abstract final class FirestorePaths {
       'couples/$coupleId/quizSessions/$sessionId';
   static String quizAnswers(String coupleId, String sessionId, String uid) =>
       'couples/$coupleId/quizSessions/$sessionId/answers/$uid';
+
+  /// Together Mode games: one session per game, with one pick per person per round.
+  static String gameSessions(String coupleId) =>
+      'couples/$coupleId/gameSessions';
+  static String gameSession(String coupleId, String sessionId) =>
+      'couples/$coupleId/gameSessions/$sessionId';
+  static String gamePick(
+    String coupleId,
+    String sessionId,
+    int round,
+    String uid,
+  ) => 'couples/$coupleId/gameSessions/$sessionId/picks/${round}_$uid';
+
+  /// Shared bucket list: things to do together.
+  static String bucketItems(String coupleId) => 'couples/$coupleId/bucketItems';
+
+  /// Draw & Guess: the rounds of a live game, each with its drawing, guesses and secret word.
+  static String gameRounds(String coupleId, String sessionId) =>
+      'couples/$coupleId/gameSessions/$sessionId/rounds';
+  static String gameRound(String coupleId, String sessionId, int round) =>
+      'couples/$coupleId/gameSessions/$sessionId/rounds/$round';
+  static String gameRoundWord(String coupleId, String sessionId, int round) =>
+      'couples/$coupleId/gameSessions/$sessionId/rounds/$round/secret/word';
+  static String gameStrokes(String coupleId, String sessionId, int round) =>
+      'couples/$coupleId/gameSessions/$sessionId/rounds/$round/strokes';
+  static String gameGuesses(String coupleId, String sessionId, int round) =>
+      'couples/$coupleId/gameSessions/$sessionId/rounds/$round/guesses';
 
   /// Quizzes published for every couple (read-only for the app; written from the console).
   static const quizzes = 'quizzes';

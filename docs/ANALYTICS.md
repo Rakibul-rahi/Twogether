@@ -31,6 +31,12 @@ Firebase Analytics, privacy first. Code: `lib/core/analytics/analytics.dart`. Te
 | `quiz_invited` | – | A couple quiz was sent to the partner (quiz id and title are never sent) |
 | `quiz_answered` | – | I finished and sent my answers to a couple quiz |
 | `quiz_reminded` | – | I sent my partner a reminder about a quiz |
+| `bucket_item_added` | `category` (`places`, `food`, `experiences`, `dreams`, else `other`) | I added something to the shared bucket list (its words and photos are never sent) |
+| `bucket_item_done` | – | I ticked something off the bucket list |
+| `wrapped_viewed` | – | I opened Weekly Wrapped (none of its numbers are sent) |
+| `game_started` | `kind` (`wyr`, `likely`, `sentence`, `trivia`, `draw`, else `other`) | I started a Together Mode game (the prompts are never sent) |
+| `game_completed` | `kind` | I answered the last round of a game (my partner may not have finished); for Draw & Guess, the game finished |
+| `game_abandoned` | `kind` | I ended a game early |
 | `message_sent` | `kind` ∈ `text`,`photo` | a chat message was confirmed by the server (never its content) |
 | `message_unsent` | – | I unsent one of my chat messages |
 | `chat_muted` | `muted` 0/1 | I muted (1) or unmuted (0) chat notifications |

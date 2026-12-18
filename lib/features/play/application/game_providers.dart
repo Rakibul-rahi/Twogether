@@ -1,0 +1,369 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/backend/backend_client.dart';
+import '../../../core/firebase/firebase_providers.dart';
+import '../../../core/utils/clock.dart';
+import '../../couple/application/couple_providers.dart';
+import '../../profile/application/profile_providers.dart';
+import '../data/game_repository.dart';
+import '../data/likely_prompts.dart';
+import '../data/sentence_prompts.dart';
+import '../data/trivia_prompts.dart';
+import '../data/wyr_prompts.dart';
+import '../domain/draw_logic.dart';
+import '../domain/game_logic.dart';
+import '../domain/game_session.dart';
+import '../domain/game_round.dart';
+import '../domain/likely_prompt.dart';
+import '../domain/sentence_prompt.dart';
+import '../domain/trivia_prompt.dart';
+import '../domain/wyr_prompt.dart';
+
+/// The pack id stored with a Draw & Guess game (it has no prompt packs: the words are secret).
+const drawPackId = 'draw_v1';
+
+/// Rounds in one game.
+const gameRounds = 10;
+
+final gameRepositoryProvider = Provider<GameRepository>(
+  (ref) =>
+      GameRepository(ref.watch(firestoreProvider), ref.watch(backendProvider)),
+);
+
+/// The prompts the app knows, by id (seams so tests can use their own).
+final wyrCatalogProvider = Provider<Map<String, WyrPrompt>>(
+  (ref) => {for (final p in wyrPrompts) p.id: p},
+);
+
+final likelyCatalogProvider = Provider<Map<String, LikelyPrompt>>(
+  (ref) => {for (final p in likelyPrompts) p.id: p},
+);
+
+final triviaCatalogProvider = Provider<Map<String, TriviaPrompt>>(
+  (ref) => {for (final p in triviaPrompts) p.id: p},
+);
+
+final sentenceCatalogProvider = Provider<Map<String, SentencePrompt>>(
+  (ref) => {for (final p in sentencePrompts) p.id: p},
+);
+
+/// The rounds of [session] as the screens show them, or null when this version of the app can't show it
+/// (a kind or prompt it doesn't know). For Who Is More Likely To, option 0 is whoever started the game and
+/// option 1 the other person, so both phones read a pick the same way.
+final gameContentProvider = Provider.family<List<GameRound>?, GameSession>((
+  ref,
+  session,
+) {
+  final uid = ref.watch(currentUidProvider);
+  final partner = ref.watch(
+    partnerProfileProvider.select((p) => p.value?.firstName),
+  );
+  switch (session.kind) {
+    case GameKind.wyr:
+      final catalog = ref.watch(wyrCatalogProvider);
+      final rounds = <GameRound>[];
+      for (final id in session.promptIds) {
+        final p = catalog[id];
+        if (p == null) return null;
+        rounds.add(
+          GameRound(question: 'Would you rather…', options: [p.a, p.b]),
+        );
+      }
+      return rounds;
+    case GameKind.likely:
+      final catalog = ref.watch(likelyCatalogProvider);
+      final mine = session.invitedBy == uid;
+      final inviter = mine ? 'You' : (partner ?? 'Your partner');
+      final other = mine ? (partner ?? 'Your partner') : 'You';
+      final rounds = <GameRound>[];
+      for (final id in session.promptIds) {
+        final p = catalog[id];
+        if (p == null) return null;
+        rounds.add(
+          GameRound(
+            question: 'Who is more likely to…',
+            detail: p.text,
+            options: [inviter, other],
+            nameOptions: true,
+          ),
+        );
+      }
+      return rounds;
+    case GameKind.sentence:
+      final catalog = ref.watch(sentenceCatalogProvider);
+      final rounds = <GameRound>[];
+      for (final id in session.promptIds) {
+        final p = catalog[id];
+        if (p == null) return null;
+        rounds.add(
+          GameRound.text(question: 'Finish the sentence…', detail: p.text),
+        );
+      }
+      return rounds;
+    case GameKind.trivia:
+      if (uid == null) return null;
+      final catalog = ref.watch(triviaCatalogProvider);
+      final name = partner ?? 'Your partner';
+      final rounds = <GameRound>[];
+      for (final (r, id) in session.promptIds.indexed) {
+        final p = catalog[id];
+        if (p == null) return null;
+        // The subject answers about themselves; the other one guesses.
+        final aboutMe = roundIsAboutMe(session, r, uid);
+        final question = aboutMe
+            ? "What's your ${p.topic}?"
+            : "What's $name's ${p.topic}?";
+        rounds.add(
+          GameRound(
+            question: question,
+            options: p.options,
+            headline: question,
+            myLabel: aboutMe ? 'Your answer' : 'Your guess',
+            theirLabel: aboutMe ? "$name's guess" : "$name's answer",
+            matchedText: aboutMe ? '$name knew it!' : 'You knew it!',
+            missedText: aboutMe ? "$name didn't guess it" : 'Not quite',
+          ),
+        );
+      }
+      return rounds;
+    case GameKind.draw || GameKind.unknown:
+      // Draw & Guess has its own screens and no fixed prompts.
+      return null;
+  }
+});
+
+/// All of the couple's games, newest first.
+final gameSessionsProvider = StreamProvider<List<GameSession>>((ref) {
+  final coupleId = ref.watch(currentCoupleIdProvider);
+  if (coupleId == null) return Stream.value(const []);
+  return ref.watch(gameRepositoryProvider).watchSessions(coupleId);
+});
+
+/// One game, live (null if it was withdrawn).
+final gameSessionProvider = StreamProvider.family<GameSession?, String>((
+  ref,
+  sessionId,
+) {
+  final coupleId = ref.watch(currentCoupleIdProvider);
+  if (coupleId == null) return Stream.value(null);
+  return ref.watch(gameRepositoryProvider).watchSession(coupleId, sessionId);
+});
+
+/// Whose pick, in which round, of which game.
+typedef PickKey = ({String sessionId, int round, bool mine});
+
+/// One pick. Only subscribes to my partner's once I have answered that round (earlier the rules would
+/// reject the read).
+final gamePickProvider = StreamProvider.family<GamePick?, PickKey>((ref, key) {
+  final coupleId = ref.watch(currentCoupleIdProvider);
+  final uid = ref.watch(currentUidProvider);
+  final partner = ref.watch(partnerIdProvider);
+  final owner = key.mine ? uid : partner;
+  if (coupleId == null || uid == null || owner == null) {
+    return Stream.value(null);
+  }
+  if (!key.mine) {
+    // Only my own counter matters here, so the stream isn't rebuilt when the partner's moves.
+    final myDone = ref.watch(
+      gameSessionProvider(key.sessionId)
+          .select((s) => s.value?.doneBy(uid) ?? 0),
+    );
+    if (myDone <= key.round) return Stream.value(null);
+  }
+  return ref
+      .watch(gameRepositoryProvider)
+      .watchPick(coupleId, key.sessionId, key.round, owner);
+});
+
+/// Both sets of picks for a game, round by round. Loading until every subscribed pick has arrived.
+final gameRoundsProvider =
+    Provider.family<AsyncValue<List<RoundPicks>>, String>((ref, sessionId) {
+      final session = ref.watch(gameSessionProvider(sessionId)).value;
+      if (session == null) return const AsyncLoading();
+      final rounds = <RoundPicks>[];
+      for (var r = 0; r < session.roundCount; r++) {
+        final mine = ref.watch(
+          gamePickProvider((sessionId: sessionId, round: r, mine: true)),
+        );
+        final theirs = ref.watch(
+          gamePickProvider((sessionId: sessionId, round: r, mine: false)),
+        );
+        if (mine.hasError) {
+          return AsyncError(mine.error!, mine.stackTrace ?? StackTrace.empty);
+        }
+        if (theirs.hasError) {
+          return AsyncError(
+            theirs.error!,
+            theirs.stackTrace ?? StackTrace.empty,
+          );
+        }
+        if (mine.isLoading || theirs.isLoading) return const AsyncLoading();
+        rounds.add(
+          RoundPicks(
+            round: r,
+            mine: mine.value?.value,
+            theirs: theirs.value?.value,
+            mineText: mine.value?.text,
+            theirsText: theirs.value?.text,
+          ),
+        );
+      }
+      return AsyncData(rounds);
+    });
+
+/// Game invites from my partner that I haven't started, for the in-app banner and the hub.
+final incomingGameInvitesProvider = Provider<List<GameSession>>((ref) {
+  final uid = ref.watch(currentUidProvider);
+  if (uid == null) return const [];
+  final now = ref.watch(clockProvider).value ?? DateTime.now();
+  return openGameInvitesFor(
+    uid,
+    ref.watch(gameSessionsProvider).value ?? const [],
+    now,
+  );
+});
+
+/// The hub's sections.
+class GameHub {
+  const GameHub({
+    required this.yourTurn,
+    required this.waiting,
+    required this.finished,
+    required this.over,
+  });
+
+  final List<GameSession> yourTurn;
+  final List<GameSession> waiting;
+  final List<GameSession> finished;
+
+  /// Ended early or expired.
+  final List<GameSession> over;
+
+  factory GameHub.from(String? uid, List<GameSession> all, DateTime now) {
+    if (uid == null) {
+      return const GameHub(yourTurn: [], waiting: [], finished: [], over: []);
+    }
+    final turn = <GameSession>[],
+        waiting = <GameSession>[],
+        finished = <GameSession>[],
+        over = <GameSession>[];
+    for (final s in all) {
+      if (s.kind == GameKind.unknown) continue;
+      switch (phaseFor(s, uid, now)) {
+        case GamePhase.yourTurn:
+          turn.add(s);
+        case GamePhase.waitingForPartner:
+          waiting.add(s);
+        case GamePhase.finished:
+          finished.add(s);
+        case GamePhase.ended || GamePhase.expired:
+          over.add(s);
+      }
+    }
+    return GameHub(
+      yourTurn: turn,
+      waiting: waiting,
+      finished: finished,
+      over: over,
+    );
+  }
+
+  bool get isEmpty =>
+      yourTurn.isEmpty && waiting.isEmpty && finished.isEmpty && over.isEmpty;
+}
+
+final gameHubProvider = Provider<GameHub>((ref) {
+  final now = ref.watch(clockProvider).value ?? DateTime.now();
+  return GameHub.from(
+    ref.watch(currentUidProvider),
+    ref.watch(gameSessionsProvider).value ?? const [],
+    now,
+  );
+});
+
+/// Starts and manages games. Methods throw on failure (screens wrap calls in `guarded`).
+class GameActions {
+  GameActions(this._ref);
+
+  final Ref _ref;
+
+  (String, String) _who() {
+    final coupleId = _ref.read(currentCoupleIdProvider);
+    final uid = _ref.read(currentUidProvider);
+    if (coupleId == null || uid == null) throw StateError('Not paired');
+    return (coupleId, uid);
+  }
+
+  /// Starts a game of [kind]: [gameRounds] prompts, avoiding ones from the couple's recent games of it.
+  Future<String> start(GameKind kind) {
+    final (coupleId, uid) = _who();
+    final recent = {
+      for (final s
+          in (_ref.read(gameSessionsProvider).value ?? const <GameSession>[])
+              .take(8))
+        if (s.kind == kind) ...s.promptIds,
+    };
+    final (packId, allIds) = switch (kind) {
+      GameKind.wyr => (wyrPackId, _ref.read(wyrCatalogProvider).keys.toList()),
+      GameKind.likely => (
+        likelyPackId,
+        _ref.read(likelyCatalogProvider).keys.toList(),
+      ),
+      GameKind.sentence => (
+        sentencePackId,
+        _ref.read(sentenceCatalogProvider).keys.toList(),
+      ),
+      GameKind.trivia => (
+        triviaPackId,
+        _ref.read(triviaCatalogProvider).keys.toList(),
+      ),
+      GameKind.draw => (drawPackId, const <String>[]),
+      GameKind.unknown => throw StateError('Unknown game'),
+    };
+    return _ref
+        .read(gameRepositoryProvider)
+        .createSession(
+          coupleId: coupleId,
+          uid: uid,
+          kind: kind,
+          packId: packId,
+          promptIds: kind == GameKind.draw
+              ? const []
+              : pickPrompts(allIds, gameRounds, recent: recent),
+          roundCount: kind == GameKind.draw ? drawRounds : null,
+        );
+  }
+
+  /// Saves my answer for the round I'm on: [value] for a choice game, [text] for a free-text game.
+  Future<void> pick(GameSession session, {int? value, String? text}) {
+    final (coupleId, uid) = _who();
+    final round = session.doneBy(uid);
+    return _ref
+        .read(gameRepositoryProvider)
+        .submitPick(
+          coupleId: coupleId,
+          sessionId: session.id,
+          uid: uid,
+          round: round,
+          value: value,
+          text: text,
+          finishing: round + 1 >= session.roundCount,
+        );
+  }
+
+  Future<void> end(String sessionId) {
+    final (coupleId, uid) = _who();
+    return _ref
+        .read(gameRepositoryProvider)
+        .end(coupleId: coupleId, sessionId: sessionId, uid: uid);
+  }
+
+  Future<void> cancel(String sessionId) {
+    final (coupleId, _) = _who();
+    return _ref
+        .read(gameRepositoryProvider)
+        .cancel(coupleId: coupleId, sessionId: sessionId);
+  }
+}
+
+final gameActionsProvider = Provider<GameActions>(GameActions.new);

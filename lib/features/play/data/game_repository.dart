@@ -1,0 +1,118 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../../../core/backend/backend_client.dart';
+import '../../../core/firebase/firestore_paths.dart';
+import '../../../core/firebase/timestamp_converter.dart';
+import '../domain/game_session.dart';
+
+/// Together Mode games in Firestore. The rules reveal a round only once you have answered it, keep picks
+/// final, and check the progress counters (see `gameSessions` in firestore.rules).
+class GameRepository {
+  GameRepository(this._db, this._backend);
+
+  final FirebaseFirestore _db;
+  final BackendClient _backend;
+
+  /// Newest first; the app shows the latest 30. Sessions from newer app versions come through as
+  /// [GameKind.unknown]; bad documents are skipped instead of breaking the list.
+  Stream<List<GameSession>> watchSessions(String coupleId) => _db
+      .collection(FirestorePaths.gameSessions(coupleId))
+      .orderBy('createdAt', descending: true)
+      .limit(30)
+      .snapshots()
+      .map((s) {
+        final out = <GameSession>[];
+        for (final d in s.docs) {
+          try {
+            out.add(GameSession.fromJson(d.dataWithId()));
+          } catch (_) {}
+        }
+        return out;
+      });
+
+  Stream<GameSession?> watchSession(String coupleId, String sessionId) => _db
+      .doc(FirestorePaths.gameSession(coupleId, sessionId))
+      .snapshots()
+      .map((s) => s.exists ? GameSession.fromJson(s.dataWithId()) : null);
+
+  /// One person's pick for one round (null until made; your partner's is unreadable until you picked it too).
+  Stream<GamePick?> watchPick(
+    String coupleId,
+    String sessionId,
+    int round,
+    String uid,
+  ) => _db
+      .doc(FirestorePaths.gamePick(coupleId, sessionId, round, uid))
+      .snapshots()
+      .map((s) => s.exists ? GamePick.fromJson(s.dataWithId()) : null);
+
+  /// Starts a game with the partner; returns the session id. The push is best effort.
+  Future<String> createSession({
+    required String coupleId,
+    required String uid,
+    required GameKind kind,
+    required String packId,
+    required List<String> promptIds,
+
+    /// Defaults to one round per prompt; Draw & Guess has no prompts (its words are secret).
+    int? roundCount,
+  }) async {
+    final ref = _db.collection(FirestorePaths.gameSessions(coupleId)).doc();
+    await ref.set({
+      'kind': kind.name,
+      'packId': packId,
+      'promptIds': promptIds,
+      'roundCount': roundCount ?? promptIds.length,
+      'invitedBy': uid,
+      'progress': <String, int>{},
+      'status': 'open',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    _backend.notify(coupleId, 'game', ref.id);
+    return ref.id;
+  }
+
+  /// Saves my pick for [round] and moves my counter up, in one write. Give [value] (the option position)
+  /// for a choice game, or [text] for a free-text game.
+  /// [finishing] marks the last round, which tells the partner.
+  Future<void> submitPick({
+    required String coupleId,
+    required String sessionId,
+    required String uid,
+    required int round,
+    int? value,
+    String? text,
+    required bool finishing,
+  }) async {
+    assert((value == null) != (text == null), 'Give a value or a text');
+    final batch = _db.batch();
+    batch.update(_db.doc(FirestorePaths.gameSession(coupleId, sessionId)), {
+      'progress.$uid': round + 1,
+    });
+    batch.set(
+      _db.doc(FirestorePaths.gamePick(coupleId, sessionId, round, uid)),
+      {
+        'value': ?value,
+        'text': ?text,
+        'createdAt': FieldValue.serverTimestamp(),
+      },
+    );
+    await batch.commit();
+    if (finishing) _backend.notify(coupleId, 'game_done', sessionId);
+  }
+
+  /// Ends a game early (either of us can).
+  Future<void> end({
+    required String coupleId,
+    required String sessionId,
+    required String uid,
+  }) => _db.doc(FirestorePaths.gameSession(coupleId, sessionId)).update({
+    'status': 'ended',
+    'endedAt': FieldValue.serverTimestamp(),
+    'endedBy': uid,
+  });
+
+  /// Withdraws a game nobody has played yet.
+  Future<void> cancel({required String coupleId, required String sessionId}) =>
+      _db.doc(FirestorePaths.gameSession(coupleId, sessionId)).delete();
+}
