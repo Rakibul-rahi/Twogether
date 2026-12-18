@@ -1,0 +1,198 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../app/router.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/clock.dart';
+import '../../../../core/widgets/premium_card.dart';
+import '../../../couple/application/couple_providers.dart';
+import '../../../letters/application/letters_providers.dart';
+import '../../../letters/domain/letter.dart';
+import '../../../play/application/game_providers.dart';
+import '../../../profile/application/profile_providers.dart';
+import '../../../quiz/application/quiz_providers.dart';
+import '../../../together/application/together_providers.dart';
+import '../../domain/home_logic.dart';
+
+/// "Good evening, Rakib" and today's date, at the top of Home.
+class HomeGreeting extends ConsumerWidget {
+  const HomeGreeting({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final now = ref.watch(clockProvider).value ?? DateTime.now();
+    final me = ref.watch(currentUserProfileProvider).value;
+    final name = (me?.displayName.trim().isNotEmpty ?? false)
+        ? me!.firstName
+        : null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(greetingFor(now, name), style: theme.textTheme.headlineSmall),
+          Text(
+            dateLine(now),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Today's question, once, as the one featured daily activity. Answering happens on the Together tab.
+class HomeQuestionCard extends ConsumerWidget {
+  const HomeQuestionCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final partner =
+        ref.watch(partnerProfileProvider).value?.firstName ?? 'your partner';
+    final partnerId = ref.watch(partnerIdProvider);
+    final question = ref.watch(todayQuestionProvider).value;
+    final String text = question?.text ?? ref.watch(todayQuestionTextProvider);
+    final state = homeQuestionState(
+      iAnswered: ref.watch(myAnswerProvider).value != null,
+      partnerAnswered:
+          partnerId != null &&
+          (question?.answeredBy.contains(partnerId) ?? false),
+      revealed: question?.revealed ?? false,
+    );
+    final (status, action) = switch (state) {
+      HomeQuestionState.open => (
+        'Answer, and see $partner\'s once you both have.',
+        'Answer',
+      ),
+      HomeQuestionState.partnerAnswered => (
+        '$partner answered. Your turn.',
+        'Answer',
+      ),
+      HomeQuestionState.waiting => ('Waiting for $partner to answer.', 'Open'),
+      HomeQuestionState.revealed => (
+        'You both answered. See each other\'s.',
+        'See answers',
+      ),
+    };
+    return PremiumCard(
+      onTap: () => context.go(Routes.together),
+      semanticLabel: 'Today\'s question: $text. $status',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            "TODAY'S QUESTION",
+            style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(text, style: theme.textTheme.titleLarge),
+          const SizedBox(height: AppSpacing.xs),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  status,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: state == HomeQuestionState.partnerAnswered
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => context.go(Routes.together),
+                child: Text(action),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A few rows about what needs me, each opening it. Empty when nothing does.
+class HomeActivityList extends ConsumerWidget {
+  const HomeActivityList({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final uid = ref.watch(currentUidProvider) ?? '';
+    final partner =
+        ref.watch(partnerProfileProvider).value?.firstName ?? 'Your partner';
+    final now = ref.watch(clockProvider).value ?? DateTime.now();
+    final letters = ref.watch(lettersProvider).value ?? const <Letter>[];
+    final items = recentActivity(
+      partner: partner,
+      invites: ref.watch(incomingGameInvitesProvider),
+      dateInProgress: dateInProgress(
+        ref.watch(gameSessionsProvider).value ?? const [],
+        uid,
+        now,
+      ),
+      quizzesWaiting: ref.watch(quizHubSessionsProvider).forMe.length,
+      lettersWaiting: letters
+          .where((l) => l.recipientId == uid && l.status != LetterStatus.opened)
+          .length,
+    );
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+          child: Semantics(
+            header: true,
+            child: Text(
+              'RECENT ACTIVITY',
+              style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4),
+            ),
+          ),
+        ),
+        for (final item in items)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: PremiumCard(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              onTap: () => switch (item.kind) {
+                ActivityKind.game ||
+                ActivityKind.date => context.push(Routes.playGame(item.id!)),
+                ActivityKind.quiz => context.push(Routes.quizzes),
+                ActivityKind.letter => context.push(Routes.letters),
+              },
+              semanticLabel: item.text,
+              child: Row(
+                children: [
+                  Icon(_icon(item.kind), color: theme.colorScheme.primary),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Text(item.text, style: theme.textTheme.bodyLarge),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  IconData _icon(ActivityKind k) => switch (k) {
+    ActivityKind.date => Icons.nightlife_rounded,
+    ActivityKind.game => Icons.sports_esports_rounded,
+    ActivityKind.quiz => Icons.quiz_rounded,
+    ActivityKind.letter => Icons.mail_outline_rounded,
+  };
+}

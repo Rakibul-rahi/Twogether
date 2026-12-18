@@ -26,7 +26,7 @@ import '../../couple/application/couple_providers.dart';
 import '../../couple/domain/couple.dart';
 import '../../home_widget/pin_action.dart';
 import '../../letters/application/letters_providers.dart';
-import '../../play/presentation/widgets/play_entry_card.dart';
+import 'widgets/home_cards.dart';
 import '../../wrapped/presentation/widgets/wrapped_entry_card.dart';
 import '../../letters/domain/letter.dart';
 import '../../letters/presentation/letters_screen.dart';
@@ -79,29 +79,33 @@ class HomeScreen extends ConsumerWidget {
             _InviteLetterCard(letter: inviteLetter, from: partner?.firstName ?? 'Your partner'),
             const SizedBox(height: AppSpacing.md),
           ],
+          // How is my partner, what can I do now, what needs me: in that order.
+          if (access == Access.paired) const HomeGreeting(),
           if (partner != null) ...[
             _PartnerHero(partner: partner),
-            if (access == Access.paired) ...[
-              const SizedBox(height: AppSpacing.md),
-              Center(
-                child: MoodChip(
-                  mood: myMood,
-                  label: myMood == null ? 'Set your mood' : 'You · ${myMood.label}',
-                  onTap: () => showMoodPicker(context, ref),
-                ),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.md),
           ],
           if (couple != null) ...[
             _CountdownCard(couple: couple),
             const SizedBox(height: AppSpacing.md),
-            const WrappedEntryCard(onlyWhenNew: true),
-            const PlayEntryCard(),
-            const SizedBox(height: AppSpacing.md),
           ],
-          const _LatestMomentCard(),
           _QuickActions(partnerName: partner?.firstName ?? 'your partner'),
+          if (access == Access.paired) ...[
+            const SizedBox(height: AppSpacing.lg),
+            const HomeQuestionCard(),
+            const SizedBox(height: AppSpacing.md),
+            Center(
+              child: MoodChip(
+                mood: myMood,
+                label: myMood == null ? 'Set your mood' : 'You · ${myMood.label}',
+                onTap: () => showMoodPicker(context, ref),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            const WrappedEntryCard(onlyWhenNew: true),
+            const HomeActivityList(),
+            const _LatestMomentCard(),
+          ],
         ],
       ),
     );
