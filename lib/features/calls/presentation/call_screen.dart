@@ -53,6 +53,16 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   Timer? _close;
   late final Future<void> Function(bool on) _keepOn;
 
+  // The two videos keep their renderers when they trade places (a key moves the state with the widget).
+  final _remoteKey = GlobalKey();
+  final _localKey = GlobalKey();
+
+  /// My camera fills the screen and the partner is the small window.
+  var _swapped = false;
+
+  /// Top-left of the small window; null until it is first moved (then it sits top right).
+  Offset? _smallAt;
+
   @override
   void initState() {
     super.initState();
@@ -100,6 +110,35 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     if (mounted && context.canPop()) context.pop();
   }
 
+  static const _smallSize = Size(110, 160);
+
+  /// Where the top-left of the small window may be: inside the screen, below the status bar and above the
+  /// buttons.
+  Rect _smallArea(BuildContext context, Size screen) {
+    final inset = MediaQuery.paddingOf(context);
+    const m = AppSpacing.md;
+    const controls = 230.0;
+    final left = m;
+    final right = (screen.width - _smallSize.width - m).clamp(left, 1e9);
+    final top = inset.top + m;
+    final bottom = (screen.height - _smallSize.height - controls).clamp(
+      top,
+      1e9,
+    );
+    return Rect.fromLTRB(left, top, right, bottom);
+  }
+
+  Offset _clampTo(Offset o, Rect area) => Offset(
+    o.dx.clamp(area.left, area.right),
+    o.dy.clamp(area.top, area.bottom),
+  );
+
+  Widget _localVideo(CallMedia media, CallSession s) => _LocalVideo(
+    key: _localKey,
+    stream: media.localStream,
+    mirror: s.frontCamera,
+  );
+
   @override
   Widget build(BuildContext context) {
     ref.listen(callControllerProvider, _follow);
@@ -113,6 +152,8 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     final media = s.mediaOpen ? controller.media : null;
     final showDetails = ref.watch(callDiagnosticsVisibleProvider);
     final showVideo = s.isVideo && media != null && s.phase != CallPhase.ended;
+    // Swapping needs my camera on: with it off there is nothing to put on the big screen.
+    final swapped = showVideo && s.cameraOn && _swapped;
 
     return PopScope(
       // The back button doesn't leave a call: hang up, or wait for the ended screen to close.
@@ -124,7 +165,10 @@ class _CallScreenState extends ConsumerState<CallScreen> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (showVideo) _RemoteVideo(media: media),
+              if (showVideo)
+                swapped
+                    ? _localVideo(media, s)
+                    : _RemoteVideo(key: _remoteKey, media: media),
               SafeArea(
                 child: Column(
                   children: [
@@ -187,12 +231,63 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                 ),
               ),
               if (showVideo && s.cameraOn)
-                Positioned(
-                  top: MediaQuery.paddingOf(context).top + AppSpacing.md,
-                  right: AppSpacing.md,
-                  child: _LocalPreview(
-                    stream: media.localStream,
-                    mirror: s.frontCamera,
+                Positioned.fill(
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final area = _smallArea(context, box.biggest);
+                      final at = _clampTo(
+                        _smallAt ?? Offset(area.right, area.top),
+                        area,
+                      );
+                      return Stack(
+                        children: [
+                          Positioned(
+                            left: at.dx,
+                            top: at.dy,
+                            child: Semantics(
+                              label: swapped
+                                  ? 'Partner video. Double tap to swap, drag to move'
+                                  : 'Your video. Double tap to swap, drag to move',
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () =>
+                                    setState(() => _swapped = !_swapped),
+                                onPanUpdate: (d) => setState(
+                                  () => _smallAt = _clampTo(at + d.delta, area),
+                                ),
+                                // Settle against the nearer side, so it never hides in the middle.
+                                onPanEnd: (_) => setState(
+                                  () => _smallAt = Offset(
+                                    at.dx + _smallSize.width / 2 <
+                                            box.maxWidth / 2
+                                        ? area.left
+                                        : area.right,
+                                    at.dy,
+                                  ),
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.input,
+                                  ),
+                                  child: SizedBox.fromSize(
+                                    size: _smallSize,
+                                    child: ColoredBox(
+                                      color: Colors.black38,
+                                      child: swapped
+                                          ? _RemoteVideo(
+                                              key: _remoteKey,
+                                              media: media,
+                                            )
+                                          : _localVideo(media, s),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
             ],
@@ -416,7 +511,7 @@ class _RoundButton extends StatelessWidget {
 
 /// The partner's video, filling the screen.
 class _RemoteVideo extends StatefulWidget {
-  const _RemoteVideo({required this.media});
+  const _RemoteVideo({super.key, required this.media});
 
   final CallMedia media;
 
@@ -461,29 +556,21 @@ class _RemoteVideoState extends State<_RemoteVideo> {
         );
 }
 
-/// My own camera, small, in the corner.
-class _LocalPreview extends StatelessWidget {
-  const _LocalPreview({required this.stream, required this.mirror});
+/// My own camera; it fills whatever space it is given (the small window, or the whole screen when swapped).
+class _LocalVideo extends StatelessWidget {
+  const _LocalVideo({super.key, required this.stream, required this.mirror});
 
   final MediaStream? stream;
   final bool mirror;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(AppRadius.input),
-    child: Container(
-      width: 110,
-      height: 160,
-      color: Colors.black38,
-      child: stream == null
-          ? null
-          : _StreamView(
-              stream: stream!,
-              mirror: mirror,
-              fit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-            ),
-    ),
-  );
+  Widget build(BuildContext context) => stream == null
+      ? const ColoredBox(color: Colors.black38)
+      : _StreamView(
+          stream: stream!,
+          mirror: mirror,
+          fit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+        );
 }
 
 /// Shows one media stream through its own renderer.
