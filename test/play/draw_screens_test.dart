@@ -146,11 +146,15 @@ void main() {
       await pump(tester, Routes.play);
       games.sessions.add(const []);
       await tester.pump(const Duration(seconds: 3));
+      // the games list is long now: a taller screen builds every card
+      tester.view.physicalSize = const Size(780, 4000);
+      await tester.pump();
       await tester.tap(find.text('Draw & Guess'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(games.events, ['create draw 6']);
       expect(analytics, ['game_started']);
+      await tester.pump(const Duration(seconds: 2)); // let the cards finish fading in
     });
 
     testWidgets('the host waits until the partner is in the game', (

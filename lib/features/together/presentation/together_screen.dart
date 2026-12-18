@@ -14,10 +14,12 @@ import '../../../core/widgets/screen_body.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../../bucket/presentation/widgets/bucket_entry_card.dart';
-import '../../play/presentation/widgets/play_entry_card.dart';
+import '../../play/presentation/widgets/date_night_card.dart';
+import '../../play/presentation/widgets/play_section.dart';
 import '../../wrapped/presentation/widgets/wrapped_entry_card.dart';
 import '../../quiz/application/quiz_providers.dart';
 import '../application/together_providers.dart';
+import 'widgets/together_cards.dart';
 
 class TogetherScreen extends ConsumerWidget {
   const TogetherScreen({super.key});
@@ -28,17 +30,24 @@ class TogetherScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Together')),
       body: ScreenBody(
         children: [
+          // What can we do together right now? Games first, then the quieter ways to connect.
+          const PlaySection(),
+          const TogetherHeading('Connect'),
           const _DailyQuestionCard(),
           const SizedBox(height: AppSpacing.md),
           const _QuizzesCard(),
           const SizedBox(height: AppSpacing.md),
-          const PlayEntryCard(delay: Duration(milliseconds: 300)),
+          DoodleCard(partner: ref.watch(partnerProfileProvider).value?.firstName ?? 'your partner'),
+          const TogetherHeading('Spend time together'),
+          DateNightCard(partner: ref.watch(partnerProfileProvider).value?.firstName ?? 'your partner'),
           const SizedBox(height: AppSpacing.md),
-          const BucketEntryCard(delay: Duration(milliseconds: 360)),
-          const SizedBox(height: AppSpacing.md),
-          const WrappedEntryCard(delay: Duration(milliseconds: 420)),
+          const CallPlayCard(),
           const SizedBox(height: AppSpacing.md),
           const _SoonRow(icon: Icons.flight_takeoff_rounded, title: 'Plan our next visit'),
+          const TogetherHeading('Grow together'),
+          const BucketEntryCard(),
+          const SizedBox(height: AppSpacing.md),
+          const WrappedEntryCard(),
         ],
       ),
     );

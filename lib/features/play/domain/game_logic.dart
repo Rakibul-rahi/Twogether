@@ -191,3 +191,24 @@ TriviaScore triviaScore(
     theyGuessed: theyGuessed,
   );
 }
+
+/// The games finished most recently, one entry per kind (newest first, at most [count]), for a "Play again"
+/// row. Date nights and the games inside them aren't included.
+List<GameKind> playAgainKinds(Iterable<GameSession> sessions, String uid, {int count = 3}) {
+  final out = <GameKind>[];
+  final finished = [
+    for (final s in sessions)
+      if (s.partOf == null &&
+          s.kind != GameKind.unknown &&
+          s.kind != GameKind.date &&
+          phaseFor(s, uid, DateTime.now()) == GamePhase.finished)
+        s,
+  ];
+  DateTime when(GameSession s) => s.createdAt ?? DateTime.fromMillisecondsSinceEpoch(8640000000000000);
+  finished.sort((a, b) => when(b).compareTo(when(a)));
+  for (final s in finished) {
+    if (!out.contains(s.kind)) out.add(s.kind);
+    if (out.length == count) break;
+  }
+  return out;
+}

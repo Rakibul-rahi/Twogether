@@ -97,7 +97,7 @@ void main() {
   });
 
   Future<void> pump(WidgetTester tester, String start) async {
-    tester.view.physicalSize = const Size(780, 2600);
+    tester.view.physicalSize = const Size(780, 4600);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     final router = GoRouter(
