@@ -1,8 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/router.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/theme/app_theme.dart';
@@ -18,6 +16,7 @@ import '../domain/game_session.dart';
 import '../domain/game_round.dart';
 import 'date_screen.dart';
 import 'draw_screen.dart';
+import 'play_nav.dart';
 import 'widgets/game_notice.dart';
 
 /// Playing one Would You Rather game: pick a side each round, see the reveal when you have both picked,
@@ -84,14 +83,14 @@ class _GameScreenState extends ConsumerState<GameScreen> {
   }
 
   Future<void> _again(GameKind kind) async {
-    final router = GoRouter.of(context);
+    final nav = PlayNav.of(context);
     String? id;
     final ok = await guarded(context, () async {
       id = await ref.read(gameActionsProvider).start(kind);
     }, action: 'start the game');
     if (!ok || id == null || !mounted) return;
     ref.read(analyticsProvider).gameStarted(kind: kind.analyticsLabel);
-    router.pushReplacement(Routes.playGame(id!));
+    nav.replace(id!);
   }
 
   @override
@@ -132,7 +131,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
               action: GradientButton(
                 label: 'Back',
                 expanded: false,
-                onPressed: () => context.pop(),
+                onPressed: () => PlayNav.of(context).back(),
               ),
             ),
           );
@@ -146,7 +145,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
                   children: [
                     _DateBar(
                       // Always to the date itself, even when the game was opened from a notification.
-                      onBack: () => context.go(Routes.playGame(dateId)),
+                      onBack: () => PlayNav.of(context).backToDate(dateId),
                     ),
                     Expanded(child: body),
                   ],
@@ -175,7 +174,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
               action: GradientButton(
                 label: 'Back',
                 expanded: false,
-                onPressed: () => context.pop(),
+                onPressed: () => PlayNav.of(context).back(),
               ),
             ),
           );

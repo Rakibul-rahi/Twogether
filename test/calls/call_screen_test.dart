@@ -7,6 +7,7 @@ import 'package:couple/features/calls/presentation/call_actions.dart';
 import 'package:couple/features/calls/presentation/call_format.dart';
 import 'package:couple/features/calls/presentation/call_screen.dart';
 import 'package:couple/features/couple/application/couple_providers.dart';
+import 'package:couple/features/play/application/game_providers.dart';
 import 'package:couple/features/profile/application/profile_providers.dart';
 import 'package:couple/features/profile/domain/app_user.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../play/game_fakes.dart';
 import 'call_fakes.dart';
 
 void main() {
@@ -172,6 +174,7 @@ void main() {
             ),
             routerProvider.overrideWithValue(router),
             callRepositoryProvider.overrideWithValue(repo),
+            gameRepositoryProvider.overrideWithValue(FakeGames()),
             callMediaFactoryProvider.overrideWithValue(() {
               final m = FakeCallMedia();
               medias.add(m);

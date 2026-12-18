@@ -1,8 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/router.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/theme/app_theme.dart';
@@ -16,6 +14,7 @@ import '../../quiz/presentation/widgets/quiz_status_chip.dart';
 import '../application/game_providers.dart';
 import '../domain/game_session.dart';
 import 'date_screen.dart';
+import 'play_nav.dart';
 
 /// Together Mode: pick a game to play with your partner, and see the ones in progress.
 class PlayHubScreen extends ConsumerStatefulWidget {
@@ -29,7 +28,7 @@ class _PlayHubScreenState extends ConsumerState<PlayHubScreen> {
   GameKind? _starting;
 
   Future<void> _start(GameKind kind) async {
-    final router = GoRouter.of(context);
+    final nav = PlayNav.of(context);
     setState(() => _starting = kind);
     String? id;
     final ok = await guarded(context, () async {
@@ -39,7 +38,7 @@ class _PlayHubScreenState extends ConsumerState<PlayHubScreen> {
     setState(() => _starting = null);
     if (!ok || id == null) return;
     ref.read(analyticsProvider).gameStarted(kind: kind.analyticsLabel);
-    router.push(Routes.playGame(id!));
+    nav.open(id!);
   }
 
   @override
@@ -189,7 +188,7 @@ class _PlayHubScreenState extends ConsumerState<PlayHubScreen> {
                 subtitle: subtitle(s),
                 chip: chip,
                 delay: Duration(milliseconds: 60 * i),
-                onTap: () => context.push(Routes.playGame(s.id)),
+                onTap: () => PlayNav.of(context).open(s.id),
               ),
             ),
           );

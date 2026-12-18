@@ -2,6 +2,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/firebase/firebase_providers.dart';
+import '../features/calls/application/call_games.dart';
 import 'router.dart';
 
 final _safeId = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
@@ -39,6 +40,12 @@ String? routeForNotification(Map<String, dynamic> data) {
   return null;
 }
 
+/// The game id in a `/play/{id}` route (null for the games list), already checked by [routeForNotification].
+String? gameIdFromRoute(String route) {
+  const prefix = '${Routes.play}/';
+  return route.startsWith(prefix) ? route.substring(prefix.length) : null;
+}
+
 /// Notifications that were tapped while the app was in the background (a seam so tests can feed their own).
 final notificationOpenedProvider = Provider<Stream<RemoteMessage>>(
   (ref) => FirebaseMessaging.onMessageOpenedApp,
@@ -49,7 +56,11 @@ final notificationRoutingProvider = Provider<void>((ref) {
   final router = ref.read(routerProvider);
   void open(RemoteMessage message) {
     final route = routeForNotification(message.data);
-    if (route != null) router.go(route);
+    if (route == null) return;
+    // A game opened during a call opens inside the call.
+    final game = message.data['type'] == 'game' ? gameIdFromRoute(route) : null;
+    if (game == null) return router.go(route);
+    ref.read(gameOpenerProvider)(game, () => router.go(route));
   }
 
   ref
