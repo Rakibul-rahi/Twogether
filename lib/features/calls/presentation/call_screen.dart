@@ -16,7 +16,6 @@ import '../../play/domain/game_session.dart';
 import '../application/call_controller.dart';
 import '../application/call_games.dart';
 import '../application/call_media.dart';
-import '../domain/call.dart';
 import 'call_format.dart';
 import 'call_games_panel.dart';
 
@@ -31,14 +30,8 @@ final keepScreenOnProvider = Provider<Future<void> Function(bool on)>(
   },
 );
 
-/// Whether the call screen shows connection details, and keeps a dropped call on screen so they can be read.
-/// Off: the QA that needed them is done. Set to `!appEnv.isProd` to bring them back in dev builds.
-final callDiagnosticsVisibleProvider = Provider<bool>((ref) => false);
-
-/// Whether the screen stays until closed: an error has to be read, and in dev builds so does the connection
-/// detail of a call that dropped.
-bool callEndedStaysOpen(CallSession s, {required bool diagnostics}) =>
-    s.error != null || (diagnostics && s.endReason == CallEndReason.network);
+/// Whether the screen stays until closed: an error has to be read.
+bool callEndedStaysOpen(CallSession s) => s.error != null;
 
 /// How long "Call ended" stays on screen before it closes itself.
 const callEndedLinger = Duration(seconds: 2);
@@ -108,10 +101,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     if (_canPlay(next)) _takeRequest(ref.read(callGameRequestProvider));
     if (!next.isActive) ref.read(callGameRequestProvider.notifier).clear();
     if (next.phase == CallPhase.ended &&
-        !callEndedStaysOpen(
-          next,
-          diagnostics: ref.read(callDiagnosticsVisibleProvider),
-        ) &&
+        !callEndedStaysOpen(next) &&
         _close == null) {
       _close = Timer(callEndedLinger, _leave);
     }
@@ -242,7 +232,6 @@ class _CallScreenState extends ConsumerState<CallScreen> {
         ? Duration.zero
         : ref.read(callNowProvider)().difference(s.connectedAt!);
     final media = s.mediaOpen ? controller.media : null;
-    final showDetails = ref.watch(callDiagnosticsVisibleProvider);
     final showVideo = s.isVideo && media != null && s.phase != CallPhase.ended;
     // Swapping needs my camera on: with it off there is nothing to put on the big screen.
     // The keyboard is read here, above the Scaffold, which hands its body a screen without it.
@@ -300,36 +289,6 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                                 s.phase == CallPhase.outgoing ||
                                 s.phase == CallPhase.incoming,
                           ),
-                          if (showDetails && s.diagnostics != null)
-                            Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                AppSpacing.md,
-                                AppSpacing.md,
-                                // Clear of my own preview in the corner.
-                                showVideo && s.cameraOn ? 134 : AppSpacing.md,
-                                0,
-                              ),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Colors.black45,
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.input,
-                                  ),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(AppSpacing.sm),
-                                  child: SelectableText(
-                                    s.diagnostics!.summary,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11,
-                                      height: 1.35,
-                                      fontFamily: 'monospace',
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
                           const Spacer(),
                           if (invite != null)
                             Padding(
@@ -354,7 +313,6 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                               AppSpacing.xl,
                             ),
                             child: _Controls(
-                              showDetails: showDetails,
                               session: s,
                               controller: controller,
                               onClose: _leave,
@@ -754,11 +712,8 @@ class _Controls extends StatelessWidget {
     required this.session,
     required this.controller,
     required this.onClose,
-    required this.showDetails,
     this.onPlay,
   });
-
-  final bool showDetails;
 
   final CallSession session;
   final CallController controller;
@@ -775,7 +730,7 @@ class _Controls extends StatelessWidget {
         return const SizedBox.shrink();
       case CallPhase.ended:
         // Errors stay until closed (the message has to be read); a normal end closes itself.
-        return callEndedStaysOpen(s, diagnostics: showDetails)
+        return callEndedStaysOpen(s)
             ? FilledButton(onPressed: onClose, child: const Text('Close'))
             : const SizedBox(height: _RoundButton.size);
       case CallPhase.incoming:
