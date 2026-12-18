@@ -309,6 +309,45 @@ service cloud.firestore {
         allow delete: if isActiveMember(cid);
       }
 
+      // Shared bucket list: things to do together. Either of us adds, edits, ticks off and removes. Photos are
+      // album photos of this couple (the same URL check as milestones), at most 4 per item.
+      function bucketPhotoOk(u) {
+        return u is string && u.matches(
+          'https://res[.]cloudinary[.]com/[^/]+/image/upload/(v[0-9]+/)?couples/' + cid + '/albums/[^/]+/[^/]+([.][A-Za-z0-9]+)?');
+      }
+      function bucketOk(d) {
+        return d.keys().hasOnly(['title', 'category', 'note', 'done', 'doneAt', 'doneBy', 'photoUrls', 'createdBy', 'createdAt'])
+          && isStr(d.title, 1, 80)
+          && d.category in ['places', 'food', 'experiences', 'dreams']
+          && optStr(d.get('note', null), 500)
+          && d.done is bool
+          && d.photoUrls is list && d.photoUrls.size() <= 4
+          && (d.photoUrls.size() < 1 || bucketPhotoOk(d.photoUrls[0]))
+          && (d.photoUrls.size() < 2 || bucketPhotoOk(d.photoUrls[1]))
+          && (d.photoUrls.size() < 3 || bucketPhotoOk(d.photoUrls[2]))
+          && (d.photoUrls.size() < 4 || bucketPhotoOk(d.photoUrls[3]))
+          && (d.done
+              ? (d.doneAt is timestamp && d.doneBy is string)
+              : (d.get('doneAt', null) == null && d.get('doneBy', null) == null));
+      }
+      match /bucketItems/{bid} {
+        allow read: if isActiveMember(cid);
+        allow create: if isActiveMember(cid) && bucketOk(request.resource.data)
+          && request.resource.data.done == false
+          && request.resource.data.createdBy == uid()
+          && request.resource.data.createdAt == request.time;
+        allow update: if isActiveMember(cid) && bucketOk(request.resource.data)
+          && onlyChanges(['title', 'category', 'note', 'done', 'doneAt', 'doneBy', 'photoUrls'])
+          && (request.resource.data.done == resource.data.done
+              // staying done keeps who and when; staying open has neither
+              ? request.resource.data.get('doneAt', null) == resource.data.get('doneAt', null)
+                && request.resource.data.get('doneBy', null) == resource.data.get('doneBy', null)
+              // ticking off is stamped with the time and by me; un-ticking clears both (bucketOk checks that)
+              : (!request.resource.data.done
+                  || (request.resource.data.doneAt == request.time && request.resource.data.doneBy == uid())));
+        allow delete: if isActiveMember(cid);
+      }
+
       // The joiner copies the inviter's sealed invite message into the couple, under the invite code's id.
       function inviteFor(id) { return get(docPath('invites/' + id)).data; }
       function claimsInviteLetter(id) {

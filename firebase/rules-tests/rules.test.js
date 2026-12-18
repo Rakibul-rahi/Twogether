@@ -1027,6 +1027,90 @@ describe('game sessions: Draw & Guess (live)', () => {
   });
 });
 
+describe('bucket list', () => {
+  const B = 'couples/c1/bucketItems/b1';
+  const photo = (n = 1) => `https://res.cloudinary.com/demo/image/upload/v123/couples/c1/albums/a1/p${n}.jpg`;
+  const item = (over = {}) => ({
+    title: 'See the northern lights', category: 'places', note: null, done: false, photoUrls: [],
+    createdBy: 'alice', createdAt: serverTimestamp(), ...over,
+  });
+  const seedItem = (over = {}) => seed((a) => setDoc(doc(a, B), item({ createdAt: Timestamp.now(), ...over })));
+
+  it('either of us adds an item as themself, open, with a valid shape', async () => {
+    await seed();
+    await assertSucceeds(setDoc(doc(db('alice'), B), item()));
+    await seed();
+    await assertSucceeds(setDoc(doc(db('bob'), B), item({ createdBy: 'bob', note: 'In winter', category: 'dreams' })));
+    for (const over of [
+      { createdBy: 'bob' }, { done: true, doneAt: serverTimestamp(), doneBy: 'alice' }, { title: '' }, { title: 'x'.repeat(81) },
+      { category: 'money' }, { note: 'x'.repeat(501) }, { photoUrls: 'a' }, { extra: 1 }, { createdAt: Timestamp.fromMillis(1) },
+      { doneAt: serverTimestamp() },
+    ]) {
+      await seed();
+      await assertFails(setDoc(doc(db('alice'), B), item(over)));
+    }
+    await seed();
+    await assertFails(setDoc(doc(db('carol'), B), item({ createdBy: 'carol' })));
+  });
+
+  it('photos are this couple\'s album photos, at most 4', async () => {
+    await seed();
+    await assertSucceeds(setDoc(doc(db('alice'), B), item({ photoUrls: [photo(1), photo(2), photo(3), photo(4)] })));
+    for (const urls of [
+      [photo(1), photo(2), photo(3), photo(4), photo(5)],
+      ['https://evil.example/x.jpg'],
+      [photo(1), 'https://res.cloudinary.com/demo/image/upload/v1/couples/OTHER/albums/a1/p.jpg'],
+      [photo(1), photo(2), photo(3), 'https://res.cloudinary.com/demo/image/upload/v1/couples/c1/moments/m/media'],
+      [photo(1), photo(2), photo(3), photo(4).replace('c1', 'c2')],
+      [42],
+    ]) {
+      await seed();
+      await assertFails(setDoc(doc(db('alice'), B), item({ photoUrls: urls })));
+    }
+  });
+
+  it('only the couple reads the list', async () => {
+    await seedItem();
+    await assertSucceeds(getDoc(doc(db('bob'), B)));
+    await assertFails(getDoc(doc(db('carol'), B)));
+    await assertFails(getDoc(doc(anon(), B)));
+  });
+
+  it('either of us can edit the words and photos; nothing else about it', async () => {
+    await seedItem();
+    await assertSucceeds(updateDoc(doc(db('bob'), B), { title: 'Chase the northern lights', category: 'dreams', note: 'Iceland?', photoUrls: [photo(1)] }));
+    await assertFails(updateDoc(doc(db('bob'), B), { createdBy: 'bob' }));
+    await assertFails(updateDoc(doc(db('bob'), B), { createdAt: Timestamp.now() }));
+    await assertFails(updateDoc(doc(db('bob'), B), { title: '' }));
+    await assertFails(updateDoc(doc(db('bob'), B), { photoUrls: ['https://evil.example/x.jpg'] }));
+    await assertFails(updateDoc(doc(db('carol'), B), { title: 'hijack' }));
+  });
+
+  it('ticking off is stamped with the time and by me, and un-ticking clears it', async () => {
+    await seedItem();
+    await assertFails(updateDoc(doc(db('bob'), B), { done: true })); // no stamp
+    await assertFails(updateDoc(doc(db('bob'), B), { done: true, doneAt: Timestamp.fromMillis(1), doneBy: 'bob' }));
+    await assertFails(updateDoc(doc(db('bob'), B), { done: true, doneAt: serverTimestamp(), doneBy: 'alice' }));
+    await assertSucceeds(updateDoc(doc(db('bob'), B), { done: true, doneAt: serverTimestamp(), doneBy: 'bob' }));
+    await assertFails(updateDoc(doc(db('alice'), B), { doneBy: 'alice' })); // the stamp is not rewritten while done
+    await assertFails(updateDoc(doc(db('alice'), B), { doneAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(db('alice'), B), { title: 'Done, and renamed' })); // other edits keep the stamp
+    await assertFails(updateDoc(doc(db('alice'), B), { done: false })); // an open item has no stamp
+    await assertSucceeds(updateDoc(doc(db('alice'), B), { done: false, doneAt: deleteField(), doneBy: deleteField() }));
+  });
+
+  it('an open item cannot carry a done stamp', async () => {
+    await seedItem();
+    await assertFails(updateDoc(doc(db('bob'), B), { doneAt: serverTimestamp(), doneBy: 'bob' }));
+  });
+
+  it('either of us can remove an item, nobody else', async () => {
+    await seedItem();
+    await assertFails(deleteDoc(doc(db('carol'), B)));
+    await assertSucceeds(deleteDoc(doc(db('bob'), B)));
+  });
+});
+
 describe('chat messages', () => {
   const M = 'couples/c1/messages';
   const mediaPath = (uid = 'alice', id = 'p1', cid = 'c1') => `couples/${cid}/chat/${uid}/${id}`;

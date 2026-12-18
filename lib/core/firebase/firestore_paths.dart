@@ -60,6 +60,9 @@ abstract final class FirestorePaths {
     String uid,
   ) => 'couples/$coupleId/gameSessions/$sessionId/picks/${round}_$uid';
 
+  /// Shared bucket list: things to do together.
+  static String bucketItems(String coupleId) => 'couples/$coupleId/bucketItems';
+
   /// Draw & Guess: the rounds of a live game, each with its drawing, guesses and secret word.
   static String gameRounds(String coupleId, String sessionId) =>
       'couples/$coupleId/gameSessions/$sessionId/rounds';
