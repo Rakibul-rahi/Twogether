@@ -20,6 +20,9 @@
 - `lib/firebase_options_dev.dart`: **placeholder** that throws until step 2 below overwrites it. A dev build shows "Firebase is not configured" until then.
 - `.firebaserc`: alias `prod` only (no dev alias until the dev project exists).
 
+## Calls: Cloudflare TURN on dev, 2026-12-18 (PO)
+The PO added a card to Cloudflare, created a TURN key and set `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`, `CF_ACCOUNT_ID`, `CF_ANALYTICS_API_TOKEN` on the dev Worker; the three `TURN_STATIC_*` secrets were deleted (they took precedence over Cloudflare). Secrets only, no deploy. Verified: `wrangler secret list --env dev` shows the four Cloudflare secrets; the endpoint answers 401 without a token; the PO reports a call between two different networks connected. Not verified: that the call was relayed (relay-only switch), and the analytics usage query. Prod untouched: it needs its own TURN key and secrets.
+
 ## Calls: ExpressTURN relay on dev, 2026-12-17 (PO approved)
 The PO stored `TURN_STATIC_URL`, `TURN_STATIC_USERNAME`, `TURN_STATIC_PASSWORD` (free ExpressTURN account, no card) on the dev Worker, then dev Worker `1384784b-6f39-464f-bc42-f50cc1e86858` (was `2b788424`) was deployed: `/calls/ice-servers` hands paired members STUN plus that relay. Verified: 109 Worker tests and typecheck before deploying; the three secret names are present (`wrangler secret list`); the endpoint answers 401 without a token. Not verified: that the values are valid or that a call relays (needs a call between two different networks). Prod untouched.
 
