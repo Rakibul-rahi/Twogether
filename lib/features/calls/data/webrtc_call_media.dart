@@ -138,6 +138,7 @@ class WebRtcCallMedia implements CallMedia {
     pc.onTrack = (event) {
       if (event.streams.isNotEmpty && !_closed) {
         _remote.add(event.streams.first);
+        if (event.track.kind == 'audio') _reapplySpeaker();
       }
     };
     pc.onIceConnectionState = (state) {
@@ -164,6 +165,7 @@ class WebRtcCallMedia implements CallMedia {
         RTCPeerConnectionState.RTCPeerConnectionStateClosed => null,
       };
       if (link != null) _link.add(link);
+      if (link == MediaLink.connected) _reapplySpeaker();
     };
     _statsTimer = Timer.periodic(
       const Duration(seconds: 2),
@@ -171,6 +173,28 @@ class WebRtcCallMedia implements CallMedia {
     );
     // Video calls start on the loudspeaker, voice calls at the ear, like the phone app.
     await setSpeakerOn(video);
+  }
+
+  /// The route the user wants. Android only honours a choice made once the call audio is running and
+  /// otherwise falls back to the earpiece, so it is applied again when the link comes up and a moment later.
+  var _speaker = false;
+  Timer? _speakerRetry;
+
+  Future<void> _applySpeaker() async {
+    if (_closed) return;
+    try {
+      await Helper.setSpeakerphoneOn(_speaker);
+    } catch (e) {
+      debugPrint('Setting the speaker failed: $e');
+    }
+  }
+
+  void _reapplySpeaker() {
+    unawaited(_applySpeaker());
+    _speakerRetry?.cancel();
+    _speakerRetry = Timer(const Duration(milliseconds: 800), () {
+      unawaited(_applySpeaker());
+    });
   }
 
   RTCPeerConnection get _peer {
@@ -256,12 +280,16 @@ class WebRtcCallMedia implements CallMedia {
   }
 
   @override
-  Future<void> setSpeakerOn(bool on) => Helper.setSpeakerphoneOn(on);
+  Future<void> setSpeakerOn(bool on) async {
+    _speaker = on;
+    await _applySpeaker();
+  }
 
   @override
   Future<void> close() async {
     if (_closed) return;
     _statsTimer?.cancel();
+    _speakerRetry?.cancel();
     _closed = true;
     for (final t in _local?.getTracks() ?? const <MediaStreamTrack>[]) {
       await t.stop();
