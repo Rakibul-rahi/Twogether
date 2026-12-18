@@ -33,6 +33,7 @@ Firebase Analytics, privacy first. Code: `lib/core/analytics/analytics.dart`. Te
 | `quiz_reminded` | – | I sent my partner a reminder about a quiz |
 | `bucket_item_added` | `category` (`places`, `food`, `experiences`, `dreams`, else `other`) | I added something to the shared bucket list (its words and photos are never sent) |
 | `bucket_item_done` | – | I ticked something off the bucket list |
+| `wrapped_viewed` | – | I opened Weekly Wrapped (none of its numbers are sent) |
 | `game_started` | `kind` (`wyr`, `likely`, `sentence`, `trivia`, `draw`, else `other`) | I started a Together Mode game (the prompts are never sent) |
 | `game_completed` | `kind` | I answered the last round of a game (my partner may not have finished); for Draw & Guess, the game finished |
 | `game_abandoned` | `kind` | I ended a game early |

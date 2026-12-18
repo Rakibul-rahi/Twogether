@@ -41,6 +41,7 @@ void main() {
       ..gameStarted(kind: 'draw')
       ..bucketItemAdded(category: 'food')
       ..bucketItemDone()
+      ..wrappedViewed()
       ..gameCompleted(kind: 'wyr')
       ..gameAbandoned(kind: 'wyr')
       ..messageSent(kind: 'photo')
@@ -75,6 +76,7 @@ void main() {
       ev('game_started', {'kind': 'draw'}),
       ev('bucket_item_added', {'category': 'food'}),
       ev('bucket_item_done'),
+      ev('wrapped_viewed'),
       ev('game_completed', {'kind': 'wyr'}),
       ev('game_abandoned', {'kind': 'wyr'}),
       ev('message_sent', {'kind': 'photo'}),

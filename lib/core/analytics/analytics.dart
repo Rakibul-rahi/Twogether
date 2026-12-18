@@ -63,6 +63,7 @@ class AppAnalytics {
   void bucketItemAdded({required String category}) =>
       _log('bucket_item_added', {'category': _oneOf(category, {'places', 'food', 'experiences', 'dreams'})});
   void bucketItemDone() => _log('bucket_item_done');
+  void wrappedViewed() => _log('wrapped_viewed');
   void messageSent({required String kind}) => _log('message_sent', {'kind': _oneOf(kind, {'text', 'photo'})});
   void messageUnsent() => _log('message_unsent');
   void chatMuted({required bool muted}) => _log('chat_muted', {'muted': _flag(muted)});

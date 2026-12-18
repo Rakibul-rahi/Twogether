@@ -21,6 +21,7 @@ abstract final class FirestorePaths {
   static String letters(String coupleId) => 'couples/$coupleId/letters';
   static String letterContent(String coupleId, String letterId) =>
       'couples/$coupleId/letterContents/$letterId';
+  static String questions(String coupleId) => 'couples/$coupleId/questions';
   static String question(String coupleId, String dateKey) =>
       'couples/$coupleId/questions/$dateKey';
   static String answer(String coupleId, String dateKey, String uid) =>

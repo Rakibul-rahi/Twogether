@@ -27,6 +27,7 @@ import '../../couple/domain/couple.dart';
 import '../../home_widget/pin_action.dart';
 import '../../letters/application/letters_providers.dart';
 import '../../play/presentation/widgets/play_entry_card.dart';
+import '../../wrapped/presentation/widgets/wrapped_entry_card.dart';
 import '../../letters/domain/letter.dart';
 import '../../letters/presentation/letters_screen.dart';
 import '../../moments/application/moments_providers.dart';
@@ -95,6 +96,7 @@ class HomeScreen extends ConsumerWidget {
           if (couple != null) ...[
             _CountdownCard(couple: couple),
             const SizedBox(height: AppSpacing.md),
+            const WrappedEntryCard(onlyWhenNew: true),
             const PlayEntryCard(),
             const SizedBox(height: AppSpacing.md),
           ],

@@ -20,6 +20,7 @@ import '../../timeline/application/timeline_providers.dart';
 import '../../timeline/presentation/timeline_screen.dart';
 import '../../bucket/presentation/widgets/bucket_entry_card.dart';
 import '../../play/presentation/widgets/play_entry_card.dart';
+import '../../wrapped/presentation/widgets/wrapped_entry_card.dart';
 import '../../quiz/application/quiz_providers.dart';
 import '../application/together_providers.dart';
 
@@ -43,6 +44,8 @@ class TogetherScreen extends ConsumerWidget {
           const PlayEntryCard(delay: Duration(milliseconds: 300)),
           const SizedBox(height: AppSpacing.md),
           const BucketEntryCard(delay: Duration(milliseconds: 360)),
+          const SizedBox(height: AppSpacing.md),
+          const WrappedEntryCard(delay: Duration(milliseconds: 420)),
           const SizedBox(height: AppSpacing.md),
           const _SoonRow(icon: Icons.flight_takeoff_rounded, title: 'Plan our next visit'),
         ],

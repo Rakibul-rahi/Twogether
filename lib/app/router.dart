@@ -15,6 +15,7 @@ import '../features/onboarding/application/onboarding_providers.dart';
 import '../features/onboarding/presentation/onboarding_screen.dart';
 import '../features/bucket/presentation/bucket_list_screen.dart';
 import '../features/play/presentation/game_screen.dart';
+import '../features/wrapped/presentation/wrapped_screen.dart';
 import '../features/play/presentation/play_hub_screen.dart';
 import '../features/quiz/presentation/quiz_hub_screen.dart';
 import '../features/quiz/presentation/quiz_play_screen.dart';
@@ -53,6 +54,7 @@ abstract final class Routes {
   static const quizzes = '/quizzes';
   static const play = '/play';
   static const bucket = '/bucket';
+  static const wrapped = '/wrapped';
   static String playGame(String id) => '/play/$id';
   static const call = '/call';
   static String quizPlay(String id) => '/quizzes/play/$id';
@@ -140,6 +142,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               loc.startsWith(Routes.quizzes) ||
               loc.startsWith(Routes.play) ||
               loc == Routes.bucket ||
+              loc == Routes.wrapped ||
               loc == Routes.call ||
               loc == Routes.timeline ||
               loc == Routes.doodle)) {
@@ -197,6 +200,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 QuizResultScreen(sessionId: state.pathParameters['id']!),
           ),
         ],
+      ),
+      GoRoute(
+        path: Routes.wrapped,
+        builder: (_, _) => const WrappedScreen(),
       ),
       GoRoute(
         path: Routes.bucket,

@@ -2,9 +2,10 @@
 // with the repo-root firebase.json), or see docs/TESTING_STRATEGY.md.
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
-  Timestamp, deleteDoc, deleteField, doc, getDoc, getDocs, collection, limit, orderBy, query, serverTimestamp, setDoc,
-  updateDoc, writeBatch,
+  Timestamp, deleteDoc, deleteField, doc, documentId, getDoc, getDocs, collection, limit, orderBy, query, serverTimestamp, setDoc,
+  updateDoc, where, writeBatch,
 } from 'firebase/firestore';
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, it } from 'node:test';
 
@@ -1108,6 +1109,54 @@ describe('bucket list', () => {
     await seedItem();
     await assertFails(deleteDoc(doc(db('carol'), B)));
     await assertSucceeds(deleteDoc(doc(db('bob'), B)));
+  });
+});
+
+describe('weekly wrapped reads', () => {
+  // The exact queries the app runs for one week (see WrappedRepository): single-field ranges only.
+  const from = Timestamp.fromMillis(Date.UTC(2026, 11, 14));
+  const to = Timestamp.fromMillis(Date.UTC(2026, 11, 21));
+  const at = Timestamp.fromMillis(Date.UTC(2026, 11, 16, 10));
+  const week = (d, path, field) => getDocs(query(collection(d, path), where(field, '>=', from), where(field, '<', to), limit(300)));
+  const queries = (uid) => {
+    const d = db(uid);
+    return [
+      getDocs(query(collection(d, 'couples/c1/questions'), where(documentId(), '>=', '2026-10-22'), where(documentId(), '<=', '2026-12-20'), limit(60))),
+      week(d, 'couples/c1/moments', 'createdAt'),
+      week(d, 'couples/c1/gameSessions', 'createdAt'),
+      week(d, 'couples/c1/quizSessions', 'createdAt'),
+      week(d, 'couples/c1/milestones', 'createdAt'),
+      week(d, 'couples/c1/bucketItems', 'doneAt'),
+      getDocs(collection(d, 'couples/c1/gameSessions/g1/rounds')),
+    ];
+  };
+
+  it('both of us can run every query, and see the right documents', async () => {
+    await seed(async (a) => {
+      await setDoc(doc(a, 'couples/c1/questions/2026-12-19'), { text: 'q', revealed: true, answeredBy: ['alice', 'bob'], createdAt: at });
+      await setDoc(doc(a, 'couples/c1/questions/2026-12-25'), { text: 'later', revealed: false, answeredBy: [], createdAt: at });
+      await setDoc(doc(a, 'couples/c1/moments/m1'), { authorId: 'alice', createdAt: at, reactions: {} });
+      await setDoc(doc(a, 'couples/c1/moments/m2'), { authorId: 'bob', createdAt: Timestamp.fromMillis(Date.UTC(2026, 11, 1)), reactions: {} });
+      await setDoc(doc(a, 'couples/c1/gameSessions/g1'), { kind: 'draw', createdAt: at });
+      await setDoc(doc(a, 'couples/c1/gameSessions/g1/rounds/0'), { drawerId: 'alice', status: 'solved', startedAt: at });
+      await setDoc(doc(a, 'couples/c1/bucketItems/b1'), { title: 'x', done: true, doneAt: at, createdAt: at });
+    });
+    for (const uid of ['alice', 'bob']) {
+      const [q, m, g, quiz, ms, b, rounds] = await Promise.all(queries(uid).map((p) => assertSucceeds(p)));
+      assert.deepEqual(q.docs.map((x) => x.id), ['2026-12-19']); // not past the week's end
+      assert.deepEqual(m.docs.map((x) => x.id), ['m1']); // the other one is outside the week
+      assert.equal(g.size, 1);
+      assert.equal(quiz.size, 0);
+      assert.equal(ms.size, 0);
+      assert.equal(b.size, 1);
+      assert.equal(rounds.size, 1);
+    }
+  });
+
+  it('nobody outside the couple can read any of it', async () => {
+    await seed();
+    for (const p of queries('carol')) await assertFails(p);
+    for (const p of queries('dave')) await assertFails(p);
   });
 });
 
