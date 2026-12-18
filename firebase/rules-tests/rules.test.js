@@ -806,6 +806,227 @@ describe('game sessions: Couple Trivia (four options)', () => {
   });
 });
 
+describe('game sessions: Draw & Guess (live)', () => {
+  const G = 'couples/c1/gameSessions/g1';
+  const R = (r) => `${G}/rounds/${r}`;
+  const ago = (sec) => Timestamp.fromMillis(Date.now() - sec * 1000);
+  const draw = (over = {}) => ({
+    kind: 'draw', packId: 'draw_v1', promptIds: [], roundCount: 4, invitedBy: 'alice',
+    progress: {}, status: 'open', createdAt: Timestamp.now(), ...over,
+  });
+  /** Seeds a draw game by alice; `rounds` maps round number -> fields (alice draws even rounds, bob odd). */
+  const seedDraw = (rounds = {}, session = {}) => seed(async (a) => {
+    await setDoc(doc(a, G), draw(session));
+    for (const [r, f] of Object.entries(rounds)) {
+      const drawerId = Number(r) % 2 === 0 ? 'alice' : 'bob';
+      await setDoc(doc(a, R(r)), { drawerId, status: 'drawing', startedAt: Timestamp.now(), ...f });
+      await setDoc(doc(a, `${R(r)}/secret/word`), { word: 'a penguin on a bike' });
+    }
+  });
+  const startRound = (uid, r, { round = {}, word = { word: 'a penguin on a bike' }, secret = true } = {}) => {
+    const d = db(uid);
+    const b = writeBatch(d);
+    b.set(doc(d, R(r)), { drawerId: uid, status: 'drawing', startedAt: serverTimestamp(), ...round });
+    if (secret) b.set(doc(d, `${R(r)}/secret/word`), word);
+    return b.commit();
+  };
+  const stroke = (over = {}) => ({ n: 0, c: 1, w: 1, pts: [10, 10, 500, 500, 990, 20], createdAt: serverTimestamp(), ...over });
+  const guess = (over = {}) => ({ authorId: 'bob', text: 'penguin', createdAt: serverTimestamp(), ...over });
+
+  it('a member starts a live game with no prompts and an even number of rounds', async () => {
+    await seed();
+    await assertSucceeds(setDoc(doc(db('alice'), G), draw({ createdAt: serverTimestamp() })));
+    for (const over of [{ promptIds: ['a'] }, { roundCount: 3 }, { roundCount: 14 }, { invitedBy: 'bob' }]) {
+      await seed();
+      await assertFails(setDoc(doc(db('alice'), G), draw({ createdAt: serverTimestamp(), ...over })));
+    }
+  });
+
+  it('whoever started the game draws the even rounds, the other person the odd ones, each with a secret word', async () => {
+    await seedDraw();
+    await assertFails(startRound('bob', 0)); // not bob's round
+    await assertFails(startRound('carol', 0));
+    await assertFails(startRound('alice', 0, { secret: false })); // the word comes with the round
+    await assertFails(startRound('alice', 0, { round: { drawerId: 'bob' } }));
+    await assertFails(startRound('alice', 0, { round: { startedAt: Timestamp.fromMillis(1) } }));
+    await assertFails(startRound('alice', 0, { word: { word: '' } }));
+    await assertSucceeds(startRound('alice', 0));
+    await assertFails(startRound('alice', 0)); // it exists now
+  });
+
+  it('the next round starts only after the previous one is over, in turn, and never past the last', async () => {
+    await seedDraw({ 0: {} });
+    await assertFails(startRound('bob', 1)); // round 0 is still running
+    await seedDraw({ 0: { status: 'solved', solvedAt: Timestamp.now() } });
+    await assertFails(startRound('alice', 1)); // bob's turn
+    await assertSucceeds(startRound('bob', 1));
+    await seedDraw({ 0: { status: 'timeout' }, 1: { status: 'solved' }, 2: { status: 'timeout' }, 3: { status: 'timeout' } });
+    await assertFails(startRound('alice', 4)); // only 4 rounds
+    await seedDraw({}, { status: 'ended' });
+    await assertFails(startRound('alice', 0));
+  });
+
+  it('other games have no rounds', async () => {
+    await seedDraw({}, { kind: 'wyr', packId: 'wyr_v1', promptIds: ['a', 'b', 'c', 'd'] });
+    await assertFails(startRound('alice', 0));
+  });
+
+  it('only the drawer reads the word while the round runs; both after it is over; nobody outside', async () => {
+    await seedDraw({ 0: {} });
+    await assertSucceeds(getDoc(doc(db('alice'), `${R(0)}/secret/word`)));
+    await assertFails(getDoc(doc(db('bob'), `${R(0)}/secret/word`)));
+    await assertFails(getDoc(doc(db('carol'), `${R(0)}/secret/word`)));
+    await seedDraw({ 0: { status: 'solved' } });
+    await assertSucceeds(getDoc(doc(db('bob'), `${R(0)}/secret/word`)));
+    await seedDraw({ 0: { status: 'timeout' } });
+    await assertSucceeds(getDoc(doc(db('bob'), `${R(0)}/secret/word`)));
+    await assertFails(getDoc(doc(db('carol'), `${R(0)}/secret/word`)));
+  });
+
+  it('the word can only be written with its round, and never changed', async () => {
+    await seedDraw({ 0: {} });
+    await assertFails(setDoc(doc(db('alice'), `${R(0)}/secret/word`), { word: 'new' }));
+    await assertFails(updateDoc(doc(db('alice'), `${R(0)}/secret/word`), { word: 'new' }));
+    await assertFails(deleteDoc(doc(db('alice'), `${R(0)}/secret/word`)));
+    await seedDraw();
+    const d = db('alice');
+    const b = writeBatch(d);
+    b.set(doc(d, R(0)), { drawerId: 'alice', status: 'drawing', startedAt: serverTimestamp() });
+    b.set(doc(d, `${R(0)}/secret/other`), { word: 'x' });
+    await assertFails(b.commit());
+  });
+
+  it('only the drawer draws, only valid strokes, only while the round runs', async () => {
+    await seedDraw({ 0: {} });
+    await assertSucceeds(setDoc(doc(db('alice'), `${R(0)}/strokes/0`), stroke()));
+    await assertFails(setDoc(doc(db('bob'), `${R(0)}/strokes/1`), stroke({ n: 1 })));
+    await assertFails(setDoc(doc(db('carol'), `${R(0)}/strokes/1`), stroke({ n: 1 })));
+    for (const [id, over] of [
+      ['1', { n: 2 }], ['1', { c: 6 }], ['1', { w: 3 }], ['1', { c: -1 }], ['1', { pts: [] }], ['1', { pts: [5, 5, 6] }],
+      ['1', { pts: Array(802).fill(1) }], ['1', { extra: 1 }], ['1', { createdAt: Timestamp.fromMillis(1) }], ['200', { n: 200 }], ['x', { n: 0 }],
+    ]) {
+      await assertFails(setDoc(doc(db('alice'), `${R(0)}/strokes/${id}`), stroke({ n: Number(id), ...over })));
+    }
+    await assertSucceeds(setDoc(doc(db('alice'), `${R(0)}/strokes/1`), stroke({ n: 1, pts: Array(800).fill(5) })));
+  });
+
+  it('nothing is drawn after the round is over or its time (plus 5 seconds of slack) is up', async () => {
+    await seedDraw({ 0: { startedAt: ago(100) } });
+    await assertFails(setDoc(doc(db('alice'), `${R(0)}/strokes/0`), stroke()));
+    await seedDraw({ 0: { startedAt: ago(78) } });
+    await assertSucceeds(setDoc(doc(db('alice'), `${R(0)}/strokes/0`), stroke()));
+    await seedDraw({ 0: { status: 'solved' } });
+    await assertFails(setDoc(doc(db('alice'), `${R(0)}/strokes/0`), stroke()));
+  });
+
+  it('the drawer can undo a stroke, the guesser cannot touch the drawing, both see it', async () => {
+    await seedDraw({ 0: {} });
+    await env.withSecurityRulesDisabled(async (ctx) => setDoc(doc(ctx.firestore(), `${R(0)}/strokes/0`), { n: 0, c: 1, w: 1, pts: [1, 2], createdAt: Timestamp.now() }));
+    await assertSucceeds(getDoc(doc(db('bob'), `${R(0)}/strokes/0`)));
+    await assertFails(getDoc(doc(db('carol'), `${R(0)}/strokes/0`)));
+    await assertFails(deleteDoc(doc(db('bob'), `${R(0)}/strokes/0`)));
+    await assertFails(updateDoc(doc(db('alice'), `${R(0)}/strokes/0`), { c: 2 }));
+    await assertSucceeds(deleteDoc(doc(db('alice'), `${R(0)}/strokes/0`)));
+  });
+
+  it('the other person guesses: short text, as themself, while the round runs; the drawer cannot', async () => {
+    await seedDraw({ 0: {} });
+    await assertSucceeds(setDoc(doc(db('bob'), `${R(0)}/guesses/g1`), guess()));
+    await assertFails(setDoc(doc(db('alice'), `${R(0)}/guesses/g2`), guess({ authorId: 'alice' })));
+    await assertFails(setDoc(doc(db('bob'), `${R(0)}/guesses/g3`), guess({ authorId: 'alice' })));
+    await assertFails(setDoc(doc(db('bob'), `${R(0)}/guesses/g4`), guess({ text: '' })));
+    await assertFails(setDoc(doc(db('bob'), `${R(0)}/guesses/g5`), guess({ text: 'x'.repeat(41) })));
+    await assertFails(setDoc(doc(db('bob'), `${R(0)}/guesses/g6`), guess({ extra: 1 })));
+    await assertFails(setDoc(doc(db('bob'), `${R(0)}/guesses/g7`), guess({ createdAt: Timestamp.fromMillis(1) })));
+    await assertFails(setDoc(doc(db('carol'), `${R(0)}/guesses/g8`), guess({ authorId: 'carol' })));
+    await assertSucceeds(getDoc(doc(db('alice'), `${R(0)}/guesses/g1`)));
+    await assertFails(getDoc(doc(db('carol'), `${R(0)}/guesses/g1`)));
+    await assertFails(updateDoc(doc(db('bob'), `${R(0)}/guesses/g1`), { text: 'x' }));
+    await assertFails(deleteDoc(doc(db('bob'), `${R(0)}/guesses/g1`)));
+  });
+
+  it('no guesses after the round is solved or out of time', async () => {
+    await seedDraw({ 0: { status: 'solved' } });
+    await assertFails(setDoc(doc(db('bob'), `${R(0)}/guesses/g1`), guess()));
+    await seedDraw({ 0: { startedAt: ago(100) } });
+    await assertFails(setDoc(doc(db('bob'), `${R(0)}/guesses/g1`), guess()));
+  });
+
+  it('the drawer marks the round solved (once, in time); the guesser cannot', async () => {
+    await seedDraw({ 0: {} });
+    await assertFails(updateDoc(doc(db('bob'), R(0)), { status: 'solved', solvedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db('alice'), R(0)), { status: 'solved' })); // no stamp
+    await assertFails(updateDoc(doc(db('alice'), R(0)), { status: 'solved', solvedAt: Timestamp.fromMillis(1) }));
+    await assertFails(updateDoc(doc(db('alice'), R(0)), { status: 'solved', solvedAt: serverTimestamp(), drawerId: 'bob' }));
+    await assertSucceeds(updateDoc(doc(db('alice'), R(0)), { status: 'solved', solvedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db('alice'), R(0)), { status: 'timeout', endedAt: serverTimestamp() })); // over
+    await seedDraw({ 0: { startedAt: ago(100) } });
+    await assertFails(updateDoc(doc(db('alice'), R(0)), { status: 'solved', solvedAt: serverTimestamp() })); // too late
+  });
+
+  it('a round times out for either of us once 75 seconds are up; the drawer can give up any time', async () => {
+    await seedDraw({ 0: { startedAt: ago(10) } });
+    await assertFails(updateDoc(doc(db('bob'), R(0)), { status: 'timeout', endedAt: serverTimestamp() })); // too early
+    await assertFails(updateDoc(doc(db('carol'), R(0)), { status: 'timeout', endedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(db('alice'), R(0)), { status: 'timeout', endedAt: serverTimestamp() })); // gives up
+    await seedDraw({ 0: { startedAt: ago(80) } });
+    await assertSucceeds(updateDoc(doc(db('bob'), R(0)), { status: 'timeout', endedAt: serverTimestamp() }));
+    await seedDraw({ 0: { startedAt: ago(80) } });
+    await assertSucceeds(updateDoc(doc(db('alice'), R(0)), { status: 'timeout', endedAt: serverTimestamp() }));
+    await seedDraw({ 0: { startedAt: ago(80) } });
+    await assertFails(updateDoc(doc(db('bob'), R(0)), { status: 'timeout', endedAt: Timestamp.fromMillis(1) }));
+    await assertFails(deleteDoc(doc(db('alice'), R(0))));
+  });
+
+  it("each of us stamps our own presence, only while the game is on, and never the other's", async () => {
+    await seedDraw();
+    await assertSucceeds(updateDoc(doc(db('alice'), G), { 'presence.alice': serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(db('alice'), G), { 'presence.alice': serverTimestamp() })); // again
+    await assertFails(updateDoc(doc(db('alice'), G), { 'presence.bob': serverTimestamp() }));
+    await assertFails(updateDoc(doc(db('alice'), G), { 'presence.alice': Timestamp.fromMillis(1) }));
+    await assertFails(updateDoc(doc(db('carol'), G), { 'presence.carol': serverTimestamp() }));
+    await assertFails(updateDoc(doc(db('alice'), G), { 'presence.alice': serverTimestamp(), roundCount: 2 }));
+    await seedDraw({}, { kind: 'wyr', packId: 'wyr_v1', promptIds: ['a', 'b', 'c', 'd'] });
+    await assertFails(updateDoc(doc(db('alice'), G), { 'presence.alice': serverTimestamp() }));
+    await seedDraw({}, { finishedAt: Timestamp.now() });
+    await assertFails(updateDoc(doc(db('alice'), G), { 'presence.alice': serverTimestamp() }));
+  });
+
+  it('the game is finished once the last round is over, by either of us, once', async () => {
+    const finish = (uid) => updateDoc(doc(db(uid), G), { finishedAt: serverTimestamp() });
+    await seedDraw({ 0: { status: 'solved' } });
+    await assertFails(finish('alice')); // round 3 does not exist
+    await seedDraw({ 3: { status: 'drawing' } });
+    await assertFails(finish('bob')); // still running
+    await seedDraw({ 3: { status: 'timeout' } });
+    await assertFails(updateDoc(doc(db('bob'), G), { finishedAt: Timestamp.fromMillis(1) }));
+    await assertFails(finish('carol'));
+    await assertSucceeds(finish('bob'));
+    await assertFails(finish('alice')); // already finished
+    await seedDraw({ 3: { status: 'solved' } });
+    await assertSucceeds(finish('alice'));
+  });
+
+  it('a live game can be ended early, and withdrawn only before any round started', async () => {
+    await seedDraw();
+    await assertSucceeds(updateDoc(doc(db('bob'), G), { status: 'ended', endedAt: serverTimestamp(), endedBy: 'bob' }));
+    await seedDraw();
+    await assertFails(deleteDoc(doc(db('bob'), G)));
+    await assertSucceeds(deleteDoc(doc(db('alice'), G)));
+    await seedDraw({ 0: {} });
+    await assertFails(deleteDoc(doc(db('alice'), G)));
+  });
+
+  it('a live game takes no picks', async () => {
+    await seedDraw();
+    const d = db('alice');
+    const b = writeBatch(d);
+    b.update(doc(d, G), { 'progress.alice': 1 });
+    b.set(doc(d, `${G}/picks/0_alice`), { value: 1, createdAt: serverTimestamp() });
+    await assertFails(b.commit());
+  });
+});
+
 describe('chat messages', () => {
   const M = 'couples/c1/messages';
   const mediaPath = (uid = 'alice', id = 'p1', cid = 'c1') => `couples/${cid}/chat/${uid}/${id}`;

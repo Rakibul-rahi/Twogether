@@ -262,6 +262,7 @@ void main() {
       GameKind.likely,
       GameKind.sentence,
       GameKind.trivia,
+      GameKind.draw,
     ]);
     for (final k in GameKind.playable) {
       expect(k.title, isNotEmpty);

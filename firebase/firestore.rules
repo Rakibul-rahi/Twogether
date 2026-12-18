@@ -528,7 +528,8 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // Together Mode games (Would You Rather, …): one session = a fixed list of prompts. Each person
+      // Together Mode games. Draw & Guess (kind 'draw') is live rather than turn-by-turn and uses the
+      // `rounds` subcollection below; every other game is one session = a fixed list of prompts. Each person
       // answers the rounds in order, writing `picks/{round}_{uid}` and bumping their own `progress`
       // counter in the same batch. A partner's pick for round r is readable only once you have picked
       // round r yourself, so every round reveals at the same moment. Scores are never stored.
@@ -536,14 +537,21 @@ service cloud.firestore {
         function gamePath() { return docPath('couples/' + cid + '/gameSessions/' + sid); }
         function pickPath(round, u) { return docPath('couples/' + cid + '/gameSessions/' + sid + '/picks/' + round + '_' + u); }
         function myDone() { return get(gamePath()).data.progress.get(uid(), 0); }
+        function roundPath(r) { return docPath('couples/' + cid + '/gameSessions/' + sid + '/rounds/' + string(r)); }
+        function secretPath(r) { return docPath('couples/' + cid + '/gameSessions/' + sid + '/rounds/' + string(r) + '/secret/word'); }
         allow read: if isActiveMember(cid);
         allow create: if isActiveMember(cid)
           && request.resource.data.keys().hasOnly(['kind', 'packId', 'promptIds', 'roundCount', 'invitedBy', 'progress', 'status', 'createdAt'])
-          && request.resource.data.kind in ['wyr', 'likely', 'sentence', 'trivia']
+          && request.resource.data.kind in ['wyr', 'likely', 'sentence', 'trivia', 'draw']
           && isStr(request.resource.data.packId, 1, 60)
           && isInt(request.resource.data.roundCount, 1, 30)
           && request.resource.data.promptIds is list
-          && request.resource.data.promptIds.size() == request.resource.data.roundCount
+          && (request.resource.data.kind == 'draw'
+            // live drawing: the words are secret and live in the rounds, so no prompts; fair turns
+            ? (request.resource.data.promptIds.size() == 0
+              && request.resource.data.roundCount % 2 == 0
+              && request.resource.data.roundCount <= 12)
+            : request.resource.data.promptIds.size() == request.resource.data.roundCount)
           && request.resource.data.invitedBy == uid()
           && request.resource.data.progress == {}
           && request.resource.data.status == 'open'
@@ -560,17 +568,31 @@ service cloud.firestore {
             && request.resource.data.status == 'ended'
             && request.resource.data.endedAt == request.time
             && request.resource.data.endedBy == uid())
+          // Draw & Guess: I'm here (stamped about every 15 seconds while the game is on screen)
+          || (resource.data.kind == 'draw'
+            && resource.data.get('finishedAt', null) == null
+            && onlyChanges(['presence'])
+            && request.resource.data.presence.diff(resource.data.get('presence', {})).affectedKeys().hasOnly([uid()])
+            && request.resource.data.presence[uid()] == request.time)
+          // Draw & Guess: the last round is over, so the game is finished
+          || (resource.data.kind == 'draw'
+            && resource.data.get('finishedAt', null) == null
+            && onlyChanges(['finishedAt'])
+            && request.resource.data.finishedAt == request.time
+            && get(roundPath(resource.data.roundCount - 1)).data.status in ['solved', 'timeout'])
         );
         // The inviter can withdraw a game nobody has played yet.
         allow delete: if isActiveMember(cid)
           && resource.data.invitedBy == uid()
-          && resource.data.progress.size() == 0;
+          && resource.data.progress.size() == 0
+          && !exists(roundPath(0));
 
         match /picks/{pickId} {
           allow read: if isActiveMember(cid)
             && (pickId.matches('[0-9]{1,2}_' + uid()) || exists(pickPath(pickId.split('_')[0], uid())));
           allow create: if isActiveMember(cid)
             && get(gamePath()).data.status == 'open'
+            && get(gamePath()).data.kind != 'draw'
             && myDone() < get(gamePath()).data.roundCount
             && pickId == string(myDone()) + '_' + uid()
             && getAfter(gamePath()).data.progress[uid()] == myDone() + 1
@@ -583,6 +605,94 @@ service cloud.firestore {
                 && isInt(request.resource.data.value, 0, get(gamePath()).data.kind == 'trivia' ? 3 : 1)))
             && request.resource.data.createdAt == request.time;
           allow update, delete: if false;
+        }
+
+        // Draw & Guess rounds. Even rounds are drawn by whoever started the game, odd rounds by the other.
+        // The drawer starts a round together with its secret word; only the drawer can read the word until
+        // the round is over. Rounds last 75 seconds (the rules allow 5 more for clocks that disagree).
+        match /rounds/{rid} {
+          function roundNow() { return get(roundPath(int(rid))).data; }
+          function running() {
+            return roundNow().status == 'drawing'
+              && request.time < roundNow().startedAt + duration.value(80, 's');
+          }
+          allow read: if isActiveMember(cid);
+          allow create: if isActiveMember(cid)
+            && rid.matches('[0-9]{1,2}')
+            && get(gamePath()).data.kind == 'draw'
+            && get(gamePath()).data.status == 'open'
+            && int(rid) < get(gamePath()).data.roundCount
+            && ((int(rid) % 2 == 0) == (get(gamePath()).data.invitedBy == uid()))
+            && (int(rid) == 0 || get(roundPath(int(rid) - 1)).data.status in ['solved', 'timeout'])
+            && request.resource.data.keys().hasOnly(['drawerId', 'status', 'startedAt'])
+            && request.resource.data.drawerId == uid()
+            && request.resource.data.status == 'drawing'
+            && request.resource.data.startedAt == request.time
+            && existsAfter(secretPath(int(rid)));
+          allow update: if isActiveMember(cid) && resource.data.status == 'drawing' && (
+            // the drawer's phone saw the right guess
+            (resource.data.drawerId == uid()
+              && onlyChanges(['status', 'solvedAt'])
+              && request.resource.data.status == 'solved'
+              && request.resource.data.solvedAt == request.time
+              && request.time < resource.data.startedAt + duration.value(80, 's'))
+            // time is up (either of us), or the drawer gives up
+            || (onlyChanges(['status', 'endedAt'])
+              && request.resource.data.status == 'timeout'
+              && request.resource.data.endedAt == request.time
+              && (resource.data.drawerId == uid()
+                  || request.time > resource.data.startedAt + duration.value(75, 's')))
+          );
+          allow delete: if false;
+
+          match /secret/{wid} {
+            allow read: if isActiveMember(cid)
+              && (roundNow().drawerId == uid() || roundNow().status != 'drawing');
+            allow create: if isActiveMember(cid)
+              && wid == 'word'
+              && !exists(roundPath(int(rid)))
+              && getAfter(roundPath(int(rid))).data.drawerId == uid()
+              && request.resource.data.keys().hasOnly(['word'])
+              && isStr(request.resource.data.word, 1, 60);
+            allow update, delete: if false;
+          }
+
+          // The drawing: one document per stroke, written when the finger lifts. Points are x,y pairs as
+          // integers 0..1000 (thousandths of the canvas side); the rules can't check their range.
+          match /strokes/{n} {
+            allow read: if isActiveMember(cid);
+            allow create: if isActiveMember(cid)
+              && n.matches('[0-9]{1,3}')
+              && int(n) < 200
+              && roundNow().drawerId == uid()
+              && running()
+              && request.resource.data.keys().hasOnly(['n', 'c', 'w', 'pts', 'createdAt'])
+              && request.resource.data.n == int(n)
+              && isInt(request.resource.data.c, 0, 5)
+              && isInt(request.resource.data.w, 0, 2)
+              && request.resource.data.pts is list
+              && request.resource.data.pts.size() >= 2
+              && request.resource.data.pts.size() <= 800
+              && request.resource.data.pts.size() % 2 == 0
+              && request.resource.data.createdAt == request.time;
+            // undo
+            allow delete: if isActiveMember(cid) && roundNow().drawerId == uid() && roundNow().status == 'drawing';
+            allow update: if false;
+          }
+
+          // Guesses are typed by the other person; the drawer's phone compares them with the word.
+          match /guesses/{gid} {
+            allow read: if isActiveMember(cid);
+            allow create: if isActiveMember(cid)
+              && gid.matches('[A-Za-z0-9]{1,30}')
+              && roundNow().drawerId != uid()
+              && running()
+              && request.resource.data.keys().hasOnly(['authorId', 'text', 'createdAt'])
+              && request.resource.data.authorId == uid()
+              && isStr(request.resource.data.text, 1, 40)
+              && request.resource.data.createdAt == request.time;
+            allow update, delete: if false;
+          }
         }
       }
 

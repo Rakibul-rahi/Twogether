@@ -34,6 +34,10 @@ _GameSession _$GameSessionFromJson(Map<String, dynamic> json) => _GameSession(
   createdAt: const TimestampConverter().fromJson(json['createdAt']),
   endedAt: const TimestampConverter().fromJson(json['endedAt']),
   endedBy: json['endedBy'] as String?,
+  presence: json['presence'] == null
+      ? const <String, DateTime>{}
+      : const PresenceConverter().fromJson(json['presence']),
+  finishedAt: const TimestampConverter().fromJson(json['finishedAt']),
 );
 
 Map<String, dynamic> _$GameSessionToJson(_GameSession instance) =>
@@ -49,6 +53,8 @@ Map<String, dynamic> _$GameSessionToJson(_GameSession instance) =>
       'createdAt': const TimestampConverter().toJson(instance.createdAt),
       'endedAt': const TimestampConverter().toJson(instance.endedAt),
       'endedBy': instance.endedBy,
+      'presence': const PresenceConverter().toJson(instance.presence),
+      'finishedAt': const TimestampConverter().toJson(instance.finishedAt),
     };
 
 const _$GameKindEnumMap = {
@@ -56,6 +62,7 @@ const _$GameKindEnumMap = {
   GameKind.likely: 'likely',
   GameKind.sentence: 'sentence',
   GameKind.trivia: 'trivia',
+  GameKind.draw: 'draw',
   GameKind.unknown: 'unknown',
 };
 

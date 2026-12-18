@@ -60,6 +60,18 @@ abstract final class FirestorePaths {
     String uid,
   ) => 'couples/$coupleId/gameSessions/$sessionId/picks/${round}_$uid';
 
+  /// Draw & Guess: the rounds of a live game, each with its drawing, guesses and secret word.
+  static String gameRounds(String coupleId, String sessionId) =>
+      'couples/$coupleId/gameSessions/$sessionId/rounds';
+  static String gameRound(String coupleId, String sessionId, int round) =>
+      'couples/$coupleId/gameSessions/$sessionId/rounds/$round';
+  static String gameRoundWord(String coupleId, String sessionId, int round) =>
+      'couples/$coupleId/gameSessions/$sessionId/rounds/$round/secret/word';
+  static String gameStrokes(String coupleId, String sessionId, int round) =>
+      'couples/$coupleId/gameSessions/$sessionId/rounds/$round/strokes';
+  static String gameGuesses(String coupleId, String sessionId, int round) =>
+      'couples/$coupleId/gameSessions/$sessionId/rounds/$round/guesses';
+
   /// Quizzes published for every couple (read-only for the app; written from the console).
   static const quizzes = 'quizzes';
 

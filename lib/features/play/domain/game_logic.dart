@@ -25,7 +25,7 @@ GamePhase phaseFor(GameSession s, String uid, DateTime now) {
   final bothDone =
       s.progress.length >= 2 &&
       s.progress.values.every((n) => n >= s.roundCount);
-  if (bothDone) return GamePhase.finished;
+  if (bothDone || s.finishedAt != null) return GamePhase.finished;
   if (s.status != GameStatus.open) return GamePhase.ended;
   final end = s.expiresAt;
   if (end != null && now.isAfter(end)) return GamePhase.expired;

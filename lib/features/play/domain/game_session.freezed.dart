@@ -16,7 +16,9 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$GameSession {
 
- String get id;@JsonKey(unknownEnumValue: GameKind.unknown) GameKind get kind; String get packId; List<String> get promptIds; int get roundCount; String get invitedBy; Map<String, int> get progress;@JsonKey(unknownEnumValue: GameStatus.unknown) GameStatus get status;@TimestampConverter() DateTime? get createdAt;@TimestampConverter() DateTime? get endedAt; String? get endedBy;
+ String get id;@JsonKey(unknownEnumValue: GameKind.unknown) GameKind get kind; String get packId; List<String> get promptIds; int get roundCount; String get invitedBy; Map<String, int> get progress;@JsonKey(unknownEnumValue: GameStatus.unknown) GameStatus get status;@TimestampConverter() DateTime? get createdAt;@TimestampConverter() DateTime? get endedAt; String? get endedBy;/// Draw & Guess: when each of us was last in the game (about every 15 seconds while it's on screen).
+@PresenceConverter() Map<String, DateTime> get presence;/// Draw & Guess: set once the last round is over.
+@TimestampConverter() DateTime? get finishedAt;
 /// Create a copy of GameSession
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,20 +32,20 @@ $GameSessionCopyWith<GameSession> get copyWith => _$GameSessionCopyWithImpl<Game
 @override
 bool operator ==(Object other) {
   final _this = this as GameSession;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is GameSession&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.kind, _this.kind) || other.kind == _this.kind)&&(identical(other.packId, _this.packId) || other.packId == _this.packId)&&const DeepCollectionEquality().equals(other.promptIds, _this.promptIds)&&(identical(other.roundCount, _this.roundCount) || other.roundCount == _this.roundCount)&&(identical(other.invitedBy, _this.invitedBy) || other.invitedBy == _this.invitedBy)&&const DeepCollectionEquality().equals(other.progress, _this.progress)&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt)&&(identical(other.endedAt, _this.endedAt) || other.endedAt == _this.endedAt)&&(identical(other.endedBy, _this.endedBy) || other.endedBy == _this.endedBy));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is GameSession&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.kind, _this.kind) || other.kind == _this.kind)&&(identical(other.packId, _this.packId) || other.packId == _this.packId)&&const DeepCollectionEquality().equals(other.promptIds, _this.promptIds)&&(identical(other.roundCount, _this.roundCount) || other.roundCount == _this.roundCount)&&(identical(other.invitedBy, _this.invitedBy) || other.invitedBy == _this.invitedBy)&&const DeepCollectionEquality().equals(other.progress, _this.progress)&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt)&&(identical(other.endedAt, _this.endedAt) || other.endedAt == _this.endedAt)&&(identical(other.endedBy, _this.endedBy) || other.endedBy == _this.endedBy)&&const DeepCollectionEquality().equals(other.presence, _this.presence)&&(identical(other.finishedAt, _this.finishedAt) || other.finishedAt == _this.finishedAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as GameSession;
-  return Object.hash(runtimeType,_this.id,_this.kind,_this.packId,const DeepCollectionEquality().hash(_this.promptIds),_this.roundCount,_this.invitedBy,const DeepCollectionEquality().hash(_this.progress),_this.status,_this.createdAt,_this.endedAt,_this.endedBy);
+  return Object.hash(runtimeType,_this.id,_this.kind,_this.packId,const DeepCollectionEquality().hash(_this.promptIds),_this.roundCount,_this.invitedBy,const DeepCollectionEquality().hash(_this.progress),_this.status,_this.createdAt,_this.endedAt,_this.endedBy,const DeepCollectionEquality().hash(_this.presence),_this.finishedAt);
 }
 
 @override
 String toString() {
   final _this = this as GameSession;
-  return 'GameSession(id: ${_this.id}, kind: ${_this.kind}, packId: ${_this.packId}, promptIds: ${_this.promptIds}, roundCount: ${_this.roundCount}, invitedBy: ${_this.invitedBy}, progress: ${_this.progress}, status: ${_this.status}, createdAt: ${_this.createdAt}, endedAt: ${_this.endedAt}, endedBy: ${_this.endedBy})';
+  return 'GameSession(id: ${_this.id}, kind: ${_this.kind}, packId: ${_this.packId}, promptIds: ${_this.promptIds}, roundCount: ${_this.roundCount}, invitedBy: ${_this.invitedBy}, progress: ${_this.progress}, status: ${_this.status}, createdAt: ${_this.createdAt}, endedAt: ${_this.endedAt}, endedBy: ${_this.endedBy}, presence: ${_this.presence}, finishedAt: ${_this.finishedAt})';
 }
 
 
@@ -54,7 +56,7 @@ abstract mixin class $GameSessionCopyWith<$Res>  {
   factory $GameSessionCopyWith(GameSession value, $Res Function(GameSession) _then) = _$GameSessionCopyWithImpl;
 @useResult
 $Res call({
- String id,@JsonKey(unknownEnumValue: GameKind.unknown) GameKind kind, String packId, List<String> promptIds, int roundCount, String invitedBy, Map<String, int> progress,@JsonKey(unknownEnumValue: GameStatus.unknown) GameStatus status,@TimestampConverter() DateTime? createdAt,@TimestampConverter() DateTime? endedAt, String? endedBy
+ String id,@JsonKey(unknownEnumValue: GameKind.unknown) GameKind kind, String packId, List<String> promptIds, int roundCount, String invitedBy, Map<String, int> progress,@JsonKey(unknownEnumValue: GameStatus.unknown) GameStatus status,@TimestampConverter() DateTime? createdAt,@TimestampConverter() DateTime? endedAt, String? endedBy,@PresenceConverter() Map<String, DateTime> presence,@TimestampConverter() DateTime? finishedAt
 });
 
 
@@ -71,7 +73,7 @@ class _$GameSessionCopyWithImpl<$Res>
 
 /// Create a copy of GameSession
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? kind = null,Object? packId = null,Object? promptIds = null,Object? roundCount = null,Object? invitedBy = null,Object? progress = null,Object? status = null,Object? createdAt = freezed,Object? endedAt = freezed,Object? endedBy = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? kind = null,Object? packId = null,Object? promptIds = null,Object? roundCount = null,Object? invitedBy = null,Object? progress = null,Object? status = null,Object? createdAt = freezed,Object? endedAt = freezed,Object? endedBy = freezed,Object? presence = null,Object? finishedAt = freezed,}) {
   return _then(GameSession(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,kind: null == kind ? _self.kind : kind // ignore: cast_nullable_to_non_nullable
@@ -84,7 +86,9 @@ as Map<String, int>,status: null == status ? _self.status : status // ignore: ca
 as GameStatus,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,endedAt: freezed == endedAt ? _self.endedAt : endedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,endedBy: freezed == endedBy ? _self.endedBy : endedBy // ignore: cast_nullable_to_non_nullable
-as String?,
+as String?,presence: null == presence ? _self.presence : presence // ignore: cast_nullable_to_non_nullable
+as Map<String, DateTime>,finishedAt: freezed == finishedAt ? _self.finishedAt : finishedAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,
   ));
 }
 
@@ -169,10 +173,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id, @JsonKey(unknownEnumValue: GameKind.unknown)  GameKind kind,  String packId,  List<String> promptIds,  int roundCount,  String invitedBy,  Map<String, int> progress, @JsonKey(unknownEnumValue: GameStatus.unknown)  GameStatus status, @TimestampConverter()  DateTime? createdAt, @TimestampConverter()  DateTime? endedAt,  String? endedBy)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id, @JsonKey(unknownEnumValue: GameKind.unknown)  GameKind kind,  String packId,  List<String> promptIds,  int roundCount,  String invitedBy,  Map<String, int> progress, @JsonKey(unknownEnumValue: GameStatus.unknown)  GameStatus status, @TimestampConverter()  DateTime? createdAt, @TimestampConverter()  DateTime? endedAt,  String? endedBy, @PresenceConverter()  Map<String, DateTime> presence, @TimestampConverter()  DateTime? finishedAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _GameSession() when $default != null:
-return $default(_that.id,_that.kind,_that.packId,_that.promptIds,_that.roundCount,_that.invitedBy,_that.progress,_that.status,_that.createdAt,_that.endedAt,_that.endedBy);case _:
+return $default(_that.id,_that.kind,_that.packId,_that.promptIds,_that.roundCount,_that.invitedBy,_that.progress,_that.status,_that.createdAt,_that.endedAt,_that.endedBy,_that.presence,_that.finishedAt);case _:
   return orElse();
 
 }
@@ -190,10 +194,10 @@ return $default(_that.id,_that.kind,_that.packId,_that.promptIds,_that.roundCoun
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id, @JsonKey(unknownEnumValue: GameKind.unknown)  GameKind kind,  String packId,  List<String> promptIds,  int roundCount,  String invitedBy,  Map<String, int> progress, @JsonKey(unknownEnumValue: GameStatus.unknown)  GameStatus status, @TimestampConverter()  DateTime? createdAt, @TimestampConverter()  DateTime? endedAt,  String? endedBy)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id, @JsonKey(unknownEnumValue: GameKind.unknown)  GameKind kind,  String packId,  List<String> promptIds,  int roundCount,  String invitedBy,  Map<String, int> progress, @JsonKey(unknownEnumValue: GameStatus.unknown)  GameStatus status, @TimestampConverter()  DateTime? createdAt, @TimestampConverter()  DateTime? endedAt,  String? endedBy, @PresenceConverter()  Map<String, DateTime> presence, @TimestampConverter()  DateTime? finishedAt)  $default,) {final _that = this;
 switch (_that) {
 case _GameSession():
-return $default(_that.id,_that.kind,_that.packId,_that.promptIds,_that.roundCount,_that.invitedBy,_that.progress,_that.status,_that.createdAt,_that.endedAt,_that.endedBy);case _:
+return $default(_that.id,_that.kind,_that.packId,_that.promptIds,_that.roundCount,_that.invitedBy,_that.progress,_that.status,_that.createdAt,_that.endedAt,_that.endedBy,_that.presence,_that.finishedAt);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -210,10 +214,10 @@ return $default(_that.id,_that.kind,_that.packId,_that.promptIds,_that.roundCoun
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id, @JsonKey(unknownEnumValue: GameKind.unknown)  GameKind kind,  String packId,  List<String> promptIds,  int roundCount,  String invitedBy,  Map<String, int> progress, @JsonKey(unknownEnumValue: GameStatus.unknown)  GameStatus status, @TimestampConverter()  DateTime? createdAt, @TimestampConverter()  DateTime? endedAt,  String? endedBy)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id, @JsonKey(unknownEnumValue: GameKind.unknown)  GameKind kind,  String packId,  List<String> promptIds,  int roundCount,  String invitedBy,  Map<String, int> progress, @JsonKey(unknownEnumValue: GameStatus.unknown)  GameStatus status, @TimestampConverter()  DateTime? createdAt, @TimestampConverter()  DateTime? endedAt,  String? endedBy, @PresenceConverter()  Map<String, DateTime> presence, @TimestampConverter()  DateTime? finishedAt)?  $default,) {final _that = this;
 switch (_that) {
 case _GameSession() when $default != null:
-return $default(_that.id,_that.kind,_that.packId,_that.promptIds,_that.roundCount,_that.invitedBy,_that.progress,_that.status,_that.createdAt,_that.endedAt,_that.endedBy);case _:
+return $default(_that.id,_that.kind,_that.packId,_that.promptIds,_that.roundCount,_that.invitedBy,_that.progress,_that.status,_that.createdAt,_that.endedAt,_that.endedBy,_that.presence,_that.finishedAt);case _:
   return null;
 
 }
@@ -225,7 +229,7 @@ return $default(_that.id,_that.kind,_that.packId,_that.promptIds,_that.roundCoun
 @JsonSerializable()
 
 class _GameSession extends GameSession {
-  const _GameSession({required this.id, @JsonKey(unknownEnumValue: GameKind.unknown) required this.kind, required this.packId,  List<String> promptIds = const <String>[], required this.roundCount, required this.invitedBy,  Map<String, int> progress = const <String, int>{}, @JsonKey(unknownEnumValue: GameStatus.unknown) this.status = GameStatus.open, @TimestampConverter() this.createdAt, @TimestampConverter() this.endedAt, this.endedBy}): _promptIds = promptIds,_progress = progress,super._();
+  const _GameSession({required this.id, @JsonKey(unknownEnumValue: GameKind.unknown) required this.kind, required this.packId,  List<String> promptIds = const <String>[], required this.roundCount, required this.invitedBy,  Map<String, int> progress = const <String, int>{}, @JsonKey(unknownEnumValue: GameStatus.unknown) this.status = GameStatus.open, @TimestampConverter() this.createdAt, @TimestampConverter() this.endedAt, this.endedBy, @PresenceConverter()  Map<String, DateTime> presence = const <String, DateTime>{}, @TimestampConverter() this.finishedAt}): _promptIds = promptIds,_progress = progress,_presence = presence,super._();
   factory _GameSession.fromJson(Map<String, dynamic> json) => _$GameSessionFromJson(json);
 
 @override final  String id;
@@ -251,6 +255,17 @@ class _GameSession extends GameSession {
 @override@TimestampConverter() final  DateTime? createdAt;
 @override@TimestampConverter() final  DateTime? endedAt;
 @override final  String? endedBy;
+/// Draw & Guess: when each of us was last in the game (about every 15 seconds while it's on screen).
+ final  Map<String, DateTime> _presence;
+/// Draw & Guess: when each of us was last in the game (about every 15 seconds while it's on screen).
+@override@JsonKey()@PresenceConverter() Map<String, DateTime> get presence {
+  if (_presence is EqualUnmodifiableMapView) return _presence;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableMapView(_presence);
+}
+
+/// Draw & Guess: set once the last round is over.
+@override@TimestampConverter() final  DateTime? finishedAt;
 
 /// Create a copy of GameSession
 /// with the given fields replaced by the non-null parameter values.
@@ -265,18 +280,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _GameSession&&(identical(other.id, id) || other.id == id)&&(identical(other.kind, kind) || other.kind == kind)&&(identical(other.packId, packId) || other.packId == packId)&&const DeepCollectionEquality().equals(other.promptIds, _promptIds)&&(identical(other.roundCount, roundCount) || other.roundCount == roundCount)&&(identical(other.invitedBy, invitedBy) || other.invitedBy == invitedBy)&&const DeepCollectionEquality().equals(other.progress, _progress)&&(identical(other.status, status) || other.status == status)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.endedAt, endedAt) || other.endedAt == endedAt)&&(identical(other.endedBy, endedBy) || other.endedBy == endedBy));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _GameSession&&(identical(other.id, id) || other.id == id)&&(identical(other.kind, kind) || other.kind == kind)&&(identical(other.packId, packId) || other.packId == packId)&&const DeepCollectionEquality().equals(other.promptIds, _promptIds)&&(identical(other.roundCount, roundCount) || other.roundCount == roundCount)&&(identical(other.invitedBy, invitedBy) || other.invitedBy == invitedBy)&&const DeepCollectionEquality().equals(other.progress, _progress)&&(identical(other.status, status) || other.status == status)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.endedAt, endedAt) || other.endedAt == endedAt)&&(identical(other.endedBy, endedBy) || other.endedBy == endedBy)&&const DeepCollectionEquality().equals(other.presence, _presence)&&(identical(other.finishedAt, finishedAt) || other.finishedAt == finishedAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,kind,packId,const DeepCollectionEquality().hash(_promptIds),roundCount,invitedBy,const DeepCollectionEquality().hash(_progress),status,createdAt,endedAt,endedBy);
+    return Object.hash(runtimeType,id,kind,packId,const DeepCollectionEquality().hash(_promptIds),roundCount,invitedBy,const DeepCollectionEquality().hash(_progress),status,createdAt,endedAt,endedBy,const DeepCollectionEquality().hash(_presence),finishedAt);
 }
 
 @override
 String toString() {
-    return 'GameSession(id: $id, kind: $kind, packId: $packId, promptIds: $promptIds, roundCount: $roundCount, invitedBy: $invitedBy, progress: $progress, status: $status, createdAt: $createdAt, endedAt: $endedAt, endedBy: $endedBy)';
+    return 'GameSession(id: $id, kind: $kind, packId: $packId, promptIds: $promptIds, roundCount: $roundCount, invitedBy: $invitedBy, progress: $progress, status: $status, createdAt: $createdAt, endedAt: $endedAt, endedBy: $endedBy, presence: $presence, finishedAt: $finishedAt)';
 }
 
 
@@ -287,7 +302,7 @@ abstract mixin class _$GameSessionCopyWith<$Res> implements $GameSessionCopyWith
   factory _$GameSessionCopyWith(_GameSession value, $Res Function(_GameSession) _then) = __$GameSessionCopyWithImpl;
 @override @useResult
 $Res call({
- String id,@JsonKey(unknownEnumValue: GameKind.unknown) GameKind kind, String packId, List<String> promptIds, int roundCount, String invitedBy, Map<String, int> progress,@JsonKey(unknownEnumValue: GameStatus.unknown) GameStatus status,@TimestampConverter() DateTime? createdAt,@TimestampConverter() DateTime? endedAt, String? endedBy
+ String id,@JsonKey(unknownEnumValue: GameKind.unknown) GameKind kind, String packId, List<String> promptIds, int roundCount, String invitedBy, Map<String, int> progress,@JsonKey(unknownEnumValue: GameStatus.unknown) GameStatus status,@TimestampConverter() DateTime? createdAt,@TimestampConverter() DateTime? endedAt, String? endedBy,@PresenceConverter() Map<String, DateTime> presence,@TimestampConverter() DateTime? finishedAt
 });
 
 
@@ -304,7 +319,7 @@ class __$GameSessionCopyWithImpl<$Res>
 
 /// Create a copy of GameSession
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? kind = null,Object? packId = null,Object? promptIds = null,Object? roundCount = null,Object? invitedBy = null,Object? progress = null,Object? status = null,Object? createdAt = freezed,Object? endedAt = freezed,Object? endedBy = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? kind = null,Object? packId = null,Object? promptIds = null,Object? roundCount = null,Object? invitedBy = null,Object? progress = null,Object? status = null,Object? createdAt = freezed,Object? endedAt = freezed,Object? endedBy = freezed,Object? presence = null,Object? finishedAt = freezed,}) {
   return _then(_GameSession(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,kind: null == kind ? _self.kind : kind // ignore: cast_nullable_to_non_nullable
@@ -317,7 +332,9 @@ as Map<String, int>,status: null == status ? _self.status : status // ignore: ca
 as GameStatus,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,endedAt: freezed == endedAt ? _self.endedAt : endedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,endedBy: freezed == endedBy ? _self.endedBy : endedBy // ignore: cast_nullable_to_non_nullable
-as String?,
+as String?,presence: null == presence ? _self._presence : presence // ignore: cast_nullable_to_non_nullable
+as Map<String, DateTime>,finishedAt: freezed == finishedAt ? _self.finishedAt : finishedAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,
   ));
 }
 

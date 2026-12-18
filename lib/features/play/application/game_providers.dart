@@ -10,6 +10,7 @@ import '../data/likely_prompts.dart';
 import '../data/sentence_prompts.dart';
 import '../data/trivia_prompts.dart';
 import '../data/wyr_prompts.dart';
+import '../domain/draw_logic.dart';
 import '../domain/game_logic.dart';
 import '../domain/game_session.dart';
 import '../domain/game_round.dart';
@@ -17,6 +18,9 @@ import '../domain/likely_prompt.dart';
 import '../domain/sentence_prompt.dart';
 import '../domain/trivia_prompt.dart';
 import '../domain/wyr_prompt.dart';
+
+/// The pack id stored with a Draw & Guess game (it has no prompt packs: the words are secret).
+const drawPackId = 'draw_v1';
 
 /// Rounds in one game.
 const gameRounds = 10;
@@ -122,7 +126,8 @@ final gameContentProvider = Provider.family<List<GameRound>?, GameSession>((
         );
       }
       return rounds;
-    case GameKind.unknown:
+    case GameKind.draw || GameKind.unknown:
+      // Draw & Guess has its own screens and no fixed prompts.
       return null;
   }
 });
@@ -312,6 +317,7 @@ class GameActions {
         triviaPackId,
         _ref.read(triviaCatalogProvider).keys.toList(),
       ),
+      GameKind.draw => (drawPackId, const <String>[]),
       GameKind.unknown => throw StateError('Unknown game'),
     };
     return _ref
@@ -321,7 +327,10 @@ class GameActions {
           uid: uid,
           kind: kind,
           packId: packId,
-          promptIds: pickPrompts(allIds, gameRounds, recent: recent),
+          promptIds: kind == GameKind.draw
+              ? const []
+              : pickPrompts(allIds, gameRounds, recent: recent),
+          roundCount: kind == GameKind.draw ? drawRounds : null,
         );
   }
 

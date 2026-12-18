@@ -213,6 +213,7 @@ IconData _icon(GameKind kind) => switch (kind) {
   GameKind.likely => Icons.how_to_vote_rounded,
   GameKind.sentence => Icons.edit_note_rounded,
   GameKind.trivia => Icons.psychology_alt_rounded,
+  GameKind.draw => Icons.brush_rounded,
   GameKind.unknown => Icons.sports_esports_rounded,
 };
 

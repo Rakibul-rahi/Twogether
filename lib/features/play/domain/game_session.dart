@@ -14,6 +14,7 @@ enum GameKind {
   likely,
   sentence,
   trivia,
+  draw,
   unknown;
 
   /// The games that can be started today (in hub order).
@@ -22,7 +23,11 @@ enum GameKind {
     GameKind.likely,
     GameKind.sentence,
     GameKind.trivia,
+    GameKind.draw,
   ];
+
+  /// Played live, both of you in the game at once, instead of at your own pace.
+  bool get isLive => this == GameKind.draw;
 
   /// Answered with a few written words instead of a choice (shown side by side, never scored).
   bool get isFreeText => this == GameKind.sentence;
@@ -33,6 +38,7 @@ enum GameKind {
     GameKind.likely => '10 rounds · pick who it sounds like',
     GameKind.sentence => '10 sentences · answers shown together',
     GameKind.trivia => '10 rounds · guess each other\'s answers',
+    GameKind.draw => '6 rounds · draw it, they guess · play together live',
     GameKind.unknown => '',
   };
 
@@ -41,6 +47,7 @@ enum GameKind {
     GameKind.likely => 'Who Is More Likely To',
     GameKind.sentence => 'Finish My Sentence',
     GameKind.trivia => 'Couple Trivia',
+    GameKind.draw => 'Draw & Guess',
     GameKind.unknown => 'A new game',
   };
 
@@ -50,6 +57,7 @@ enum GameKind {
     GameKind.likely => 'likely',
     GameKind.sentence => 'sentence',
     GameKind.trivia => 'trivia',
+    GameKind.draw => 'draw',
     GameKind.unknown => 'other',
   };
 }
@@ -77,16 +85,50 @@ abstract class GameSession with _$GameSession {
     @TimestampConverter() DateTime? createdAt,
     @TimestampConverter() DateTime? endedAt,
     String? endedBy,
+
+    /// Draw & Guess: when each of us was last in the game (about every 15 seconds while it's on screen).
+    @PresenceConverter()
+    @Default(<String, DateTime>{})
+    Map<String, DateTime> presence,
+
+    /// Draw & Guess: set once the last round is over.
+    @TimestampConverter() DateTime? finishedAt,
   }) = _GameSession;
 
   factory GameSession.fromJson(Map<String, dynamic> json) =>
       _$GameSessionFromJson(json);
+
+  /// When [uid] was last in a live game (null if never, or if the stamp is still being written).
+  DateTime? lastSeen(String uid) => presence[uid];
 
   /// Rounds [uid] has answered.
   int doneBy(String uid) => progress[uid] ?? 0;
 
   /// When an unfinished game stops being open (null until the server has stamped it).
   DateTime? get expiresAt => createdAt?.add(gameInviteLifetime);
+}
+
+/// Reads a map of Firestore timestamps (uid -> when). Entries still being written arrive as null and are skipped.
+class PresenceConverter
+    implements JsonConverter<Map<String, DateTime>, Object?> {
+  const PresenceConverter();
+
+  static const _t = TimestampConverter();
+
+  @override
+  Map<String, DateTime> fromJson(Object? json) {
+    if (json is! Map) return const {};
+    return {
+      for (final e in json.entries)
+        if (e.key is String && _t.fromJson(e.value) != null)
+          e.key as String: _t.fromJson(e.value)!,
+    };
+  }
+
+  @override
+  Object? toJson(Map<String, DateTime> value) => {
+    for (final e in value.entries) e.key: _t.toJson(e.value),
+  };
 }
 
 /// One person's answer in one round (`…/gameSessions/{id}/picks/{round}_{uid}`): the option position

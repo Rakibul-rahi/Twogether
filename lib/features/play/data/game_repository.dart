@@ -53,13 +53,16 @@ class GameRepository {
     required GameKind kind,
     required String packId,
     required List<String> promptIds,
+
+    /// Defaults to one round per prompt; Draw & Guess has no prompts (its words are secret).
+    int? roundCount,
   }) async {
     final ref = _db.collection(FirestorePaths.gameSessions(coupleId)).doc();
     await ref.set({
       'kind': kind.name,
       'packId': packId,
       'promptIds': promptIds,
-      'roundCount': promptIds.length,
+      'roundCount': roundCount ?? promptIds.length,
       'invitedBy': uid,
       'progress': <String, int>{},
       'status': 'open',

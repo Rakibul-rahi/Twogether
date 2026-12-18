@@ -59,8 +59,9 @@ class FakeGames implements GameRepository {
     required GameKind kind,
     required String packId,
     required List<String> promptIds,
+    int? roundCount,
   }) async {
-    events.add('create ${kind.name} ${promptIds.length}');
+    events.add('create ${kind.name} ${roundCount ?? promptIds.length}');
     return 'new1';
   }
 
