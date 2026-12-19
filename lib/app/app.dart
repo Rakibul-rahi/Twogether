@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../core/config/app_env.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/animated_gradient_background.dart';
-import '../core/theme/mood_theme.dart';
 import '../features/mood/application/mood_providers.dart';
 import '../features/pairing/application/pending_invite.dart';
 import '../features/settings/presentation/app_lock_gate.dart';
@@ -46,12 +45,12 @@ class _CoupleAppState extends ConsumerState<CoupleApp> {
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
     // The partner's mood tints the whole app; MaterialApp animates the change (themeAnimationDuration).
-    final mood = MoodTheme.forMood(ref.watch(appMoodProvider));
+    final mood = ref.watch(appMoodProvider);
     return MaterialApp.router(
       title: 'Twogether',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(mood),
-      darkTheme: AppTheme.dark(mood),
+      theme: AppTheme.forMood(mood, Brightness.light),
+      darkTheme: AppTheme.forMood(mood, Brightness.dark),
       themeAnimationDuration: AppMotion.mood,
       themeAnimationCurve: Curves.easeInOut,
       routerConfig: router,

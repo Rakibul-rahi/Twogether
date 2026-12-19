@@ -9,11 +9,14 @@ import '../../calls/domain/call.dart';
 import '../../calls/presentation/call_actions.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/mood_theme.dart';
 import '../../../core/widgets/access_gate.dart';
 import '../../../core/widgets/async_value_view.dart' show showSnack;
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../../couple/application/couple_providers.dart';
+import '../../mood/application/mood_providers.dart';
+import '../../mood/domain/mood.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/chat_providers.dart';
 import '../domain/chat_item.dart';
@@ -211,6 +214,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final uid = ref.watch(currentUidProvider);
     final partner =
         ref.watch(partnerProfileProvider).value?.firstName ?? 'your partner';
+    final partnerMood = ref.watch(partnerMoodProvider);
     final muted = ref.watch(chatMutedProvider);
     final items = ref.watch(chatItemsProvider);
     final history = ref.watch(chatHistoryProvider);
@@ -226,6 +230,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(partner),
+            if (partnerMood != null)
+              _PartnerMoodLine(mood: partnerMood, partner: partner),
             if (muted)
               Text(
                 'Notifications muted',
@@ -434,6 +440,40 @@ class _MessageList extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Under the partner's name: how they feel, with their mood's icon.
+class _PartnerMoodLine extends StatelessWidget {
+  const _PartnerMoodLine({required this.mood, required this.partner});
+
+  final Mood mood;
+  final String partner;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final m = MoodTheme.forMood(mood);
+    final color = m.ink(theme.brightness);
+    return Semantics(
+      label: '$partner feels ${mood.label.toLowerCase()}',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(m.icon, size: 14, color: color),
+          const SizedBox(width: AppSpacing.xxs),
+          Flexible(
+            child: Text(
+              mood.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(color: color),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

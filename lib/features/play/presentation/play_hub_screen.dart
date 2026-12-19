@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/game_theme.dart';
 import '../../../core/utils/clock.dart';
 import '../../../core/widgets/screen_body.dart';
 import '../../couple/application/couple_providers.dart';
@@ -21,14 +22,21 @@ import 'widgets/date_night_card.dart';
 import 'widgets/game_card.dart';
 
 /// Together Mode: pick a game to play with your partner, and see the ones in progress.
-class PlayHubScreen extends ConsumerStatefulWidget {
+class PlayHubScreen extends StatelessWidget {
   const PlayHubScreen({super.key});
 
   @override
-  ConsumerState<PlayHubScreen> createState() => _PlayHubScreenState();
+  Widget build(BuildContext context) => const GameArea(child: _PlayHub());
 }
 
-class _PlayHubScreenState extends ConsumerState<PlayHubScreen> {
+class _PlayHub extends ConsumerStatefulWidget {
+  const _PlayHub();
+
+  @override
+  ConsumerState<_PlayHub> createState() => _PlayHubState();
+}
+
+class _PlayHubState extends ConsumerState<_PlayHub> {
   GameKind? _starting;
 
   /// The filter above the games: a category, "on a call", or neither (all).

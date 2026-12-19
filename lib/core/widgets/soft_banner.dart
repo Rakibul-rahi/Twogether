@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/game_theme.dart';
 import '../theme/mood_theme.dart';
 
 /// How long a soft banner stays up.
@@ -12,32 +13,40 @@ OverlayEntry? _current;
 
 /// Slides a soft banner in from the top ("Sara sent you a quiz", "Sara: miss you") for [softBannerDuration]. Tapping it runs
 /// [onTap] and dismisses it; swiping up just dismisses it. A new one replaces any banner still showing.
+/// [game]: it is about a game, so it keeps the games' look instead of the mood's.
 void showSoftBanner(
   BuildContext context, {
   required IconData icon,
   required String title,
   required String subtitle,
   required VoidCallback onTap,
+  bool game = false,
 }) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
   _current?.remove();
   late final OverlayEntry entry;
   entry = OverlayEntry(
-    builder: (_) => SoftBanner(
-      icon: icon,
-      title: title,
-      subtitle: subtitle,
-      onTap: onTap,
-      onRemoved: () {
-        if (entry.mounted) entry.remove();
-        if (_current == entry) _current = null;
-      },
+    builder: (_) => _themed(
+      game: game,
+      child: SoftBanner(
+        icon: icon,
+        title: title,
+        subtitle: subtitle,
+        onTap: onTap,
+        onRemoved: () {
+          if (entry.mounted) entry.remove();
+          if (_current == entry) _current = null;
+        },
+      ),
     ),
   );
   _current = entry;
   overlay.insert(entry);
 }
+
+Widget _themed({required bool game, required Widget child}) =>
+    game ? GameTheme(child: child) : child;
 
 /// The banner itself: mood-coloured, with a title and a line, dismissed by timer, tap or swipe.
 class SoftBanner extends StatefulWidget {

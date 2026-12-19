@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/game_theme.dart';
 import '../../../../core/widgets/premium_card.dart';
 import '../../domain/game_session.dart';
 import '../date_screen.dart';
@@ -13,7 +14,11 @@ class DateNightCard extends StatelessWidget {
   final Duration? delay;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      GameTheme(child: Builder(builder: _card));
+
+  // Built inside the game theme, so the theme picker it opens has it too.
+  Widget _card(BuildContext context) {
     final theme = Theme.of(context);
     return PremiumCard(
       delay: delay,

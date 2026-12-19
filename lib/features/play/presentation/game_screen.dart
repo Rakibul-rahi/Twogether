@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/game_theme.dart';
 import '../../../core/theme/mood_theme.dart';
 import '../../../core/utils/clock.dart';
 import '../../../core/widgets/gradient_button.dart';
@@ -24,16 +25,26 @@ import 'widgets/offline_banner.dart';
 
 /// Playing one Would You Rather game: pick a side each round, see the reveal when you have both picked,
 /// then the results. All state lives in Firestore, so leaving and coming back picks up where you were.
-class GameScreen extends ConsumerStatefulWidget {
+class GameScreen extends StatelessWidget {
   const GameScreen({super.key, required this.sessionId});
 
   final String sessionId;
 
   @override
-  ConsumerState<GameScreen> createState() => _GameScreenState();
+  Widget build(BuildContext context) =>
+      GameArea(child: _Game(sessionId: sessionId));
 }
 
-class _GameScreenState extends ConsumerState<GameScreen> {
+class _Game extends ConsumerStatefulWidget {
+  const _Game({required this.sessionId});
+
+  final String sessionId;
+
+  @override
+  ConsumerState<_Game> createState() => _GameState();
+}
+
+class _GameState extends ConsumerState<_Game> {
   int? _selected;
   final _text = TextEditingController();
 

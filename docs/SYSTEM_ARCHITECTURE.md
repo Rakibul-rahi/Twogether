@@ -34,12 +34,12 @@ lib/
     app.dart                          MaterialApp.router, deep-link listener (app_links), AppLockGate
     router.dart                       routerProvider (GoRouter), Routes constants, auth/pairing redirects
     app_shell.dart                    bottom NavigationBar; watches side-effect providers
-    theme.dart                        Material 3, seed colour #E0607E
   core/
     backend/backend_client.dart       BackendClient → Worker (ID-token auth); notify() fire-and-forget
     firebase/                         SDK providers, FirestorePaths, TimestampConverter, dataWithId()
     notifications/push_service.dart   permission, token storage, foreground tap haptic
     utils/                            clockProvider (30 s tick), date helpers
+    theme/                            app_theme (ThemeData), mood_palette (the mood colours), mood_theme, game_theme, quiz_theme
     widgets/                          AsyncValueView, showSnack, access gate (Access enum, LockedFeature)
   features/<feature>/
     domain/        Freezed + json_serializable models (read side)
@@ -90,3 +90,10 @@ Only one Firebase project exists (`couple-a988a`), used for everything. **Recomm
 - **Errors**: `BackendException`, `PairingException`, Firebase exceptions surfaced via snackbars (needs friendly mapping).
 - **Logging and crash reporting**: `logHandledError` (`lib/core/errors/friendly_error.dart`) is the one entry point for handled errors: debug console always; in release, **unexpected** errors (not offline / wrong password / expired session) go to Crashlytics as non-fatals, sanitized to type + code for Firebase and Worker errors (no document paths, server text or user content) and throttled to one per distinct error per minute. `ErrorLogObserver` feeds it every failing Riverpod provider. Uncaught errors are recorded as fatals. No user identifier is attached. **Analytics** is separate and opt-out: see `docs/ANALYTICS.md`.
 - **Time**: users store `utcOffsetMinutes`; moments store author-local `localDateKey` + `localMinutes`; questions keyed by UTC date.
+
+## Mood colours and the games
+- **Whose mood colours what.** The partner's mood colours the app (`appMoodProvider`, the one place that decides it). Your own mood is shown in its own colour on your avatar and on `MyMoodCard`. `MoodAvatar` always uses that person's mood, never the app's colour. Both moods live on their owner's `users/{uid}` document, so neither can overwrite the other.
+- **Colours.** `lib/core/theme/mood_palette.dart` is the only file with mood colours: one hand-picked swatch per mood for light and one for dark. Readable text, gradients, borders and the glow are worked out from it once per mood. Widgets read `Theme.of`, `MoodPalette.of(context)` (the app's colours now) or `MoodTheme.forMood(x)` (one person's mood).
+- **Transitions.** `MoodPalette` is a theme extension, so MaterialApp blends it over `AppMotion.mood` (350 ms) when the mood or light/dark changes.
+- **Games never take mood colours.** Every game screen is wrapped in `GameArea`, and every game card, banner or sheet elsewhere in `GameTheme` (`lib/core/theme/game_theme.dart`): a fixed neutral palette that follows light/dark only. A new game must do the same. `test/play/game_theme_test.dart` compares game screens pixel by pixel under every mood and pins the palette.
+- Quizzes are not games here: they follow the mood through `QuizTheme`.

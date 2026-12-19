@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../features/mood/domain/mood.dart';
-import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../theme/mood_theme.dart';
 import 'pressable.dart';
@@ -85,11 +84,12 @@ class _MoodCard extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppRadius.hero),
               gradient: selected
-                  ? LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: m.backgroundGradient(Brightness.light).colors)
+                  ? m.palette(b).cardGradient
                   : null,
               color: selected ? null : surface,
+              border: Border.all(color: selected ? accent : m.palette(b).border, width: selected ? 2 : 1),
               boxShadow: selected
-                  ? [BoxShadow(color: accent.withValues(alpha: dark ? 0.5 : 0.42), blurRadius: 32, offset: const Offset(0, 12))]
+                  ? [BoxShadow(color: accent.withValues(alpha: dark ? 0.28 : 0.36), blurRadius: 32, offset: const Offset(0, 12))]
                   : AppShadows.soft(b),
             ),
             child: Column(
@@ -102,9 +102,9 @@ class _MoodCard extends StatelessWidget {
                   height: 44,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: selected ? Colors.white.withValues(alpha: 0.55) : accent.withValues(alpha: dark ? 0.22 : 0.14),
+                    color: selected ? accent : accent.withValues(alpha: dark ? 0.16 : 0.14),
                   ),
-                  child: Icon(m.icon, size: 24, color: m.ink(selected ? Brightness.light : b)),
+                  child: Icon(m.icon, size: 24, color: selected ? m.onAccent(b) : m.ink(b)),
                 ),
                 FittedBox(
                   fit: BoxFit.scaleDown,
@@ -112,10 +112,7 @@ class _MoodCard extends StatelessWidget {
                   child: Text(
                     mood.label,
                     maxLines: 1,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      // On the pastel gradient the text must stay dark, in both modes.
-                      color: selected ? AppColors.lightText : theme.colorScheme.onSurface,
-                    ),
+                    style: theme.textTheme.titleLarge,
                   ),
                 ),
               ],

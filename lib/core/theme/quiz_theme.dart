@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/mood/domain/mood.dart';
 import '../../features/quiz/domain/quiz_scoring.dart';
-import 'app_colors.dart';
 import 'contrast.dart';
 import 'app_theme.dart';
+import 'mood_palette.dart';
 import 'mood_theme.dart';
 
 /// How a result band looks: its accent and the icon on the result card.
@@ -111,16 +112,17 @@ class QuizTheme {
     Color tint(Color over, double alpha) =>
         Color.alphaBlend(over.withValues(alpha: alpha), surface);
 
+    Color accentOf(Mood m) => MoodPalette.forMood(m, b).accent;
     final bandAccents = {
-      QuizBand.perfect: MoodColors.loved.accent,
-      QuizBand.close: MoodColors.excited.accent,
-      QuizBand.growing: MoodColors.calm.accent,
-      QuizBand.different: MoodColors.tired.accent,
+      QuizBand.perfect: accentOf(Mood.loved),
+      QuizBand.close: accentOf(Mood.excited),
+      QuizBand.growing: accentOf(Mood.calm),
+      QuizBand.different: accentOf(Mood.tired),
     };
     // Seen as an icon and a ring on the result card.
     Color lifted(Color c) => readableOn(
       [surface, tint(wash, dark ? 0.30 : 0.22)],
-      dark ? Color.lerp(c, Colors.white, 0.28)! : c,
+      c,
       toward: scheme.onSurface,
       ratio: 3.2,
     );

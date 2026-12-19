@@ -195,7 +195,7 @@ final _scenes = <String, _Scene>{
     (g, d) => g.sessions.add(const []),
     hub: true,
     act: (t) async {
-      final context = t.element(find.byType(PlayHubScreen));
+      final context = t.element(find.byIcon(Icons.nightlife_rounded).first);
       showDateThemePicker(context);
     },
   ),

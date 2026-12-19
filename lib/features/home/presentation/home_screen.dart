@@ -17,11 +17,10 @@ import '../../../core/utils/dates.dart';
 import '../../../core/widgets/access_gate.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/gradient_button.dart';
-import '../../../core/widgets/mood_chip.dart';
+import '../../../core/widgets/mood_avatar.dart';
 import '../../../core/widgets/premium_card.dart';
 import '../../../core/widgets/pressable.dart';
 import '../../../core/widgets/screen_body.dart';
-import '../../../core/widgets/soft_avatar.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../couple/domain/couple.dart';
 import '../../couple/presentation/next_visit_picker.dart';
@@ -36,7 +35,7 @@ import '../../moments/application/moments_providers.dart';
 import '../../moments/domain/moment.dart';
 import '../../moments/presentation/add_moment.dart';
 import '../../mood/application/mood_providers.dart';
-import '../../mood/presentation/mood_picker.dart';
+import '../../mood/presentation/my_mood_card.dart';
 import '../../profile/application/profile_providers.dart';
 import '../../profile/domain/app_user.dart';
 
@@ -67,11 +66,11 @@ class HomeScreen extends ConsumerWidget {
               child: Pressable(
                 onTap: () => context.push(Routes.settings),
                 semanticLabel: 'Profile & settings',
-                child: SoftAvatar(
+                child: MoodAvatar(
                   name: me?.displayName ?? '',
                   imageUrl: me?.photoUrl,
-                  size: 38,
-                  showGlow: false,
+                  size: 34,
+                  mood: myMood,
                 ),
               ),
             ),
@@ -112,15 +111,7 @@ class HomeScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.md),
             const HomeQuestionCard(),
             const SizedBox(height: AppSpacing.md),
-            Center(
-              child: MoodChip(
-                mood: myMood,
-                label: myMood == null
-                    ? 'Set your mood'
-                    : 'You · ${myMood.label}',
-                onTap: () => showMoodPicker(context, ref),
-              ),
-            ),
+            const MyMoodCard(),
             const SizedBox(height: AppSpacing.lg),
             const WrappedEntryCard(onlyWhenNew: true),
             const HomeActivityList(),
@@ -175,17 +166,19 @@ class _PartnerHero extends ConsumerWidget {
 
     return PremiumCard(
       hero: true,
-      tint: mood == null ? null : m.start,
+      tint: mood == null ? null : m.wash(theme.brightness),
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              SoftAvatar(
+              MoodAvatar(
                 name: partner.displayName,
                 imageUrl: partner.photoUrl,
-                size: 72,
+                size: 68,
+                mood: mood,
+                showGlow: true,
                 breathing: mood != null,
               ),
               const SizedBox(width: AppSpacing.md),
@@ -654,7 +647,7 @@ class _InviteLetterCard extends ConsumerWidget {
     final theme = Theme.of(context);
     return PremiumCard(
       hero: true,
-      tint: MoodTheme.of(context).start,
+      tint: MoodTheme.of(context).wash(theme.brightness),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

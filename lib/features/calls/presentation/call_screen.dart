@@ -9,6 +9,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../../app/router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/game_theme.dart';
 import '../../../core/widgets/soft_avatar.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../play/application/game_providers.dart';
@@ -460,7 +461,10 @@ class _GameInvite extends StatelessWidget {
   final VoidCallback onDismiss;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      GameTheme(child: Builder(builder: _bar));
+
+  Widget _bar(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Semantics(
       liveRegion: true,
