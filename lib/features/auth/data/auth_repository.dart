@@ -19,13 +19,17 @@ class AuthRepository {
   Future<void> signUp({required String name, required String email, required String password}) async {
     final cred = await _auth.createUserWithEmailAndPassword(email: email, password: password);
     final user = cred.user!;
-    await user.updateDisplayName(name);
-    await _db.doc(FirestorePaths.user(user.uid)).set({
+    // Side by side: each is a round trip. The app shows the name from our own profile document; the copy on the
+    // auth account is a nicety, so failing to set it is no reason to fail the sign-up.
+    final authName = user.updateDisplayName(name).catchError((_) {});
+    final profile = _db.doc(FirestorePaths.user(user.uid)).set({
       'displayName': name,
       'utcOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
       'createdAt': FieldValue.serverTimestamp(),
       'lastActiveAt': FieldValue.serverTimestamp(),
     });
+    // If the connection drops now the account exists and Firestore sends the profile later: don't wait forever.
+    await Future.wait([authName, profile]).timeout(const Duration(seconds: 15), onTimeout: () => const []);
   }
 
   Future<void> sendPasswordReset(String email) => _auth.sendPasswordResetEmail(email: email);

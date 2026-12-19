@@ -25,16 +25,6 @@ final inviteLetterProvider = Provider<Letter?>((ref) {
       .firstOrNull;
 });
 
-/// Set right after joining with a code that carried a message, so Home offers to open it at once.
-class JustJoinedLetter extends Notifier<String?> {
-  @override
-  String? build() => null;
-
-  void set(String? id) => state = id;
-}
-
-final justJoinedLetterProvider = NotifierProvider<JustJoinedLetter, String?>(JustJoinedLetter.new);
-
 extension LetterX on Letter {
   /// Date letters can be opened once their date has passed, even before the Worker's
   /// 15-minute job marks them unlocked.

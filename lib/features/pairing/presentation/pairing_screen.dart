@@ -5,10 +5,10 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
+import '../../../app/router_hold.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
-import '../../letters/application/letters_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/pending_invite.dart';
 import '../data/pairing_repository.dart';
@@ -74,18 +74,26 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
         _message.clear();
       });
 
-  // On success we go to Home, which offers to open the partner's sealed message straight away.
+  // On success the partner's sealed message opens first, if they left one; from there it's on to Home.
   Future<void> _join() => _run(action: 'connect', () async {
         // Read before the await so nothing depends on this screen still being alive afterwards.
         final analytics = ref.read(analyticsProvider);
-        final justJoined = ref.read(justJoinedLetterProvider.notifier);
+        final router = ref.read(routerHoldProvider.notifier);
         final pending = ref.read(pendingInviteCodeProvider.notifier);
-        final letterId = await ref.read(pairingRepositoryProvider).acceptInvite(_code.text);
-        analytics.pairingCompleted(hadMessage: letterId != null);
-        justJoined.set(letterId);
-        pending.set(null);
-        // This screen is opened with `push`, which go_router's redirect does not move: leave explicitly.
-        if (mounted) context.go(Routes.home);
+        router.hold();
+        try {
+          final letterId = await ref.read(pairingRepositoryProvider).acceptInvite(_code.text);
+          analytics.pairingCompleted(hadMessage: letterId != null);
+          pending.set(null);
+          router.release();
+          // This screen is opened with `push`, which go_router's redirect does not move: leave explicitly.
+          if (mounted) context.go(letterId == null ? Routes.home : Routes.joined(letterId));
+        } catch (_) {
+          router.release();
+          // Connected, but the last step failed: nothing left to do on this screen.
+          if (mounted && ref.read(currentCoupleIdProvider) != null) context.go(Routes.home);
+          rethrow;
+        }
       });
 
   /// The live code: the one just made, else the one saved on the profile from an earlier visit.

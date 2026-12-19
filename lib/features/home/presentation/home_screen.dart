@@ -296,7 +296,7 @@ class _Pill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: accent),
+            Icon(icon, size: 14, color: theme.colorScheme.primary),
             const SizedBox(width: 6),
             Flexible(child: Text(text, style: theme.textTheme.labelMedium)),
           ],
@@ -496,32 +496,16 @@ class _FeatureTour extends StatelessWidget {
   }
 }
 
-/// The sealed message the partner left with their invite. Offered right after joining,
-/// and kept at the top of Home until it's opened.
-class _InviteLetterCard extends ConsumerStatefulWidget {
+/// The sealed message the partner left with their invite. It opens by itself right after joining
+/// (InviteMessageScreen); if that didn't happen it is kept at the top of Home until it's opened.
+class _InviteLetterCard extends ConsumerWidget {
   const _InviteLetterCard({required this.letter, required this.from});
 
   final Letter letter;
   final String from;
 
   @override
-  ConsumerState<_InviteLetterCard> createState() => _InviteLetterCardState();
-}
-
-class _InviteLetterCardState extends ConsumerState<_InviteLetterCard> {
-  @override
-  void initState() {
-    super.initState();
-    if (ref.read(justJoinedLetterProvider) == widget.letter.id) {
-      ref.read(justJoinedLetterProvider.notifier).set(null);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) openIncomingLetter(context, ref, widget.letter);
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     return PremiumCard(
       hero: true,
@@ -531,7 +515,7 @@ class _InviteLetterCardState extends ConsumerState<_InviteLetterCard> {
         children: [
           Icon(Icons.mail_lock_rounded, size: 32, color: theme.colorScheme.primary),
           const SizedBox(height: AppSpacing.sm),
-          Text('${widget.from} left you a sealed message', style: theme.textTheme.titleLarge),
+          Text('$from left you a sealed message', style: theme.textTheme.titleLarge),
           const SizedBox(height: AppSpacing.xs),
           Text(
             'They wrote it when they made your invite code. It\'s been waiting for you.',
@@ -541,7 +525,7 @@ class _InviteLetterCardState extends ConsumerState<_InviteLetterCard> {
           GradientButton(
             label: 'Open it',
             icon: Icons.drafts_rounded,
-            onPressed: () => openIncomingLetter(context, ref, widget.letter),
+            onPressed: () => openIncomingLetter(context, ref, letter),
           ),
         ],
       ),
