@@ -129,6 +129,11 @@ void main() {
       expect(find.text('Virtual Date Night'), findsOneWidget);
       expect(find.text('Call & Play'), findsOneWidget);
       expect(find.text('Plan our next visit'), findsOneWidget);
+      expect(
+        find.text('Pick the date you see each other next.'),
+        findsOneWidget,
+      );
+      expect(find.text('Coming soon'), findsNothing);
       // Grow together
       expect(find.text('Our bucket list'), findsOneWidget);
       expect(find.text('Weekly Wrapped'), findsOneWidget);

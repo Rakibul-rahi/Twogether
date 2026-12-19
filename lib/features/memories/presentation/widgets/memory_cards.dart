@@ -38,7 +38,7 @@ class AlbumsCard extends ConsumerWidget {
       onTap: () {
         if (ensurePaired(context, ref)) context.push(Routes.albums);
       },
-      semanticLabel: 'Our albums',
+      semanticLabel: 'Photo Albums',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -131,7 +131,7 @@ class TimelineCard extends ConsumerWidget {
       onTap: () {
         if (ensurePaired(context, ref)) context.push(Routes.timeline);
       },
-      semanticLabel: 'Our timeline',
+      semanticLabel: 'Our Timeline',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

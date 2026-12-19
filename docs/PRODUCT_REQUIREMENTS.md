@@ -52,9 +52,9 @@ Partner's local time and awake/asleep, last active, next-visit countdown, days t
 
 ### 5.5 Moments (exists as "Our Day")
 - Photo (≤10 MB, downscaled) and video (≤15 s, ≤40 MB) moments with caption ≤200 chars. ✅
-- Split view: my day / your day, aligned by each author's local time. ✅
+- One shared feed (replaced the my-day / your-day split, 2026-12-20): both partners' moments, newest first, grouped by day, each with the author's local time. Loads 20 at a time. ✅
 - One emoji reaction per person per moment. ✅ Remove reaction ❌.
-- Missing: video playback, delete own moment, full-screen viewer, save to device _(decision)_, pagination.
+- Missing: video playback, delete own moment, full-screen viewer, save to device _(decision)_.
 
 ### 5.6 Chat (new)
 Minimum viable chat _(proposed scope — decision)_:

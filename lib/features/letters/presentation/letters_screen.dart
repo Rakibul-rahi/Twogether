@@ -20,7 +20,7 @@ class LettersScreen extends ConsumerWidget {
     final uid = ref.watch(currentUidProvider);
     if (ref.watch(accessProvider) != Access.paired) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Open When')),
+        appBar: AppBar(title: const Text('Our Letters')),
         body: const LockedFeature(
           icon: Icons.mail_outline,
           title: '"Open when..." letters',
@@ -33,7 +33,7 @@ class LettersScreen extends ConsumerWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Open When'),
+          title: const Text('Our Letters'),
           bottom: const TabBar(tabs: [Tab(text: 'For you'), Tab(text: 'From you')]),
         ),
         floatingActionButton: FloatingActionButton.extended(

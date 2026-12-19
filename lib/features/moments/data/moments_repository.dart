@@ -23,21 +23,27 @@ class MomentsRepository {
   final FirebaseFirestore _db;
   final BackendClient _backend;
 
-  CollectionReference<Map<String, dynamic>> _col(String coupleId) => _db.collection(FirestorePaths.moments(coupleId));
+  CollectionReference<Map<String, dynamic>> _col(String coupleId) =>
+      _db.collection(FirestorePaths.moments(coupleId));
 
-  /// Moments from both partners for the given local day.
-  Stream<List<Moment>> watchDay(String coupleId, String dateKey) => _col(coupleId)
-      .where('localDateKey', isEqualTo: dateKey)
-      .snapshots()
-      .map((s) => s.docs.map((d) => Moment.fromJson(d.dataWithId())).toList()
-        ..sort((a, b) => a.localMinutes.compareTo(b.localMinutes)));
-
-  Stream<Moment?> watchLatestBy(String coupleId, String authorId) => _col(coupleId)
-      .where('authorId', isEqualTo: authorId)
+  /// The newest [limit] moments from both partners, newest first.
+  Stream<List<Moment>> watchRecent(String coupleId, int limit) => _col(coupleId)
       .orderBy('createdAt', descending: true)
-      .limit(1)
+      .limit(limit)
       .snapshots()
-      .map((s) => s.docs.isEmpty ? null : Moment.fromJson(s.docs.first.dataWithId()));
+      .map((s) => s.docs.map((d) => Moment.fromJson(d.dataWithId())).toList());
+
+  Stream<Moment?> watchLatestBy(String coupleId, String authorId) =>
+      _col(coupleId)
+          .where('authorId', isEqualTo: authorId)
+          .orderBy('createdAt', descending: true)
+          .limit(1)
+          .snapshots()
+          .map(
+            (s) => s.docs.isEmpty
+                ? null
+                : Moment.fromJson(s.docs.first.dataWithId()),
+          );
 
   Future<void> create({
     required String coupleId,
@@ -48,9 +54,11 @@ class MomentsRepository {
   }) async {
     final size = await file.length();
     if (size > (type == MomentType.video ? maxVideoBytes : maxPhotoBytes)) {
-      throw FriendlyException(type == MomentType.video
-          ? 'That video is too large. Try a shorter clip.'
-          : 'That photo is too large.');
+      throw FriendlyException(
+        type == MomentType.video
+            ? 'That video is too large. Try a shorter clip.'
+            : 'That photo is too large.',
+      );
     }
 
     final doc = _col(coupleId).doc();
@@ -59,15 +67,20 @@ class MomentsRepository {
       'momentId': doc.id,
       'type': type.name,
     });
-    final upload = http.MultipartRequest('POST', Uri.parse(signed['uploadUrl'] as String))
-      ..fields.addAll(Map<String, String>.from(signed['fields'] as Map))
-      ..files.add(await http.MultipartFile.fromPath('file', file.path));
+    final upload =
+        http.MultipartRequest('POST', Uri.parse(signed['uploadUrl'] as String))
+          ..fields.addAll(Map<String, String>.from(signed['fields'] as Map))
+          ..files.add(await http.MultipartFile.fromPath('file', file.path));
     final res = await http.Response.fromStream(await upload.send());
     if (res.statusCode != 200) {
       // Only server-side failures say "server problem"; a 4xx from Cloudinary is not the user's connection or login.
-      throw BackendException('Upload failed (${res.statusCode})', statusCode: res.statusCode >= 500 ? res.statusCode : null);
+      throw BackendException(
+        'Upload failed (${res.statusCode})',
+        statusCode: res.statusCode >= 500 ? res.statusCode : null,
+      );
     }
-    final mediaUrl = (jsonDecode(res.body) as Map<String, dynamic>)['secure_url'] as String;
+    final mediaUrl =
+        (jsonDecode(res.body) as Map<String, dynamic>)['secure_url'] as String;
 
     final now = DateTime.now();
     await doc.set({
@@ -85,12 +98,21 @@ class MomentsRepository {
   }
 
   /// Pass null to remove your reaction.
-  Future<void> react(String coupleId, String momentId, String uid, String? emoji) =>
-      _col(coupleId).doc(momentId).update({'reactions.$uid': emoji ?? FieldValue.delete()});
+  Future<void> react(
+    String coupleId,
+    String momentId,
+    String uid,
+    String? emoji,
+  ) =>
+      _col(coupleId)
+          .doc(momentId)
+          .update({'reactions.$uid': emoji ?? FieldValue.delete()});
 
   Future<void> delete(String coupleId, Moment moment) async {
     // Media first: the Worker checks the moment document to confirm you're its author.
-    await _backend.post('/media/delete', {'coupleId': coupleId, 'momentId': moment.id}).catchError((_) => <String, dynamic>{});
+    await _backend
+        .post('/media/delete', {'coupleId': coupleId, 'momentId': moment.id})
+        .catchError((_) => <String, dynamic>{});
     await _col(coupleId).doc(moment.id).delete();
   }
 }

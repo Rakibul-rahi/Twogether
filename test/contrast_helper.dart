@@ -24,14 +24,18 @@ Future<void> loadFonts({required bool icons}) async {
   }
 }
 
-/// Whether [at], on [box], is outside a scroll view it sits in (so not drawn).
-bool _scrolledAway(RenderObject box, Offset at) {
+/// Whether [area], on [box], is outside a scroll view it sits in (so not drawn), or cut by its edge (a
+/// half-hidden label has the bar behind it in the ring that is measured; every label shows whole on some page).
+bool _scrolledAway(RenderObject box, Rect area) {
   for (RenderObject? r = box.parent; r != null; r = r.parent) {
     if (r is RenderAbstractViewport && r is RenderBox) {
       final view = r as RenderBox;
-      if (!(view.localToGlobal(Offset.zero) & view.size).contains(at)) {
-        return true;
-      }
+      final visible = view.localToGlobal(Offset.zero) & view.size;
+      if (!visible.contains(area.center)) return true;
+      final cut =
+          !visible.contains(area.topLeft) ||
+          !visible.contains(area.bottomRight);
+      if (cut && area.height < visible.height) return true;
     }
   }
   return false;
@@ -61,7 +65,7 @@ List<String> hardToRead(WidgetTester tester, ByteData px, int w, int h) {
     if (disabled || ModalRoute.of(e)?.isCurrent == false) continue;
     // What is behind it: the average of a thin ring just outside the text (a gradient has no single colour).
     final inner = box.localToGlobal(Offset.zero) & box.size;
-    if (_scrolledAway(box, inner.center)) continue;
+    if (_scrolledAway(box, inner)) continue;
     final ring = inner.inflate(2);
     var n = 0, red = 0, green = 0, blue = 0;
     for (

@@ -31,6 +31,7 @@ GameSession date(
 );
 
 void main() {
+  anniversaryTests();
   group('greeting', () {
     String at(int hour, [String? name = 'Rakib']) =>
         greetingFor(DateTime(2026, 12, 19, hour), name);
@@ -193,6 +194,65 @@ void main() {
     test('games and nothing at all are not dates', () {
       expect(dateInProgress([game('g')], 'me', now), isNull);
       expect(dateInProgress(const [], 'me', now), isNull);
+    });
+  });
+}
+
+void anniversaryTests() {
+  group('nextAnniversary', () {
+    final start = DateTime(2024, 12, 25);
+
+    test('no start date, no anniversary', () {
+      expect(nextAnniversary(null, DateTime(2026, 12, 20)), isNull);
+    });
+
+    test('counts the days to the next one, and which year it will be', () {
+      final a = nextAnniversary(start, DateTime(2026, 12, 20, 18))!;
+      expect(a.daysAway, 5);
+      expect(a.years, 2);
+      expect(a.date, DateTime.utc(2026, 12, 25));
+    });
+
+    test('on the day itself it is 0 days away', () {
+      final a = nextAnniversary(start, DateTime(2026, 12, 25, 23, 59))!;
+      expect(a.daysAway, 0);
+      expect(a.years, 2);
+    });
+
+    test('the day after, the next one is a year away', () {
+      final a = nextAnniversary(start, DateTime(2026, 12, 26))!;
+      expect(a.years, 3);
+      expect(a.daysAway, 364);
+    });
+
+    test(
+      'a couple that started this year has its first anniversary next year',
+      () {
+        final a = nextAnniversary(
+          DateTime(2026, 3, 1),
+          DateTime(2026, 12, 20),
+        )!;
+        expect(a.years, 1);
+        expect(a.date, DateTime.utc(2027, 3, 1));
+      },
+    );
+
+    test('29 February is kept on the 28th in years without one', () {
+      final a = nextAnniversary(DateTime(2024, 2, 29), DateTime(2026, 2, 1))!;
+      expect(a.date, DateTime.utc(2026, 2, 28));
+      expect(
+        nextAnniversary(DateTime(2024, 2, 29), DateTime(2027, 12, 1))!.date,
+        DateTime.utc(2028, 2, 29),
+      );
+    });
+
+    test('says it plainly', () {
+      String line(int days, int years) => anniversaryLine(
+        Anniversary(date: DateTime.utc(2026), years: years, daysAway: days),
+      );
+      expect(line(0, 2), 'Happy anniversary! 2 years');
+      expect(line(1, 1), 'Anniversary tomorrow · 1 year');
+      expect(line(12, 3), 'Anniversary in 12 days · 3 years');
     });
   });
 }

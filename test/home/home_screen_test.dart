@@ -159,6 +159,12 @@ void main() {
         expect(find.text(a), findsOneWidget, reason: a);
       }
       expect(find.text('Play together'), findsNothing);
+      // One connection card: their time and the countdown sit above the quick actions.
+      expect(find.textContaining('there ·'), findsOneWidget);
+      expect(
+        y(tester, find.text('NEXT TIME TOGETHER')),
+        lessThan(y(tester, find.text('Send love'))),
+      );
       await tester.pump(const Duration(seconds: 2));
     },
   );
@@ -197,16 +203,18 @@ void main() {
     }
 
     testWidgets(
-      'shows the day\'s question even before anyone has answered it, and opens Together',
+      'shows the day\'s question even before anyone has answered it, and opens it to answer right here',
       (tester) async {
         final router = await pump(tester); // no question document yet
         expect(find.text("TODAY'S QUESTION"), findsOneWidget);
         await tester.tap(find.text("TODAY'S QUESTION"));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
+        // A sheet over Home with the answer box, not another tab.
+        expect(find.byType(TextField), findsOneWidget);
         expect(
           router.routerDelegate.currentConfiguration.last.matchedLocation,
-          Routes.together,
+          '/',
         );
         await tester.pump(const Duration(seconds: 2));
       },

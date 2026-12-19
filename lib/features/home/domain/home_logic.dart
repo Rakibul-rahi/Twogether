@@ -137,3 +137,49 @@ GameSession? dateInProgress(
   }
   return null;
 }
+
+/// The next time the couple's anniversary comes round.
+class Anniversary {
+  const Anniversary({
+    required this.date,
+    required this.years,
+    required this.daysAway,
+  });
+
+  final DateTime date;
+
+  /// How many years it will be (the first anniversary is 1).
+  final int years;
+
+  /// 0 on the day itself.
+  final int daysAway;
+}
+
+/// The next anniversary of [start] on or after today (by calendar day, in the phone's time). A 29 February
+/// start is kept on 28 February in years that have none. Null without a start date.
+Anniversary? nextAnniversary(DateTime? start, DateTime now) {
+  if (start == null) return null;
+  final today = DateTime.utc(now.year, now.month, now.day);
+  DateTime inYear(int y) {
+    final leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    final day = start.month == 2 && start.day == 29 && !leap ? 28 : start.day;
+    return DateTime.utc(y, start.month, day);
+  }
+
+  var year = now.year > start.year ? now.year : start.year + 1;
+  var date = inYear(year);
+  if (date.isBefore(today)) date = inYear(++year);
+  return Anniversary(
+    date: date,
+    years: year - start.year,
+    daysAway: date.difference(today).inDays,
+  );
+}
+
+/// "Anniversary in 12 days · 2 years", "Happy anniversary! 2 years" on the day.
+String anniversaryLine(Anniversary a) {
+  final years = '${a.years} ${a.years == 1 ? 'year' : 'years'}';
+  if (a.daysAway == 0) return 'Happy anniversary! $years';
+  if (a.daysAway == 1) return 'Anniversary tomorrow · $years';
+  return 'Anniversary in ${a.daysAway} days · $years';
+}
