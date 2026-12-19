@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/backend/backend_client.dart';
@@ -74,9 +76,18 @@ final gameContentProvider = Provider.family<List<GameRound>?, GameSession>((
       return rounds;
     case GameKind.likely:
       final catalog = ref.watch(likelyCatalogProvider);
+      // Both people by name, and mine marked: two people with the same (or no) name stay apart, and the
+      // choices read the same on both phones.
+      final myName = ref.watch(
+        currentUserProfileProvider.select((p) => p.value?.displayName.trim()),
+      );
+      final me = myName == null || myName.isEmpty
+          ? 'You'
+          : '${myName.split(' ').first} (you)';
+      final them = partner ?? 'Your partner';
       final mine = session.invitedBy == uid;
-      final inviter = mine ? 'You' : (partner ?? 'Your partner');
-      final other = mine ? (partner ?? 'Your partner') : 'You';
+      final inviter = mine ? me : them;
+      final other = mine ? them : me;
       final rounds = <GameRound>[];
       for (final id in session.promptIds) {
         final p = catalog[id];
@@ -151,6 +162,37 @@ final gameSessionProvider = StreamProvider.family<GameSession?, String>((
   return ref.watch(gameRepositoryProvider).watchSession(coupleId, sessionId);
 });
 
+/// How long the server must be out of reach before a game says so (opening a game reads the cache first).
+const gameOfflineAfter = Duration(seconds: 3);
+
+/// Whether I'm offline, as seen by an open game. Back online shows at once.
+final gameOfflineProvider = StreamProvider.autoDispose.family<bool, String>((
+  ref,
+  sessionId,
+) {
+  final coupleId = ref.watch(currentCoupleIdProvider);
+  if (coupleId == null) return Stream.value(false);
+  final out = StreamController<bool>();
+  Timer? wait;
+  final sub = ref
+      .watch(gameRepositoryProvider)
+      .watchFromCache(coupleId, sessionId)
+      .listen((fromCache) {
+        wait?.cancel();
+        if (fromCache) {
+          wait = Timer(gameOfflineAfter, () => out.add(true));
+        } else {
+          out.add(false);
+        }
+      }, onError: (_) {}); // the game's own stream reports errors
+  ref.onDispose(() {
+    wait?.cancel();
+    sub.cancel();
+    out.close();
+  });
+  return out.stream;
+});
+
 /// Whose pick, in which round, of which game.
 typedef PickKey = ({String sessionId, int round, bool mine});
 
@@ -182,14 +224,20 @@ final gameRoundsProvider =
     Provider.family<AsyncValue<List<RoundPicks>>, String>((ref, sessionId) {
       final session = ref.watch(gameSessionProvider(sessionId)).value;
       if (session == null) return const AsyncLoading();
+      // Subscribe to every pick first, so they load side by side and not one after the other.
+      final picks = [
+        for (var r = 0; r < session.roundCount; r++)
+          (
+            ref.watch(
+              gamePickProvider((sessionId: sessionId, round: r, mine: true)),
+            ),
+            ref.watch(
+              gamePickProvider((sessionId: sessionId, round: r, mine: false)),
+            ),
+          ),
+      ];
       final rounds = <RoundPicks>[];
-      for (var r = 0; r < session.roundCount; r++) {
-        final mine = ref.watch(
-          gamePickProvider((sessionId: sessionId, round: r, mine: true)),
-        );
-        final theirs = ref.watch(
-          gamePickProvider((sessionId: sessionId, round: r, mine: false)),
-        );
+      for (final (r, (mine, theirs)) in picks.indexed) {
         if (mine.hasError) {
           return AsyncError(mine.error!, mine.stackTrace ?? StackTrace.empty);
         }

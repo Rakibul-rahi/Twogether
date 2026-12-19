@@ -95,7 +95,7 @@ class _SoftBannerState extends State<SoftBanner> {
     final theme = Theme.of(context);
     final b = theme.brightness;
     final mood = MoodTheme.of(context);
-    final fg = mood.onAccent(b);
+    final (:gradient, text: fg) = mood.textFill(b);
     final reduce = MediaQuery.disableAnimationsOf(context);
     final duration = reduce ? Duration.zero : AppMotion.calm;
     return Positioned(
@@ -143,7 +143,7 @@ class _SoftBannerState extends State<SoftBanner> {
                         color: Colors.transparent,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            gradient: mood.accentGradient(b),
+                            gradient: gradient,
                             borderRadius: BorderRadius.circular(AppRadius.card),
                             boxShadow: [
                               BoxShadow(

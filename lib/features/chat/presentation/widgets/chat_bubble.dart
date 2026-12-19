@@ -3,48 +3,11 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/theme/contrast.dart';
 import '../../../../core/theme/mood_theme.dart';
 import '../../../../core/widgets/network_photo.dart';
 import '../../domain/chat_item.dart';
 import '../../domain/chat_message.dart';
 import '../chat_format.dart';
-
-/// The look of my bubbles: the mood gradient, nudged darker (or lighter) just far enough that text on it reads at
-/// 4.5:1 (the accent is tuned for button labels, which are bigger than message text).
-({LinearGradient gradient, Color text}) myBubbleStyle(
-  MoodTheme mood,
-  Brightness b,
-) {
-  final text = mood.onAccent(b);
-  final toward = text.computeLuminance() > 0.5 ? Colors.black : Colors.white;
-  Color readable(Color c) {
-    var out = c;
-    for (
-      var i = 0;
-      i < 40 &&
-          contrastRatio(
-                Color.alphaBlend(text.withValues(alpha: 0.9), out),
-                out,
-              ) <
-              4.5;
-      i++
-    ) {
-      out = Color.lerp(out, toward, 0.05)!;
-    }
-    return out;
-  }
-
-  final base = mood.accentGradient(b);
-  return (
-    gradient: LinearGradient(
-      begin: base.begin,
-      end: base.end,
-      colors: [for (final c in base.colors) readable(c)],
-    ),
-    text: text,
-  );
-}
 
 /// One message: my messages on the right in the mood colour, theirs on the left on a soft surface. Shows the
 /// time, where it is on its way (sending, sent, not sent with Retry and Delete), and "Seen" under my last read one.
@@ -83,9 +46,14 @@ class ChatBubble extends StatelessWidget {
     final theme = Theme.of(context);
     final b = theme.brightness;
     final mood = MoodTheme.of(context);
-    final mineStyle = myBubbleStyle(mood, b);
+    final mineStyle = mood.textFill(b);
     final fg = mine ? mineStyle.text : theme.colorScheme.onSurface;
-    final muted = mine
+    final isPhoto = item.kind == ChatMessageKind.photo;
+    final failed = item.state == SendState.notSent;
+    // On a photo the footer sits on a dark pill.
+    final muted = isPhoto
+        ? Colors.white
+        : mine
         ? mineStyle.text.withValues(alpha: 0.9)
         : theme.colorScheme.onSurfaceVariant;
     final surface = b == Brightness.dark
@@ -97,8 +65,6 @@ class ChatBubble extends StatelessWidget {
       bottomLeft: Radius.circular(mine ? AppRadius.card : AppSpacing.xxs),
       bottomRight: Radius.circular(mine ? AppSpacing.xxs : AppRadius.card),
     );
-    final isPhoto = item.kind == ChatMessageKind.photo;
-    final failed = item.state == SendState.notSent;
     final time = item.createdAt;
 
     final footer = Row(
@@ -111,7 +77,7 @@ class ChatBubble extends StatelessWidget {
                     ? 'Sending…'
                     : chatTime(time)),
           style: theme.textTheme.labelSmall?.copyWith(
-            color: failed ? theme.colorScheme.error : muted,
+            color: failed && !isPhoto ? theme.colorScheme.error : muted,
           ),
         ),
         if (mine) ...[
@@ -123,7 +89,7 @@ class ChatBubble extends StatelessWidget {
               SendState.notSent => Icons.error_outline_rounded,
             },
             size: 14,
-            color: failed ? theme.colorScheme.error : muted,
+            color: failed && !isPhoto ? theme.colorScheme.error : muted,
           ),
         ],
       ],

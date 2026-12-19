@@ -109,6 +109,10 @@ final drawEngineProvider = Provider.autoDispose.family<void, String>((
   var busy = false;
   DateTime? backoffUntil;
 
+  /// The round I start next, and when (on this phone's clock) I first saw that it was its turn.
+  int? upNext;
+  DateTime? upNextSince;
+
   Future<void> beat() async {
     try {
       await repo.stampPresence(
@@ -150,6 +154,14 @@ final drawEngineProvider = Provider.autoDispose.family<void, String>((
       ),
     );
     if (action == null) return;
+    if (action is StartRound && action.round > 0) {
+      // Leave the last round's result up for a moment first.
+      if (upNext != action.round) {
+        upNext = action.round;
+        upNextSince = t;
+      }
+      if (t.difference(upNextSince!) < drawResultPause) return;
+    }
     busy = true;
     try {
       switch (action) {

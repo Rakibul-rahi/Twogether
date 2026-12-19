@@ -43,7 +43,7 @@ class GradientButton extends StatelessWidget {
     final enabled = onPressed != null && !loading;
     final dark = b == Brightness.dark;
     final fg = tonal ? theme.colorScheme.onSurface : m.onAccent(b);
-    final iconColor = tonal ? m.accentFor(b) : fg;
+    final iconColor = tonal ? m.ink(b) : fg;
 
     final content = Row(
       mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,

@@ -14,6 +14,7 @@ import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/date_providers.dart';
 import '../application/draw_providers.dart';
+import '../application/game_providers.dart';
 import '../domain/date_theme.dart';
 import '../domain/game_session.dart';
 import 'play_nav.dart';
@@ -207,7 +208,9 @@ class _DateNightViewState extends ConsumerState<DateNightView> {
     final partner =
         ref.watch(partnerProfileProvider).value?.firstName ?? 'your partner';
     final now = ref.watch(clockProvider).value ?? DateTime.now();
-    final here = !partnerSeemsAway(session, uid, partnerId, now);
+    final offline = ref.watch(gameOfflineProvider(session.id)).value ?? false;
+    final here =
+        !offline && !partnerSeemsAway(session, uid, partnerId, now);
     final childId = dateChildFor(session, session.step);
     final childOver = childId == null
         ? false
@@ -242,7 +245,11 @@ class _DateNightViewState extends ConsumerState<DateNightView> {
             const SizedBox(width: AppSpacing.xs),
             Expanded(
               child: Text(
-                here ? '$partner is here' : "$partner isn't here right now",
+                offline
+                    ? "Can't tell if $partner is here"
+                    : here
+                    ? '$partner is here'
+                    : "$partner isn't here right now",
                 style: t.textTheme.bodyMedium,
               ),
             ),

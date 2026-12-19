@@ -30,6 +30,9 @@ class FakeDraw implements DrawRepository {
   /// Makes saving a stroke fail.
   bool failStrokes = false;
 
+  /// Makes ending (or skipping) a round fail.
+  bool failEnd = false;
+
   List<DrawRound> _rounds = const [];
 
   Live<List<DrawStroke>> strokesFor(int r) =>
@@ -130,6 +133,7 @@ class FakeDraw implements DrawRepository {
     required String sessionId,
     required int round,
   }) async {
+    if (failEnd) throw StateError('PERMISSION_DENIED');
     ended.add(round);
     setRounds([
       for (final r in _rounds)

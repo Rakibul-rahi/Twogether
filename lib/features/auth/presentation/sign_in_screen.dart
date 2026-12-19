@@ -1,13 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
+import '../../../app/router_hold.dart';
+import '../../../app/splash_screen.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../application/auth_providers.dart';
 import '../../onboarding/application/onboarding_providers.dart';
+import '../../profile/application/profile_providers.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({super.key, this.startWithSignUp = true});
@@ -36,31 +41,61 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
     setState(() => _busy = true);
+    final analytics = ref.read(analyticsProvider);
+    final router = ref.read(routerHoldProvider.notifier)..hold();
     final repo = ref.read(authRepositoryProvider);
     try {
       if (_isSignUp) {
         await expectNewAccount();
         await repo.signUp(name: _name.text.trim(), email: _email.text.trim(), password: _password.text);
-        ref.read(analyticsProvider).signUp();
+        analytics.signUp();
       } else {
         await repo.signIn(email: _email.text.trim(), password: _password.text);
-        ref.read(analyticsProvider).logIn();
+        analytics.logIn();
       }
+      if (mounted) await _untilReady();
+      router.release();
       // The sign-in screen is opened with `push`, and go_router's automatic redirect does not move a pushed
       // screen (see test/app/router_push_redirect_test.dart), so leave explicitly.
       if (mounted) context.go(Routes.home);
     } catch (e, st) {
+      router.release();
       if (_isSignUp) await cancelExpectedAccount();
       logHandledError(e, st);
-      if (mounted) showSnack(context, friendlyError(e, action: _isSignUp ? 'create your account' : 'sign in'));
+      if (!mounted) return;
+      // Only here: after a success the loading screen stays until this screen is gone.
+      setState(() => _busy = false);
+      showSnack(context, friendlyError(e, action: _isSignUp ? 'create your account' : 'sign in'));
+    }
+  }
+
+  /// Waits for what the next screen needs (our profile, and whether onboarding is next), so the app doesn't flash
+  /// a Home without a partner first. Never for long: the app copes with both arriving later.
+  Future<void> _untilReady() async {
+    final ready = Completer<void>();
+    final sub = ref.listenManual(currentUserProfileProvider, (_, next) {
+      if (next.value != null && !ready.isCompleted) ready.complete();
+    }, fireImmediately: true);
+    try {
+      await ready.future.timeout(const Duration(seconds: 10));
+      if (mounted) await ref.read(onboardingProvider.future);
+    } on TimeoutException {
+      // Go on without it.
     } finally {
-      if (mounted) setState(() => _busy = false);
+      sub.close();
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_busy) {
+      return PopScope(
+        canPop: false,
+        child: SplashScreen(message: _isSignUp ? 'Creating your account…' : 'Signing you in…'),
+      );
+    }
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(),
@@ -105,7 +140,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                   ),
                   const SizedBox(height: 20),
                   FilledButton(
-                    onPressed: _busy ? null : _submit,
+                    onPressed: _submit,
                     child: Text(_isSignUp ? 'Create account' : 'Sign in'),
                   ),
                   TextButton(

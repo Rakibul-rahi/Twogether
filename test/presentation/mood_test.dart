@@ -61,7 +61,7 @@ void main() {
       for (final m in Mood.values) {
         final theme = AppTheme.light(MoodTheme.forMood(m));
         expect(theme.extension<MoodTheme>()!.mood, m);
-        expect(theme.colorScheme.primary, MoodTheme.forMood(m).accent);
+        expect(theme.colorScheme.primary, MoodTheme.forMood(m).ink(Brightness.light));
       }
       // Dark mode lifts the accent so it stays readable on charcoal.
       expect(MoodTheme.forMood(Mood.angry).accentFor(Brightness.dark), isNot(MoodTheme.forMood(Mood.angry).accent));

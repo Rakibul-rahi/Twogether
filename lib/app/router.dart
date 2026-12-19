@@ -21,6 +21,7 @@ import '../features/quiz/presentation/quiz_hub_screen.dart';
 import '../features/quiz/presentation/quiz_play_screen.dart';
 import '../features/quiz/presentation/quiz_result_screen.dart';
 import '../features/home/presentation/home_screen.dart';
+import '../features/letters/presentation/invite_message_screen.dart';
 import '../features/letters/presentation/letter_detail_screen.dart';
 import '../features/letters/presentation/letters_screen.dart';
 import '../features/letters/presentation/write_letter_screen.dart';
@@ -31,6 +32,7 @@ import '../features/settings/presentation/settings_screen.dart';
 import '../features/timeline/presentation/timeline_screen.dart';
 import '../features/together/presentation/together_screen.dart';
 import 'app_shell.dart';
+import 'router_hold.dart';
 import 'splash_screen.dart';
 
 abstract final class Routes {
@@ -60,6 +62,7 @@ abstract final class Routes {
   static String quizPlay(String id) => '/quizzes/play/$id';
   static String quizResult(String id) => '/quizzes/result/$id';
   static String album(String id) => '/albums/$id';
+  static String joined(String letterId) => '/joined/$letterId';
   static String letter(String id) => '/memories/letters/$id';
 }
 
@@ -99,6 +102,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final loc = state.matchedLocation;
       final moved = legacyRoute(loc);
       if (moved != null) return moved;
+      if (ref.read(routerHoldProvider)) return null;
       final auth = ref.read(authStateProvider);
       // Hold the splash until we know who is signed in and whether they still have onboarding to do, so the
       // app never flashes Home (or asks for a permission) for someone who is about to be sent to onboarding.
@@ -159,6 +163,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(path: Routes.pair, builder: (_, _) => const PairingScreen()),
+      GoRoute(
+        path: Routes.joined(':id'),
+        builder: (_, state) =>
+            InviteMessageScreen(letterId: state.pathParameters['id']!),
+      ),
       GoRoute(
         path: Routes.welcome,
         builder: (_, _) => const OnboardingScreen(),

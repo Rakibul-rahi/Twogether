@@ -35,6 +35,14 @@ class GameRepository {
       .snapshots()
       .map((s) => s.exists ? GameSession.fromJson(s.dataWithId()) : null);
 
+  /// Whether the game is shown from this phone's cache because the server can't be reached. Also true for a
+  /// moment when a game is first opened.
+  Stream<bool> watchFromCache(String coupleId, String sessionId) => _db
+      .doc(FirestorePaths.gameSession(coupleId, sessionId))
+      .snapshots(includeMetadataChanges: true)
+      .map((s) => s.metadata.isFromCache)
+      .distinct();
+
   /// One person's pick for one round (null until made; your partner's is unreadable until you picked it too).
   Stream<GamePick?> watchPick(
     String coupleId,

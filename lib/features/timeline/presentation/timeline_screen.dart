@@ -137,7 +137,7 @@ class _EntryRow extends StatelessWidget {
                   border: upcoming ? Border.all(color: accent, width: 2) : null,
                   boxShadow: upcoming ? null : [BoxShadow(color: accent.withValues(alpha: 0.35), blurRadius: 10)],
                 ),
-                child: entry.kind == EntryKind.start ? const Icon(Icons.favorite_rounded, size: 10, color: Colors.white) : null,
+                child: entry.kind == EntryKind.start ? Icon(Icons.favorite_rounded, size: 10, color: theme.colorScheme.onPrimary) : null,
               ),
               Expanded(child: Container(width: 2, color: last ? Colors.transparent : line)),
             ]),

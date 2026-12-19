@@ -107,7 +107,7 @@ class AlbumTile extends ConsumerWidget {
               if (cover != null)
                 NetworkPhoto(url: cover.mediaUrl, square: 500)
               else
-                Center(child: Icon(Icons.photo_album_outlined, size: 44, color: theme.colorScheme.primary.withValues(alpha: 0.7))),
+                Center(child: Icon(Icons.photo_album_outlined, size: 44, color: theme.colorScheme.primary)),
               const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0x99000000)], stops: [0.5, 1]),

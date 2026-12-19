@@ -11,6 +11,7 @@ import '../../couple/application/couple_providers.dart';
 import '../../doodle/domain/doodle_canvas.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/draw_providers.dart';
+import '../application/game_providers.dart';
 import '../domain/draw_logic.dart';
 import '../domain/draw_models.dart';
 import '../domain/game_session.dart';
@@ -69,10 +70,12 @@ class _DrawGameViewState extends ConsumerState<DrawGameView> {
     SchedulerBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
-  /// Coming back into a round already in progress: continue from the strokes that were saved.
+  /// Coming back into a round already in progress: continue from the strokes that were saved. Once per
+  /// round, before the pen works, so new strokes never reuse a number and undone ones don't come back.
   void _seed(List<DrawStroke> saved) {
-    if (_seeded || saved.isEmpty || !_ctl.isEmpty) return;
+    if (_seeded) return;
     _seeded = true;
+    if (saved.isEmpty) return;
     for (final s in saved) {
       _ctl.strokes.add(decodeStroke(s));
       _ids.add(s.n);
@@ -120,6 +123,12 @@ class _DrawGameViewState extends ConsumerState<DrawGameView> {
       action: 'clear the page',
     );
   }
+
+  Future<void> _skip(int round) => guarded(
+    context,
+    () => ref.read(drawActionsProvider).giveUp(_sid, round),
+    action: 'skip this word',
+  );
 
   Future<void> _send(int round) async {
     final text = _guess.text.trim();
@@ -178,6 +187,8 @@ class _DrawGameViewState extends ConsumerState<DrawGameView> {
     }
 
     final away = partnerSeemsAway(session, uid, partnerId, now);
+    // Offline, I can't know whether my partner is there: the offline banner says what is wrong instead.
+    final offline = ref.watch(gameOfflineProvider(sid)).value ?? false;
     final score = drawTeamScore(rounds);
 
     if (session.finishedAt != null) {
@@ -212,9 +223,10 @@ class _DrawGameViewState extends ConsumerState<DrawGameView> {
       final current = rounds.last;
       _syncRound(current.number);
       final key = (sessionId: sid, round: current.number);
-      final saved = ref.watch(drawStrokesProvider(key)).value ?? const [];
+      final savedAsync = ref.watch(drawStrokesProvider(key));
+      final saved = savedAsync.value ?? const [];
       final iDraw = current.drawerId == uid;
-      if (iDraw) _seed(saved);
+      if (iDraw && savedAsync.hasValue) _seed(saved);
       final startedAt = current.startedAt ?? now;
       final left = drawRemaining(startedAt, now);
       final live = !current.isOver && left > Duration.zero;
@@ -242,18 +254,14 @@ class _DrawGameViewState extends ConsumerState<DrawGameView> {
               over: current.isOver,
               word: word,
               partner: partner,
-              onSkip: iDraw && live
-                  ? () => ref
-                        .read(drawActionsProvider)
-                        .giveUp(sid, current.number)
-                  : null,
+              onSkip: iDraw && live ? () => _skip(current.number) : null,
             ),
           ),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
               child: Center(
-                child: iDraw && live
+                child: iDraw && live && _seeded
                     ? ListenableBuilder(
                         listenable: _ctl,
                         builder: (context, _) => DrawBoard(
@@ -318,7 +326,7 @@ class _DrawGameViewState extends ConsumerState<DrawGameView> {
 
     return Column(
       children: [
-        if (away) _AwayBanner(partner: partner, onEnd: widget.onEnd),
+        if (away && !offline) _AwayBanner(partner: partner, onEnd: widget.onEnd),
         Expanded(child: body),
       ],
     );
@@ -574,7 +582,7 @@ class _AwayBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Material(
-      color: theme.colorScheme.secondaryContainer,
+      color: theme.colorScheme.surfaceContainerHigh,
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.lg,
@@ -624,7 +632,11 @@ class _RoundResult extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            solved ? 'You got it! +$points' : "Time's up",
+            solved
+                ? 'You got it! +$points'
+                : drawSkipped(round)
+                ? 'Skipped'
+                : "Time's up",
             style: theme.textTheme.headlineSmall,
           ),
           const SizedBox(height: AppSpacing.xxs),

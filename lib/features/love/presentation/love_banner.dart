@@ -75,7 +75,7 @@ class _LoveBannerState extends State<LoveBanner> {
     final theme = Theme.of(context);
     final b = theme.brightness;
     final mood = MoodTheme.of(context);
-    final fg = mood.onAccent(b);
+    final (:gradient, text: fg) = mood.textFill(b);
 
     return Positioned(
       top: 0,
@@ -106,7 +106,7 @@ class _LoveBannerState extends State<LoveBanner> {
                         color: Colors.transparent,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            gradient: mood.accentGradient(b),
+                            gradient: gradient,
                             borderRadius: BorderRadius.circular(AppRadius.card),
                             boxShadow: [BoxShadow(color: mood.accentFor(b).withValues(alpha: 0.4), blurRadius: 32, offset: const Offset(0, 12))],
                           ),

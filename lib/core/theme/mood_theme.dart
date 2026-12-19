@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../features/mood/domain/mood.dart';
 import 'app_colors.dart';
+import 'contrast.dart';
 
 /// Everything a mood changes in the UI, as a theme extension so it animates with the theme
 /// (MaterialApp lerps extensions during `themeAnimationDuration`) and any widget can read it with
@@ -61,6 +62,61 @@ class MoodTheme extends ThemeExtension<MoodTheme> {
     final whiteContrast = 1.05 / (l + 0.05);
     final darkContrast = (l + 0.05) / (AppColors.lightText.computeLuminance() + 0.05);
     return darkContrast > whiteContrast ? AppColors.lightText : Colors.white;
+  }
+
+  /// Painted over [backgroundGradient] and its glow on every screen: it calms them enough for text to sit on them.
+  Color veil(Brightness b) =>
+      b == Brightness.dark ? AppColors.darkBackground.withValues(alpha: 0.6) : AppColors.lightBackground.withValues(alpha: 0.45);
+
+  /// The accent as a text or icon colour, readable on the mood background and on cards. [accentFor] is for fills.
+  Color ink(Brightness b) => _fit(b, accentFor(b));
+
+  /// Secondary text (captions, hints), readable on the mood background and on cards.
+  Color quiet(Brightness b) => _fit(b, b == Brightness.dark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary);
+
+  /// Red text for errors and for actions that remove something.
+  Color danger(Brightness b) => _fit(b, AppColors.error);
+
+  Color _fit(Brightness b, Color color) =>
+      readableOn(_behindText(b), color, toward: b == Brightness.dark ? AppColors.darkText : AppColors.lightText);
+
+  /// Everything text sits on: the veiled gradient, the glow in its corner, cards, and the tinted badges on them.
+  List<Color> _behindText(Brightness b) {
+    final dark = b == Brightness.dark;
+    final card = dark ? AppColors.darkSurfaceRaised : AppColors.lightSurface;
+    final gradient = backgroundGradient(b).colors;
+    final accent = accentFor(b);
+    final secondary = dark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    return [
+      for (final c in gradient) Color.alphaBlend(veil(b), c),
+      if (mood != null)
+        for (final c in gradient.take(2))
+          Color.alphaBlend(veil(b), Color.alphaBlend(accent.withValues(alpha: 0.42), c)),
+      card,
+      Color.alphaBlend(secondary.withValues(alpha: 0.10), card),
+      Color.alphaBlend(accent.withValues(alpha: 0.16), card),
+      Color.alphaBlend(start.withValues(alpha: dark ? 0.16 : 0.34), card), // a PremiumCard washed with the mood
+    ];
+  }
+
+  /// A mood-coloured fill for ordinary-size text (chat bubbles, banners): [accentGradient] nudged darker or lighter
+  /// until [onAccent] reads on it at 4.5:1. The plain accent gradient is tuned for bold button labels.
+  ({LinearGradient gradient, Color text}) textFill(Brightness b) {
+    final text = onAccent(b);
+    final toward = text.computeLuminance() > 0.5 ? Colors.black : Colors.white;
+    Color readable(Color c) {
+      var out = c;
+      for (var i = 0; i < 40 && contrastRatio(Color.alphaBlend(text.withValues(alpha: 0.9), out), out) < 4.5; i++) {
+        out = Color.lerp(out, toward, 0.05)!;
+      }
+      return out;
+    }
+
+    final base = accentGradient(b);
+    return (
+      gradient: LinearGradient(begin: base.begin, end: base.end, colors: [for (final c in base.colors) readable(c)]),
+      text: text,
+    );
   }
 
   /// The screen background. Light: the soft gradient itself. Dark: the gradient glowing faintly

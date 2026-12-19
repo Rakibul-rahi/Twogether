@@ -41,7 +41,7 @@ class MoodChip extends StatelessWidget {
           children: [
             AnimatedSwitcher(
               duration: AppMotion.calm,
-              child: Icon(mood == null ? Icons.add_reaction_outlined : m.icon, key: ValueKey(mood), size: compact ? 16 : 18, color: accent),
+              child: Icon(mood == null ? Icons.add_reaction_outlined : m.icon, key: ValueKey(mood), size: compact ? 16 : 18, color: m.ink(b)),
             ),
             SizedBox(width: compact ? 6 : 8),
             Flexible(

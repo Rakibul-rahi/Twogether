@@ -329,7 +329,10 @@ class _PageView extends StatelessWidget {
               const SizedBox(height: AppSpacing.md),
               Text(
                 page.eyebrow,
-                style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.6),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  letterSpacing: 1.6,
+                  color: theme.colorScheme.onSurface, // the card's tint is strong here
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.sm),

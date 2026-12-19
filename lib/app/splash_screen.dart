@@ -4,9 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import '../core/theme/app_colors.dart';
 
 /// The first screen: night violet with a softly beating, glowing heart, matching the native launch screen
-/// so there is no flash between them. Holds still when the system asks for reduced motion.
+/// so there is no flash between them. Holds still when the system asks for reduced motion. With a [message]
+/// ("Creating your account…") it also covers a longer wait.
 class SplashScreen extends StatelessWidget {
-  const SplashScreen({super.key});
+  const SplashScreen({super.key, this.message});
+
+  final String? message;
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +35,8 @@ class SplashScreen extends StatelessWidget {
       backgroundColor: AppColors.brandNight,
       body: Center(
         child: Semantics(
-          label: 'Twogether is loading',
+          liveRegion: message != null,
+          label: message ?? 'Twogether is loading',
           child: reduce
               ? heart
               : heart
@@ -45,6 +49,33 @@ class SplashScreen extends StatelessWidget {
                     ),
         ),
       ),
+      bottomNavigationBar: message == null
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 72),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox.square(
+                      dimension: 24,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    ExcludeSemantics(
+                      child: Text(
+                        message!,
+                        style: Theme.of(context).textTheme.bodyLarge
+                            ?.copyWith(color: Colors.white),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
     );
   }
 }

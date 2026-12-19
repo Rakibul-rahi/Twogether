@@ -85,7 +85,7 @@ class _MoodCard extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppRadius.hero),
               gradient: selected
-                  ? LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [m.start, m.end])
+                  ? LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: m.backgroundGradient(Brightness.light).colors)
                   : null,
               color: selected ? null : surface,
               boxShadow: selected
@@ -104,7 +104,7 @@ class _MoodCard extends StatelessWidget {
                     shape: BoxShape.circle,
                     color: selected ? Colors.white.withValues(alpha: 0.55) : accent.withValues(alpha: dark ? 0.22 : 0.14),
                   ),
-                  child: Icon(m.icon, size: 24, color: selected && dark ? m.accent : accent),
+                  child: Icon(m.icon, size: 24, color: m.ink(selected ? Brightness.light : b)),
                 ),
                 FittedBox(
                   fit: BoxFit.scaleDown,

@@ -346,6 +346,19 @@ void main() {
       expect(find.text("Sara isn't here right now"), findsOneWidget);
     });
 
+    testWidgets('offline, it says so instead of guessing about the partner', (
+      tester,
+    ) async {
+      await pump(tester, '${Routes.play}/d1');
+      games.sessions.add([_date()]);
+      games.fromCache.add(true);
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump();
+      expect(find.text("You're offline. Reconnecting…"), findsOneWidget);
+      expect(find.text("Can't tell if Sara is here"), findsOneWidget);
+    });
+
     testWidgets("a step's game leads back to the date", (tester) async {
       await pump(tester, '${Routes.play}/c1');
       games.sessions.add([

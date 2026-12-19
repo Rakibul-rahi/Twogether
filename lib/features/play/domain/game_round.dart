@@ -32,7 +32,8 @@ class GameRound {
   final String? detail;
   final List<String> options;
 
-  /// The options are people: their badge shows the first letter of the name instead of A, B, C…
+  /// The options are people: their badge shows the first letter of the name instead of A, B, C… (unless two
+  /// names start with the same letter).
   final bool nameOptions;
 
   /// Answered with written words: there are no options, [detail] is the start of the sentence.
@@ -51,8 +52,15 @@ class GameRound {
 
   String optionText(int pick) => options[pick];
 
-  String letterFor(int i) =>
-      nameOptions ? options[i][0] : String.fromCharCode(65 + i);
+  String letterFor(int i) {
+    // By rune, so a name that starts with an emoji isn't cut in half.
+    String initial(String s) =>
+        s.isEmpty ? '' : String.fromCharCode(s.runes.first).toUpperCase();
+    final distinct = options.map(initial).toSet().length == options.length;
+    return nameOptions && distinct
+        ? initial(options[i])
+        : String.fromCharCode(65 + i);
+  }
 
   /// One line that identifies the round in the results list.
   String get summary =>

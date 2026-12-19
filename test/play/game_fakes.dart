@@ -7,6 +7,9 @@ import '../quiz/quiz_fakes.dart' show Live;
 /// provider once the app subscribes to it; tests play the partner's side with [partnerPicks].
 class FakeGames implements GameRepository {
   final sessions = Live<List<GameSession>>();
+
+  /// Whether the server is out of reach.
+  final fromCache = Live<bool>()..add(false);
   final _picks = <String, Live<GamePick?>>{};
   final events = <String>[];
 
@@ -30,6 +33,9 @@ class FakeGames implements GameRepository {
 
   /// Called after my pick is written (tests use it to play the partner's side).
   void Function(String sessionId, int round, int value)? onPick;
+
+  /// Saving a pick waits for this (a slow server).
+  Future<void>? holdPick;
 
   Live<GamePick?> pickFor(String sessionId, int round, String uid) =>
       // Like a missing Firestore document: a snapshot with nothing in it until the pick is made.
@@ -57,6 +63,10 @@ class FakeGames implements GameRepository {
   @override
   Stream<GameSession?> watchSession(String coupleId, String sessionId) =>
       sessions.stream.map((l) => l.where((s) => s.id == sessionId).firstOrNull);
+
+  @override
+  Stream<bool> watchFromCache(String coupleId, String sessionId) =>
+      fromCache.stream;
 
   @override
   Stream<GamePick?> watchPick(
@@ -94,6 +104,7 @@ class FakeGames implements GameRepository {
     if (text != null) submittedTexts.add(text);
     events.add('pick $sessionId $round');
     onPick?.call(sessionId, round, value ?? -1);
+    await holdPick;
   }
 
   @override

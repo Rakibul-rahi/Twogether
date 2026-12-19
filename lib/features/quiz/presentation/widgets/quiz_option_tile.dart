@@ -75,7 +75,9 @@ class QuizOptionTile extends StatelessWidget {
                         ? Icons.check_circle_rounded
                         : Icons.circle_outlined,
                     key: ValueKey(selected),
-                    color: selected ? q.accent : theme.colorScheme.outline,
+                    color: selected
+                        ? q.accent
+                        : theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],

@@ -68,7 +68,7 @@ Features: `auth`, `profile`, `couple`, `pairing`, `home`, `moments`, `together`,
 **Pair** (client transaction, validated by rules):
 1. Inviter: transaction creates `invites/{code}` (+ optional `sealed/letter`) and writes `inviteCode` on own user doc.
 2. Joiner: transaction reads invite + self, then in one commit: creates `couples/{new}`, marks invite used, sets `coupleId` on **both** user docs. Rules cross-check every document with `getAfter`.
-3. Joiner copies the sealed letter into `couples/{cid}/letters/{code}` + `letterContents/{code}`.
+3. Joiner copies the sealed letter into `couples/{cid}/letters/{code}` + `letterContents/{code}`. The app then opens it on `/joined/{code}` before Home; `routerHoldProvider` stops the router from redirecting to Home while this is still running (sign-up and sign-in use it too).
 4. `POST /notify {event: paired}`.
 
 **Moment**: size check → `POST /media/sign` → multipart upload to Cloudinary (fixed public_id) → write moment doc → `POST /notify {event: moment}`.

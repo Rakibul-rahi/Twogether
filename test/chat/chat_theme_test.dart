@@ -1,7 +1,6 @@
 import 'package:couple/core/theme/app_theme.dart';
 import 'package:couple/core/theme/mood_theme.dart';
 import 'package:couple/core/theme/contrast.dart';
-import 'package:couple/features/chat/presentation/widgets/chat_bubble.dart';
 import 'package:couple/features/mood/domain/mood.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,7 +19,7 @@ void main() {
           final theme = AppTheme.build(brightness, mood);
           final reason = '${mood.label} ${brightness.name}';
           // My bubbles: text (and the quieter time line) on the mood gradient, both ends of it.
-          final mine = myBubbleStyle(mood, brightness);
+          final mine = mood.textFill(brightness);
           for (final stop in mine.gradient.colors) {
             expect(
               contrastRatio(mine.text, stop),
