@@ -99,7 +99,7 @@ void main() {
       expect(seen.brightness, Brightness.dark);
       expect(
         seen.accent,
-        MoodTheme.forMood(Mood.loved).accentFor(Brightness.dark),
+        MoodTheme.forMood(Mood.loved).ink(Brightness.dark),
       );
     },
   );

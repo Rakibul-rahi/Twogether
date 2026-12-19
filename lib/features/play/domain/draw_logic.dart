@@ -15,6 +15,9 @@ const drawRoundLength = Duration(seconds: 75);
 const drawPresenceEvery = Duration(seconds: 15);
 const drawAwayAfter = Duration(seconds: 45);
 
+/// How long a round's result (the word, the points) stays up before the next round starts.
+const drawResultPause = Duration(seconds: 4);
+
 /// Most strokes in a round, and most points kept in one stroke (the rules enforce both).
 const drawMaxStrokes = 200;
 const drawMaxPoints = 400;
@@ -36,6 +39,13 @@ int drawPoints(DateTime startedAt, DateTime solvedAt) {
   final seconds = solvedAt.difference(startedAt).inSeconds;
   return (10 - (seconds < 0 ? 0 : seconds) ~/ 8).clamp(2, 10);
 }
+
+/// Whether the drawer gave up on the word before the time was up (both stamps are the server's).
+bool drawSkipped(DrawRound r) =>
+    r.status == DrawRoundStatus.timeout &&
+    r.startedAt != null &&
+    r.endedAt != null &&
+    r.endedAt!.difference(r.startedAt!) < drawRoundLength;
 
 /// Our shared score: the points of every solved round.
 int drawTeamScore(Iterable<DrawRound> rounds) => rounds

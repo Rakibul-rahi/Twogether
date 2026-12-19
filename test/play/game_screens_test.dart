@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:couple/app/router.dart';
 import 'package:couple/core/analytics/analytics.dart';
 import 'package:couple/core/theme/app_theme.dart';
@@ -55,6 +57,7 @@ void main() {
     WidgetTester tester,
     String start, {
     List<Override> overrides = const [],
+    String myName = 'Rakib R',
   }) async {
     tester.view.physicalSize = const Size(780, 5200);
     tester.view.devicePixelRatio = 2;
@@ -84,6 +87,9 @@ void main() {
           currentUidProvider.overrideWithValue('me'),
           currentCoupleIdProvider.overrideWithValue('c1'),
           partnerIdProvider.overrideWithValue('you'),
+          currentUserProfileProvider.overrideWith(
+            (ref) => Stream.value(AppUser(id: 'me', displayName: myName)),
+          ),
           partnerProfileProvider.overrideWith(
             (ref) => Stream.value(
               const AppUser(id: 'you', displayName: 'Sara Khan'),
@@ -343,6 +349,46 @@ void main() {
     });
   });
 
+  group('offline', () {
+    final message = find.textContaining("You're offline");
+
+    testWidgets(
+      'says so after a moment, keeps what I typed, and goes away when back',
+      (tester) async {
+        await pump(tester, '${Routes.play}/g1');
+        repo.sessions.add([
+          _g('g1', kind: GameKind.sentence, prompts: ['s01', 's02', 's03']),
+        ]);
+        await settle(tester);
+        await tester.enterText(find.byType(TextField), 'my words');
+        repo.fromCache.add(true);
+        await tester.pump(const Duration(seconds: 1));
+        expect(message, findsNothing);
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pump();
+        expect(message, findsOneWidget);
+        expect(find.text('my words'), findsOneWidget);
+        repo.fromCache.add(false);
+        await settle(tester);
+        expect(message, findsNothing);
+        expect(find.text('my words'), findsOneWidget);
+      },
+    );
+
+    testWidgets('a short hiccup (or opening a game) shows nothing', (
+      tester,
+    ) async {
+      repo.fromCache.add(true);
+      await pump(tester, '${Routes.play}/g1');
+      repo.sessions.add([_g('g1')]);
+      await tester.pump(const Duration(seconds: 1));
+      repo.fromCache.add(false);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+      expect(message, findsNothing);
+    });
+  });
+
   group('who is more likely to', () {
     testWidgets('starting it from the hub creates a likely game', (
       tester,
@@ -369,7 +415,7 @@ void main() {
         expect(find.text('Who is more likely to…'), findsOneWidget);
         expect(find.text('forget where they parked'), findsOneWidget);
         expect(find.text('Sara'), findsOneWidget);
-        await tester.tap(find.text('You'));
+        await tester.tap(find.text('Rakib (you)'));
         await tester.pump();
         await tester.tap(find.text('Lock in'));
         await tester.pump(const Duration(milliseconds: 100));
@@ -397,6 +443,64 @@ void main() {
       expect(repo.submitted.single.value, 1);
     });
 
+    testWidgets('two people with the same name are still told apart', (
+      tester,
+    ) async {
+      await pump(tester, '${Routes.play}/g1', myName: 'Sara');
+      repo.sessions.add([
+        _g('g1', kind: GameKind.likely, prompts: ['l01', 'l02', 'l03']),
+      ]);
+      await settle(tester);
+      expect(find.text('Sara'), findsOneWidget);
+      expect(find.text('Sara (you)'), findsOneWidget);
+      // the same initial says nothing, so the badges are A and B
+      expect(find.text('A'), findsOneWidget);
+      expect(find.text('B'), findsOneWidget);
+    });
+
+    testWidgets('someone without a name reads "You"', (tester) async {
+      await pump(tester, '${Routes.play}/g1', myName: '');
+      repo.sessions.add([
+        _g('g1', kind: GameKind.likely, prompts: ['l01', 'l02', 'l03']),
+      ]);
+      await settle(tester);
+      expect(find.text('You'), findsOneWidget);
+    });
+
+    testWidgets(
+      'while a pick is being saved, its question stays up (no flash of the next one)',
+      (tester) async {
+        await pump(tester, '${Routes.play}/g1');
+        GameSession g(Map<String, int> progress) => _g(
+          'g1',
+          kind: GameKind.likely,
+          prompts: ['l01', 'l02', 'l03'],
+          progress: progress,
+        );
+        repo.sessions.add([g(const {})]);
+        await settle(tester);
+        await tester.tap(find.text('Sara'));
+        await tester.pump();
+        final server = Completer<void>();
+        repo.holdPick = server.future;
+        await tester.tap(find.text('Lock in'));
+        // Firestore shows my own write at once, before the server has answered
+        repo.sessions.add([
+          g(const {'me': 1}),
+        ]);
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(find.text('forget where they parked'), findsOneWidget);
+        expect(find.text('cry at a movie'), findsNothing);
+        server.complete();
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(find.text('Next round'), findsOneWidget);
+      },
+    );
+
     testWidgets(
       'results name who each of us picked, and agreeing on the same person is a match',
       (tester) async {
@@ -420,7 +524,7 @@ void main() {
           find.text('Who is more likely to… forget where they parked'),
           findsOneWidget,
         );
-        expect(find.text('Sara: You'), findsOneWidget);
+        expect(find.text('Sara: Rakib (you)'), findsOneWidget);
       },
     );
 

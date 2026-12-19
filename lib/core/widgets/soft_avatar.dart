@@ -3,6 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/contrast.dart';
 import '../theme/mood_theme.dart';
 
 /// A round avatar (photo or initial) sitting in a soft mood-coloured glow. The glow follows the
@@ -35,13 +36,17 @@ class SoftAvatar extends StatelessWidget {
     final glow = glowColor ?? mood.glow(b);
     final accent = mood.accentFor(b);
 
-    final initial = Center(child: Text(_initial, style: theme.textTheme.titleLarge?.copyWith(fontSize: size * 0.4, color: accent)));
+    // Opaque: the glow behind would otherwise shine through and swallow the initial.
+    final fill = Color.alphaBlend(accent.withValues(alpha: b == Brightness.dark ? 0.24 : 0.16), theme.colorScheme.surfaceContainerHigh);
+    final ink = readableOn([fill], theme.colorScheme.primary, toward: theme.colorScheme.onSurface);
+
+    final initial = Center(child: Text(_initial, style: theme.textTheme.titleLarge?.copyWith(fontSize: size * 0.4, color: ink)));
     final url = imageUrl;
     final face = ClipOval(
       child: SizedBox.square(
         dimension: size,
         child: ColoredBox(
-          color: accent.withValues(alpha: b == Brightness.dark ? 0.24 : 0.16),
+          color: fill,
           child: url == null || url.isEmpty
               ? initial
               : CachedNetworkImage(

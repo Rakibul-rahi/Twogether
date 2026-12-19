@@ -47,6 +47,7 @@ class AnimatedGradientBackground extends StatelessWidget {
                   ),
                 ),
               ),
+            ColoredBox(color: m.veil(brightness)),
             child,
           ],
         );

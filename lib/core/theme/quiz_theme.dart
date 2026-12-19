@@ -41,7 +41,7 @@ class QuizTheme {
 
   final Brightness brightness;
 
-  /// The mood accent, lifted on charcoal in dark mode.
+  /// The mood accent as the app theme has it: readable as text and icons.
   final Color accent;
   final Color onAccent;
 
@@ -104,7 +104,8 @@ class QuizTheme {
     final b = theme.brightness;
     final dark = b == Brightness.dark;
     final scheme = theme.colorScheme;
-    final accent = mood.accentFor(b);
+    final accent = scheme.primary; // text, icons, borders
+    final wash = mood.accentFor(b); // tints: the mood's full colour
     final surface = scheme.surfaceContainerLow;
 
     Color tint(Color over, double alpha) =>
@@ -116,14 +117,20 @@ class QuizTheme {
       QuizBand.growing: MoodColors.calm.accent,
       QuizBand.different: MoodColors.tired.accent,
     };
-    Color lifted(Color c) => dark ? Color.lerp(c, Colors.white, 0.28)! : c;
+    // Seen as an icon and a ring on the result card.
+    Color lifted(Color c) => readableOn(
+      [surface, tint(wash, dark ? 0.30 : 0.22)],
+      dark ? Color.lerp(c, Colors.white, 0.28)! : c,
+      toward: scheme.onSurface,
+      ratio: 3.2,
+    );
 
     return QuizTheme._(
       brightness: b,
       accent: accent,
-      onAccent: mood.onAccent(b),
+      onAccent: scheme.onPrimary,
       optionFill: surface,
-      optionSelectedFill: tint(accent, dark ? 0.22 : 0.14),
+      optionSelectedFill: tint(wash, dark ? 0.22 : 0.14),
       optionBorder: scheme.outlineVariant,
       optionSelectedBorder: accent,
       optionGlow: [
@@ -139,8 +146,8 @@ class QuizTheme {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          tint(accent, dark ? 0.30 : 0.22),
-          tint(accent, dark ? 0.10 : 0.06),
+          tint(wash, dark ? 0.30 : 0.22),
+          tint(wash, dark ? 0.10 : 0.06),
         ],
       ),
       bands: {

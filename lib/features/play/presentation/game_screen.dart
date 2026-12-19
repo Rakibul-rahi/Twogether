@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/mood_theme.dart';
 import '../../../core/utils/clock.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../../../core/widgets/premium_card.dart';
@@ -19,6 +20,7 @@ import '../application/play_sync.dart';
 import 'draw_screen.dart';
 import 'play_nav.dart';
 import 'widgets/game_notice.dart';
+import 'widgets/offline_banner.dart';
 
 /// Playing one Would You Rather game: pick a side each round, see the reveal when you have both picked,
 /// then the results. All state lives in Firestore, so leaving and coming back picks up where you were.
@@ -34,7 +36,10 @@ class GameScreen extends ConsumerStatefulWidget {
 class _GameScreenState extends ConsumerState<GameScreen> {
   int? _selected;
   final _text = TextEditingController();
-  bool _sending = false;
+
+  /// The round whose pick is being saved. Firestore counts my pick locally before the server has it, so
+  /// without this the next question would flash up (and my partner's pick be asked for too early).
+  int? _sendingRound;
 
   /// The round whose reveal is on screen (set right after I lock in a pick).
   int? _reveal;
@@ -50,7 +55,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     final words = _text.text.trim();
     if (s.kind.isFreeText ? words.isEmpty : choice == null) return;
     final round = s.doneBy(ref.read(currentUidProvider) ?? '');
-    setState(() => _sending = true);
+    setState(() => _sendingRound = round);
     final ok = await guarded(
       context,
       () => s.kind.isFreeText
@@ -60,7 +65,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     );
     if (!mounted) return;
     setState(() {
-      _sending = false;
+      _sendingRound = null;
       if (ok) {
         _selected = null;
         _text.clear();
@@ -139,18 +144,19 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         }
         final dateId = s.partOf;
         Widget titled(Widget body) => scaffold(
-          // A game played as a step of a date night: a way back to the date.
-          dateId == null
-              ? body
-              : Column(
-                  children: [
-                    _DateBar(
-                      // Always to the date itself, even when the game was opened from a notification.
-                      onBack: () => PlayNav.of(context).backToDate(dateId),
-                    ),
-                    Expanded(child: body),
-                  ],
+          Column(
+            children: [
+              // Always in the tree, so going offline never rebuilds the game from scratch.
+              OfflineBanner(session: s),
+              // A game played as a step of a date night: a way back to the date.
+              if (dateId != null)
+                _DateBar(
+                  // Always to the date itself, even when the game was opened from a notification.
+                  onBack: () => PlayNav.of(context).backToDate(dateId),
                 ),
+              Expanded(child: body),
+            ],
+          ),
           title: s.kind.title,
         );
         if (s.kind == GameKind.date) {
@@ -185,7 +191,9 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         if (reveal != null && reveal < s.roundCount) {
           return titled(
             _RevealView(
-              key: ValueKey('${s.id}/$reveal'), // "Don't wait" lasts for one round
+              key: ValueKey(
+                '${s.id}/$reveal',
+              ), // "Don't wait" lasts for one round
               session: s,
               prompt: prompts[reveal],
               round: reveal,
@@ -195,8 +203,9 @@ class _GameScreenState extends ConsumerState<GameScreen> {
             ),
           );
         }
-        if (phase == GamePhase.yourTurn) {
-          final round = s.doneBy(uid);
+        final sendingRound = _sendingRound;
+        if (sendingRound != null || phase == GamePhase.yourTurn) {
+          final round = sendingRound ?? s.doneBy(uid);
           return titled(
             _QuestionView(
               prompt: prompts[round],
@@ -208,7 +217,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
                   ? _text.text.trim().isNotEmpty
                   : _selected != null,
               onTextChanged: () => setState(() {}),
-              sending: _sending,
+              sending: sendingRound != null,
               onSelect: (i) => setState(() => _selected = i),
               onLock: () => _lockIn(s),
             ),
@@ -373,7 +382,7 @@ class _ChoiceTile extends StatelessWidget {
     final theme = Theme.of(context);
     final primary = theme.colorScheme.primary;
     return PremiumCard(
-      tint: selected ? primary : null,
+      tint: selected ? MoodTheme.of(context).accentFor(theme.brightness) : null,
       onTap: onTap,
       semanticLabel: 'Option $letter: $text${selected ? ', selected' : ''}',
       child: Row(
@@ -594,7 +603,10 @@ class _ResultsView extends ConsumerWidget {
         action: GradientButton(
           label: 'Try again',
           expanded: false,
-          onPressed: () => ref.invalidate(gameSessionProvider(session.id)),
+          onPressed: () {
+            ref.invalidate(gameSessionProvider(session.id));
+            ref.invalidate(gamePickProvider);
+          },
         ),
       );
     }
@@ -750,7 +762,7 @@ class _DateBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Material(
-      color: theme.colorScheme.secondaryContainer,
+      color: theme.colorScheme.surfaceContainerHigh,
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.lg,
@@ -761,7 +773,7 @@ class _DateBar extends StatelessWidget {
             Icon(
               Icons.nightlife_rounded,
               size: 18,
-              color: theme.colorScheme.onSecondaryContainer,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
             const SizedBox(width: AppSpacing.xs),
             Expanded(

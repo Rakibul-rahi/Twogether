@@ -6,7 +6,7 @@ import '../../../doodle/domain/doodle_canvas.dart';
 
 /// The drawing area of Draw & Guess: paper plus strokes. With a [controller] and the callbacks it takes
 /// the drawer's finger; without them it only shows [strokes] (the guesser's view, and every round once over).
-class DrawBoard extends StatelessWidget {
+class DrawBoard extends StatefulWidget {
   const DrawBoard({
     super.key,
     required this.strokes,
@@ -23,9 +23,26 @@ class DrawBoard extends StatelessWidget {
   final ValueChanged<bool>? onTouch;
 
   @override
+  State<DrawBoard> createState() => _DrawBoardState();
+}
+
+class _DrawBoardState extends State<DrawBoard> {
+  /// The finger that is drawing. Others (a palm, a second finger) are ignored, or their points would be
+  /// mixed into its stroke.
+  int? _pointer;
+
+  void _lift(PointerEvent e) {
+    if (e.pointer != _pointer) return;
+    _pointer = null;
+    widget.onTouch?.call(false);
+    widget.onStrokeEnd?.call();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
-    final ctl = controller;
+    final ctl = widget.controller;
+    final strokes = widget.strokes;
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadius.hero),
@@ -57,18 +74,18 @@ class DrawBoard extends StatelessWidget {
                 child: Listener(
                   behavior: HitTestBehavior.opaque,
                   onPointerDown: (e) {
-                    onTouch?.call(true);
+                    if (_pointer != null) return;
+                    _pointer = e.pointer;
+                    widget.onTouch?.call(true);
                     ctl.start(frac(e.localPosition));
                   },
-                  onPointerMove: (e) => ctl.extend(frac(e.localPosition)),
-                  onPointerUp: (_) {
-                    onTouch?.call(false);
-                    onStrokeEnd?.call();
+                  onPointerMove: (e) {
+                    if (e.pointer == _pointer) {
+                      ctl.extend(frac(e.localPosition));
+                    }
                   },
-                  onPointerCancel: (_) {
-                    onTouch?.call(false);
-                    onStrokeEnd?.call();
-                  },
+                  onPointerUp: _lift,
+                  onPointerCancel: _lift,
                   child: paint,
                 ),
               );
@@ -139,8 +156,9 @@ class DrawTools extends StatelessWidget {
                       border: Border.all(
                         color: controller.color == c
                             ? theme.colorScheme.onSurface
-                            : Colors.transparent,
-                        width: 2.5,
+                            // the dark ink would vanish on a dark background
+                            : theme.colorScheme.outline,
+                        width: controller.color == c ? 2.5 : 1,
                       ),
                     ),
                   ),
@@ -151,7 +169,8 @@ class DrawTools extends StatelessWidget {
         const SizedBox(height: AppSpacing.xxs),
         Row(
           children: [
-            for (final (i, w) in doodleWidths.indexed)
+            for (final (i, w) in doodleWidths.indexed) ...[
+              if (i > 0) const SizedBox(width: AppSpacing.xs),
               Semantics(
                 button: true,
                 selected: controller.width == w,
@@ -164,24 +183,38 @@ class DrawTools extends StatelessWidget {
                   child: Container(
                     width: 40,
                     height: 40,
-                    alignment: Alignment.center,
+                    padding: const EdgeInsets.all(2),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: controller.width == w
-                          ? theme.colorScheme.primary.withValues(alpha: 0.16)
-                          : Colors.transparent,
+                      border: Border.all(
+                        color: controller.width == w
+                            ? theme.colorScheme.onSurface
+                            : Colors.transparent,
+                        width: 2.5,
+                      ),
                     ),
-                    child: Container(
-                      width: 5.0 + i * 5,
-                      height: 5.0 + i * 5,
+                    // On paper, like the drawing: every ink shows, in light and dark mode.
+                    child: DecoratedBox(
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: controller.color,
+                        color: doodlePaper,
+                        border: Border.all(color: theme.colorScheme.outline),
+                      ),
+                      child: Center(
+                        child: Container(
+                          width: 5.0 + i * 5,
+                          height: 5.0 + i * 5,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: controller.color,
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
+            ],
             const Spacer(),
             IconButton(
               tooltip: 'Undo',

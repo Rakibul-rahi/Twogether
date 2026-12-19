@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_colors.dart';
 import 'app_typography.dart';
 import 'calm_page_transitions.dart';
+import 'contrast.dart';
 import 'mood_theme.dart';
 
 /// Spacing scale. Use these, not loose numbers.
@@ -49,15 +50,16 @@ abstract final class AppTheme {
   /// The theme for [brightness], tinted by [mood] (the neutral look when it's [MoodTheme.neutral]).
   static ThemeData build(Brightness brightness, [MoodTheme mood = MoodTheme.neutral]) {
     final dark = brightness == Brightness.dark;
-    final accent = mood.accentFor(brightness);
+    final accent = mood.accentFor(brightness); // fills
+    final ink = mood.ink(brightness); // the accent as text and icons
     final text = dark ? AppColors.darkText : AppColors.lightText;
-    final secondary = dark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    final secondary = mood.quiet(brightness);
     final surface = dark ? AppColors.darkSurface : AppColors.lightSurface;
     final background = dark ? AppColors.darkBackground : AppColors.lightBackground;
 
     final scheme = ColorScheme.fromSeed(seedColor: accent, brightness: brightness).copyWith(
-      primary: accent,
-      onPrimary: mood.onAccent(brightness),
+      primary: ink,
+      onPrimary: contrastRatio(Colors.white, ink) > contrastRatio(AppColors.lightText, ink) ? Colors.white : AppColors.lightText,
       surface: background,
       onSurface: text,
       onSurfaceVariant: secondary,
@@ -70,7 +72,7 @@ abstract final class AppTheme {
       onPrimaryContainer: text,
       outline: secondary.withValues(alpha: 0.4),
       outlineVariant: secondary.withValues(alpha: 0.16),
-      error: AppColors.error,
+      error: mood.danger(brightness),
     );
     final textTheme = AppTypography.textTheme(text: text, secondary: secondary);
     const pill = StadiumBorder();
@@ -124,7 +126,7 @@ abstract final class AppTheme {
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: accent, shape: pill, textStyle: textTheme.labelLarge),
+        style: TextButton.styleFrom(foregroundColor: ink, shape: pill, textStyle: textTheme.labelLarge),
       ),
       chipTheme: ChipThemeData(
         shape: pill,
@@ -161,6 +163,8 @@ abstract final class AppTheme {
         behavior: SnackBarBehavior.floating,
         backgroundColor: dark ? AppColors.darkSurfaceRaised : AppColors.lightText,
         contentTextStyle: textTheme.bodyMedium?.copyWith(color: dark ? AppColors.darkText : Colors.white),
+        // Both snack bar backgrounds are dark.
+        actionTextColor: mood.ink(Brightness.dark),
         shape: const StadiumBorder(),
       ),
       listTileTheme: ListTileThemeData(

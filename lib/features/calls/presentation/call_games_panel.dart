@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/widgets/animated_gradient_background.dart';
 import '../../play/presentation/game_screen.dart';
 import '../../play/presentation/play_hub_screen.dart';
 import '../../play/presentation/play_nav.dart';
@@ -44,13 +45,17 @@ class CallGamesPanelState extends State<CallGamesPanel> {
   @override
   Widget build(BuildContext context) => PlayNavScope(
     nav: _nav,
-    child: Navigator(
-      key: _navigator,
-      observers: [_pages],
-      onGenerateInitialRoutes: (_, _) => [
-        MaterialPageRoute<void>(builder: (_) => const PlayHubScreen()),
-        if (widget.initialGameId != null) _route(widget.initialGameId!),
-      ],
+    // Screens are transparent and the call behind them is always dark: give the games the app's own
+    // background, or light mode would put dark text on it.
+    child: AnimatedGradientBackground(
+      child: Navigator(
+        key: _navigator,
+        observers: [_pages],
+        onGenerateInitialRoutes: (_, _) => [
+          MaterialPageRoute<void>(builder: (_) => const PlayHubScreen()),
+          if (widget.initialGameId != null) _route(widget.initialGameId!),
+        ],
+      ),
     ),
   );
 }

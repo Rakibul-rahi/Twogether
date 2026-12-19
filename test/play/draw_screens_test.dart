@@ -353,7 +353,63 @@ void main() {
       await tester.tap(find.text('Skip'));
       await tester.pump(const Duration(milliseconds: 100));
       expect(draw.ended, [0]);
+      await run(tester, 1);
+      expect(find.text('Skipped'), findsOneWidget);
     });
+
+    testWidgets('a skip that fails says so kindly', (tester) async {
+      await pump(tester, '${Routes.play}/g1');
+      games.sessions.add([session()]);
+      draw.setRounds([running(0)]);
+      draw.wordFor(0).add('a cat');
+      await run(tester, 2);
+      draw.failEnd = true;
+      await tester.tap(find.text('Skip'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.textContaining("Couldn't skip this word"), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a second finger does not join or break the stroke', (
+      tester,
+    ) async {
+      await pump(tester, '${Routes.play}/g1');
+      games.sessions.add([session()]);
+      draw.setRounds([running(0)]);
+      draw.wordFor(0).add('a cat');
+      await run(tester, 2);
+      final at = tester.getCenter(find.byType(DrawBoard));
+      final finger = await tester.startGesture(at, pointer: 7);
+      final palm = await tester.startGesture(
+        at + const Offset(60, 60),
+        pointer: 8,
+      );
+      await palm.moveBy(const Offset(10, 10));
+      await finger.moveBy(const Offset(-30, 0));
+      await palm.up();
+      await finger.up();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(draw.savedStrokes, hasLength(1));
+      expect(draw.savedStrokes.single.pts, hasLength(4));
+    });
+
+    testWidgets(
+      'coming back mid-round continues from the saved strokes, with a new number',
+      (tester) async {
+        await pump(tester, '${Routes.play}/g1');
+        games.sessions.add([session()]);
+        draw.strokesFor(0).add(const [
+          DrawStroke(id: '0', n: 0, pts: [100, 100, 200, 200]),
+          DrawStroke(id: '1', n: 1, pts: [300, 300, 400, 400]),
+        ]);
+        draw.setRounds([running(0)]);
+        draw.wordFor(0).add('a cat');
+        await run(tester, 2);
+        await tester.tapAt(tester.getCenter(find.byType(DrawBoard)));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(draw.savedStrokes.single.n, 2);
+      },
+    );
   });
 
   group('time', () {
@@ -389,6 +445,10 @@ void main() {
         running(0, drawer: 'you', status: DrawRoundStatus.timeout),
       ]);
       await run(tester, 3);
+      // the result stays up for a few seconds first
+      expect(draw.started, isEmpty);
+      expect(find.text("Time's up"), findsOneWidget);
+      await run(tester, 4);
       expect(draw.started, [(round: 1, word: 'a penguin on a bike')]);
       expect(find.text('ROUND 2 OF 4'), findsOneWidget);
       expect(find.text('Draw: a penguin on a bike'), findsOneWidget);
@@ -446,6 +506,29 @@ void main() {
       await run(tester, 2);
       expect(find.text('This game was ended'), findsOneWidget);
       expect(draw.started, isEmpty);
+    });
+  });
+
+  group('when I drop', () {
+    testWidgets('it says I am offline, not that my partner is away', (
+      tester,
+    ) async {
+      await pump(tester, '${Routes.play}/g1');
+      games.sessions.add([
+        session(
+          presence: {
+            'me': _t0,
+            'you': _t0.subtract(const Duration(minutes: 2)),
+          },
+        ),
+      ]);
+      draw.setRounds([running(0)]);
+      await run(tester, 2);
+      expect(find.textContaining('seems to be away'), findsOneWidget);
+      games.fromCache.add(true);
+      await run(tester, 5);
+      expect(find.text("You're offline. Reconnecting…"), findsOneWidget);
+      expect(find.textContaining('seems to be away'), findsNothing);
     });
   });
 

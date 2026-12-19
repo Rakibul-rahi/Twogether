@@ -47,7 +47,10 @@ class QuizResultCard extends StatelessWidget {
             children: [
               Text(
                 quizTitle.toUpperCase(),
-                style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  letterSpacing: 1.4,
+                  color: theme.colorScheme.onSurface, // the card's tint is strong here
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.md),
