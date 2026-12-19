@@ -2,39 +2,46 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/backend/backend_client.dart';
 import '../../../core/firebase/firebase_providers.dart';
-import '../../../core/utils/dates.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../data/moments_repository.dart';
 import '../domain/moment.dart';
 
 final momentsRepositoryProvider = Provider<MomentsRepository>(
-  (ref) => MomentsRepository(ref.watch(firestoreProvider), ref.watch(backendProvider)),
+  (ref) => MomentsRepository(
+    ref.watch(firestoreProvider),
+    ref.watch(backendProvider),
+  ),
 );
 
-class SelectedDay extends Notifier<String> {
+/// How many of the newest moments the feed loads. "Show earlier moments" adds a page.
+const momentsPageSize = 20;
+
+class MomentsLimit extends Notifier<int> {
   @override
-  String build() => localDateKey();
+  int build() => momentsPageSize;
 
-  void shift(int days) {
-    final current = DateTime.parse(state);
-    state = localDateKey(current.add(Duration(days: days)));
-  }
-
-  void today() => state = localDateKey();
+  void more() => state += momentsPageSize;
 }
 
-final selectedDayProvider = NotifierProvider<SelectedDay, String>(SelectedDay.new);
+final momentsLimitProvider = NotifierProvider<MomentsLimit, int>(
+  MomentsLimit.new,
+);
 
-final dayMomentsProvider = StreamProvider<List<Moment>>((ref) {
+/// The shared feed: both your moments, newest first.
+final momentsFeedProvider = StreamProvider<List<Moment>>((ref) {
   final coupleId = ref.watch(currentCoupleIdProvider);
   if (coupleId == null) return Stream.value(const []);
-  return ref.watch(momentsRepositoryProvider).watchDay(coupleId, ref.watch(selectedDayProvider));
+  return ref
+      .watch(momentsRepositoryProvider)
+      .watchRecent(coupleId, ref.watch(momentsLimitProvider));
 });
 
 final latestPartnerMomentProvider = StreamProvider<Moment?>((ref) {
   final coupleId = ref.watch(currentCoupleIdProvider);
   final partnerId = ref.watch(partnerIdProvider);
   if (coupleId == null || partnerId == null) return Stream.value(null);
-  return ref.watch(momentsRepositoryProvider).watchLatestBy(coupleId, partnerId);
+  return ref
+      .watch(momentsRepositoryProvider)
+      .watchLatestBy(coupleId, partnerId);
 });

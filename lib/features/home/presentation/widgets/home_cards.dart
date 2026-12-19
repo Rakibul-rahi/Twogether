@@ -13,6 +13,7 @@ import '../../../play/application/game_providers.dart';
 import '../../../profile/application/profile_providers.dart';
 import '../../../quiz/application/quiz_providers.dart';
 import '../../../together/application/together_providers.dart';
+import '../../../together/presentation/widgets/daily_question_card.dart';
 import '../../domain/home_logic.dart';
 
 /// "Good evening, Rakib" and today's date, at the top of Home.
@@ -45,7 +46,25 @@ class HomeGreeting extends ConsumerWidget {
   }
 }
 
-/// Today's question, once, as the one featured daily activity. Answering happens on the Together tab.
+/// Opens today's question to answer, right where you are (a sheet over Home).
+Future<void> showQuestionSheet(BuildContext context) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          0,
+          AppSpacing.md,
+          AppSpacing.md + MediaQuery.viewInsetsOf(ctx).bottom,
+        ),
+        child: const DailyQuestionCard(),
+      ),
+    );
+
+/// Today's question, once, as the one featured daily activity. Tapping it opens the question to answer.
 class HomeQuestionCard extends ConsumerWidget {
   const HomeQuestionCard({super.key});
 
@@ -80,7 +99,7 @@ class HomeQuestionCard extends ConsumerWidget {
       ),
     };
     return PremiumCard(
-      onTap: () => context.go(Routes.together),
+      onTap: () => showQuestionSheet(context),
       semanticLabel: 'Today\'s question: $text. $status',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -105,7 +124,7 @@ class HomeQuestionCard extends ConsumerWidget {
                 ),
               ),
               TextButton(
-                onPressed: () => context.go(Routes.together),
+                onPressed: () => showQuestionSheet(context),
                 child: Text(action),
               ),
             ],

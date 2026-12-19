@@ -42,7 +42,7 @@ import 'package:couple/features/love/presentation/love_banner.dart';
 import 'package:couple/features/memories/presentation/memories_screen.dart';
 import 'package:couple/features/moments/application/moments_providers.dart';
 import 'package:couple/features/moments/domain/moment.dart';
-import 'package:couple/features/moments/presentation/our_day_screen.dart';
+import 'package:couple/features/moments/presentation/moments_screen.dart';
 import 'package:couple/features/mood/application/mood_providers.dart';
 import 'package:couple/features/mood/domain/mood.dart';
 import 'package:couple/features/mood/presentation/mood_picker.dart';
@@ -155,8 +155,8 @@ final _scenes = <String, _Scene>{
   ),
   'together': _Scene(() => const TogetherScreen()),
   'together_new': _Scene(() => const TogetherScreen(), empty: true),
-  'our_day': _Scene(() => const OurDayScreen()),
-  'our_day_empty': _Scene(() => const OurDayScreen(), empty: true),
+  'moments': _Scene(() => const MomentsScreen()),
+  'moments_empty': _Scene(() => const MomentsScreen(), empty: true),
   'chat': _Scene(() => const ChatScreen()),
   'chat_empty': _Scene(() => const ChatScreen(), empty: true),
   'memories': _Scene(() => const MemoriesScreen()),
@@ -492,7 +492,7 @@ void main() {
                 latestPartnerMomentProvider.overrideWith(
                   (ref) => Stream.value(full ? moment : null),
                 ),
-                dayMomentsProvider.overrideWith(
+                momentsFeedProvider.overrideWith(
                   (ref) => Stream.value([
                     if (full) ...[
                       moment,
@@ -619,7 +619,7 @@ void main() {
             final image = await boundary.toImage();
             final px = (await image.toByteData())!;
             for (final p in hardToRead(tester, px, image.width, image.height)) {
-              problems.add('${look.label}: $p');
+              problems.add('${look.label}$part: $p');
             }
             image.dispose();
             if (_out.isNotEmpty && (mood == null || mood == Mood.calm)) {

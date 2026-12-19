@@ -1,12 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/router.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/clock.dart';
 import '../../../../core/widgets/access_gate.dart';
 import '../../../../core/widgets/premium_card.dart';
 import '../../../calls/domain/call.dart';
+import '../../../couple/application/couple_providers.dart';
+import '../../../couple/presentation/next_visit_picker.dart';
 import '../../../calls/presentation/call_actions.dart';
 
 /// A heading for a group of cards on the Together tab.
@@ -112,4 +116,31 @@ class CallPlayCard extends ConsumerWidget {
     delay: delay,
     onTap: () => startCallFromUi(context, ref, CallType.video),
   );
+}
+
+/// Set (or change) the date you see each other next. The countdown on Home shows it.
+class NextVisitCard extends ConsumerWidget {
+  const NextVisitCard({super.key, this.delay});
+
+  final Duration? delay;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final couple = ref.watch(currentCoupleProvider).value;
+    final now = ref.watch(clockProvider).value ?? DateTime.now();
+    final visit = couple?.nextVisitAt;
+    final upcoming = visit != null && !visit.isBefore(now);
+    return _SimpleCard(
+      icon: Icons.flight_takeoff_rounded,
+      title: 'Plan our next visit',
+      text: upcoming
+          ? '${DateFormat.yMMMMEEEEd().format(visit)}. Tap to change it.'
+          : 'Pick the date you see each other next.',
+      delay: delay,
+      onTap: () {
+        if (!ensurePaired(context, ref)) return;
+        if (couple != null) pickNextVisit(context, ref, couple);
+      },
+    );
+  }
 }

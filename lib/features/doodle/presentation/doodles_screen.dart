@@ -24,7 +24,7 @@ class DoodlesScreen extends ConsumerWidget {
     final partner =
         ref.watch(partnerProfileProvider).value?.firstName ?? 'Your partner';
     return Scaffold(
-      appBar: AppBar(title: const Text('Doodles')),
+      appBar: AppBar(title: const Text('Our Doodles')),
       body: ScreenBody(
         children: [
           GradientButton(

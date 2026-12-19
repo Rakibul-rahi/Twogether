@@ -40,7 +40,7 @@ class AlbumsScreen extends ConsumerWidget {
     final albums = ref.watch(albumsProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Our albums'),
+        title: const Text('Photo Albums'),
         actions: [
           IconButton(tooltip: 'New album', onPressed: () => createAlbumFlow(context, ref), icon: const Icon(Icons.add_rounded)),
         ],

@@ -24,8 +24,10 @@ import '../../../core/widgets/screen_body.dart';
 import '../../../core/widgets/soft_avatar.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../couple/domain/couple.dart';
+import '../../couple/presentation/next_visit_picker.dart';
 import '../../home_widget/pin_action.dart';
 import '../../letters/application/letters_providers.dart';
+import '../domain/home_logic.dart';
 import 'widgets/home_cards.dart';
 import '../../wrapped/presentation/widgets/wrapped_entry_card.dart';
 import '../../letters/domain/letter.dart';
@@ -55,14 +57,22 @@ class HomeScreen extends ConsumerWidget {
         title: Text(partner == null ? 'Home' : 'You & ${partner.firstName}'),
         actions: [
           if (access == Access.guest)
-            TextButton(onPressed: () => context.push(Routes.signInExisting), child: const Text('Sign in'))
+            TextButton(
+              onPressed: () => context.push(Routes.signInExisting),
+              child: const Text('Sign in'),
+            )
           else
             Padding(
               padding: const EdgeInsets.only(right: AppSpacing.md),
               child: Pressable(
                 onTap: () => context.push(Routes.settings),
                 semanticLabel: 'Profile & settings',
-                child: SoftAvatar(name: me?.displayName ?? '', imageUrl: me?.photoUrl, size: 38, showGlow: false),
+                child: SoftAvatar(
+                  name: me?.displayName ?? '',
+                  imageUrl: me?.photoUrl,
+                  size: 38,
+                  showGlow: false,
+                ),
               ),
             ),
         ],
@@ -70,34 +80,44 @@ class HomeScreen extends ConsumerWidget {
       body: ScreenBody(
         children: [
           if (access != Access.paired) ...[
-            _WelcomeCard(access: access, name: (me?.displayName.trim().isNotEmpty ?? false) ? me!.firstName : null),
+            _WelcomeCard(
+              access: access,
+              name: (me?.displayName.trim().isNotEmpty ?? false)
+                  ? me!.firstName
+                  : null,
+            ),
             const SizedBox(height: AppSpacing.md),
             const _FeatureTour(),
             const SizedBox(height: AppSpacing.md),
           ],
           if (inviteLetter != null) ...[
-            _InviteLetterCard(letter: inviteLetter, from: partner?.firstName ?? 'Your partner'),
+            _InviteLetterCard(
+              letter: inviteLetter,
+              from: partner?.firstName ?? 'Your partner',
+            ),
             const SizedBox(height: AppSpacing.md),
           ],
           // How is my partner, what can I do now, what needs me: in that order.
           if (access == Access.paired) const HomeGreeting(),
+          // One connection card: how they are, their time, and when you are together next.
           if (partner != null) ...[
-            _PartnerHero(partner: partner),
+            _PartnerHero(partner: partner, couple: couple),
             const SizedBox(height: AppSpacing.md),
-          ],
-          if (couple != null) ...[
+          ] else if (couple != null) ...[
             _CountdownCard(couple: couple),
             const SizedBox(height: AppSpacing.md),
           ],
           _QuickActions(partnerName: partner?.firstName ?? 'your partner'),
           if (access == Access.paired) ...[
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.md),
             const HomeQuestionCard(),
             const SizedBox(height: AppSpacing.md),
             Center(
               child: MoodChip(
                 mood: myMood,
-                label: myMood == null ? 'Set your mood' : 'You · ${myMood.label}',
+                label: myMood == null
+                    ? 'Set your mood'
+                    : 'You · ${myMood.label}',
                 onTap: () => showMoodPicker(context, ref),
               ),
             ),
@@ -120,15 +140,20 @@ class _Eyebrow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(text.toUpperCase(), style: Theme.of(context).textTheme.labelSmall?.copyWith(letterSpacing: 1.4));
+    return Text(
+      text.toUpperCase(),
+      style: Theme.of(context).textTheme.labelSmall
+          ?.copyWith(letterSpacing: 1.4),
+    );
   }
 }
 
-/// The hero of the app: the partner, in a halo of their mood, and what they feel right now.
+/// The connection card: the partner in a halo of their mood, their local time, and the countdown to the next visit.
 class _PartnerHero extends ConsumerWidget {
-  const _PartnerHero({required this.partner});
+  const _PartnerHero({required this.partner, this.couple});
 
   final AppUser partner;
+  final Couple? couple;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -139,54 +164,90 @@ class _PartnerHero extends ConsumerWidget {
 
     final theirTime = partnerLocalTime(partner.utcOffsetMinutes, now);
     final start = partner.sleepStartMinutes, end = partner.sleepEndMinutes;
-    final asleep = start != null && end != null && isWithinWindow(minutesSinceMidnight(theirTime), start, end);
-    final when = mood == null || partner.moodUpdatedAt == null ? null : _ago(now.difference(partner.moodUpdatedAt!));
+    final asleep =
+        start != null &&
+        end != null &&
+        isWithinWindow(minutesSinceMidnight(theirTime), start, end);
+    final when = mood == null || partner.moodUpdatedAt == null
+        ? null
+        : _ago(now.difference(partner.moodUpdatedAt!));
+    final muted = theme.colorScheme.onSurfaceVariant;
 
     return PremiumCard(
       hero: true,
       tint: mood == null ? null : m.start,
-      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.xl, AppSpacing.lg, AppSpacing.lg),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SoftAvatar(name: partner.displayName, imageUrl: partner.photoUrl, size: 96, breathing: mood != null),
-          const SizedBox(height: AppSpacing.lg),
-          _Eyebrow(partner.firstName),
-          const SizedBox(height: AppSpacing.xxs),
-          AnimatedSwitcher(
-            duration: AppMotion.calm,
-            switchInCurve: AppMotion.curve,
-            child: Text(
-              mood == null ? 'Quiet for now' : 'Feeling ${mood.label.toLowerCase()}',
-              key: ValueKey(mood),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.displaySmall,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            mood == null ? 'Their mood appears here the moment they share it.' : 'Shared $when',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: AppSpacing.lg),
           Row(
-            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(asleep ? Icons.bedtime_rounded : Icons.wb_sunny_rounded, size: 16, color: theme.colorScheme.onSurfaceVariant),
+              SoftAvatar(
+                name: partner.displayName,
+                imageUrl: partner.photoUrl,
+                size: 72,
+                breathing: mood != null,
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _Eyebrow(partner.firstName),
+                    const SizedBox(height: AppSpacing.xxs),
+                    AnimatedSwitcher(
+                      duration: AppMotion.calm,
+                      switchInCurve: AppMotion.curve,
+                      child: Text(
+                        mood == null
+                            ? 'Quiet for now'
+                            : 'Feeling ${mood.label.toLowerCase()}',
+                        key: ValueKey(mood),
+                        style: theme.textTheme.headlineMedium,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      mood == null
+                          ? 'Their mood appears here the moment they share it.'
+                          : 'Shared $when',
+                      style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              Icon(
+                asleep ? Icons.bedtime_rounded : Icons.wb_sunny_rounded,
+                size: 16,
+                color: muted,
+              ),
               const SizedBox(width: AppSpacing.xs),
               Flexible(
                 child: Text(
-                  '${DateFormat.jm().format(theirTime)} there · ${asleep ? 'probably asleep' : 'probably awake'}',
+                  '${DateFormat.jm().format(theirTime)} there · ${asleep ? 'probably asleep' : 'probably awake'}'
+                  '${partner.lastActiveAt == null ? '' : ' · Active ${_ago(now.difference(partner.lastActiveAt!))}'}',
                   style: theme.textTheme.bodySmall,
                 ),
               ),
             ],
           ),
-          if (partner.lastActiveAt != null) ...[
-            const SizedBox(height: 2),
-            Text('Active ${_ago(now.difference(partner.lastActiveAt!))}', style: theme.textTheme.bodySmall),
-          ],
           // TODO: weather in their city (needs a weather API + their location).
+          if (couple != null) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+              child: Divider(height: 1),
+            ),
+            Pressable(
+              onTap: () => pickNextVisit(context, ref, couple!),
+              semanticLabel: 'Next time together',
+              child: _CountdownBody(couple: couple!),
+            ),
+          ],
         ],
       ),
     );
@@ -196,13 +257,28 @@ class _PartnerHero extends ConsumerWidget {
 String _ago(Duration d) => d.inMinutes < 2
     ? 'just now'
     : d.inHours < 1
-        ? '${d.inMinutes}m ago'
-        : d.inDays < 1
-            ? '${d.inHours}h ago'
-            : '${d.inDays}d ago';
+    ? '${d.inMinutes}m ago'
+    : d.inDays < 1
+    ? '${d.inHours}h ago'
+    : '${d.inDays}d ago';
 
 class _CountdownCard extends ConsumerWidget {
   const _CountdownCard({required this.couple});
+
+  final Couple couple;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => PremiumCard(
+    delay: const Duration(milliseconds: 80),
+    onTap: () => pickNextVisit(context, ref, couple),
+    semanticLabel: 'Next time together',
+    child: _CountdownBody(couple: couple),
+  );
+}
+
+/// "Next time together": the days to go, and how long you have been a couple.
+class _CountdownBody extends ConsumerWidget {
+  const _CountdownBody({required this.couple});
 
   final Couple couple;
 
@@ -212,69 +288,77 @@ class _CountdownCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     final visit = couple.nextVisitAt;
-    final together = couple.relationshipStart == null ? null : now.difference(couple.relationshipStart!).inDays;
+    final together = couple.relationshipStart == null
+        ? null
+        : now.difference(couple.relationshipStart!).inDays;
     final upcoming = visit != null && !visit.isBefore(now);
+    final anniversary = nextAnniversary(couple.relationshipStart, now);
 
-    return PremiumCard(
-      delay: const Duration(milliseconds: 80),
-      onTap: () => _pickVisitDate(context, ref),
-      semanticLabel: 'Next time together',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const _Eyebrow('Next time together'),
-          const SizedBox(height: AppSpacing.sm),
-          if (!upcoming)
-            Row(
-              children: [
-                Icon(Icons.calendar_month_rounded, color: theme.colorScheme.primary),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(child: Text('Tap to set the date of your next visit', style: theme.textTheme.bodyLarge)),
-              ],
-            )
-          else ...[
-            _bigCountdown(theme, visit.difference(now), muted),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(DateFormat.yMMMMEEEEd().format(visit), style: theme.textTheme.bodyMedium?.copyWith(color: muted)),
-          ],
-          if (together != null) ...[
-            const SizedBox(height: AppSpacing.md),
-            _Pill(icon: Icons.favorite_rounded, text: '$together days together'),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _Eyebrow('Next time together'),
+        const SizedBox(height: AppSpacing.sm),
+        if (!upcoming)
+          Row(
+            children: [
+              Icon(
+                Icons.calendar_month_rounded,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  'Tap to set the date of your next visit',
+                  style: theme.textTheme.bodyLarge,
+                ),
+              ),
+            ],
+          )
+        else ...[
+          _bigCountdown(theme, visit.difference(now), muted),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            DateFormat.yMMMMEEEEd().format(visit),
+            style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+          ),
         ],
-      ),
+        if (together != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: [
+              _Pill(icon: Icons.favorite_rounded, text: '$together days together'),
+              if (anniversary != null) _Pill(icon: Icons.cake_rounded, text: anniversaryLine(anniversary)),
+            ],
+          ),
+        ],
+      ],
     );
   }
 
   Widget _bigCountdown(ThemeData theme, Duration d, Color muted) {
     final days = d.inDays >= 1;
     final big = days ? '${d.inDays}' : '${d.inHours}';
-    final unit = days ? (d.inDays == 1 ? ' day  ' : ' days  ') : (d.inHours == 1 ? ' hour  ' : ' hours  ');
+    final unit = days
+        ? (d.inDays == 1 ? ' day  ' : ' days  ')
+        : (d.inHours == 1 ? ' hour  ' : ' hours  ');
     final rest = days ? '${d.inHours % 24}h' : '${d.inMinutes % 60}m';
     return Text.rich(
-      TextSpan(children: [
-        TextSpan(text: big, style: theme.textTheme.displayMedium),
-        TextSpan(text: unit, style: theme.textTheme.titleLarge?.copyWith(color: muted)),
-        TextSpan(text: rest, style: theme.textTheme.titleLarge?.copyWith(color: muted)),
-      ]),
-    );
-  }
-
-  Future<void> _pickVisitDate(BuildContext context, WidgetRef ref) async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      firstDate: now,
-      lastDate: now.add(const Duration(days: 730)),
-      initialDate: couple.nextVisitAt?.isAfter(now) == true ? couple.nextVisitAt! : now,
-      helpText: 'When do you see each other next?',
-    );
-    if (picked == null) return;
-    if (!context.mounted) return;
-    await guarded(
-      context,
-      () => ref.read(coupleRepositoryProvider).setNextVisit(couple.id, picked),
-      action: 'save the date',
+      TextSpan(
+        children: [
+          TextSpan(text: big, style: theme.textTheme.displayMedium),
+          TextSpan(
+            text: unit,
+            style: theme.textTheme.titleLarge?.copyWith(color: muted),
+          ),
+          TextSpan(
+            text: rest,
+            style: theme.textTheme.titleLarge?.copyWith(color: muted),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -290,7 +374,10 @@ class _Pill extends StatelessWidget {
     final theme = Theme.of(context);
     final accent = MoodTheme.of(context).accentFor(theme.brightness);
     return DecoratedBox(
-      decoration: BoxDecoration(color: accent.withValues(alpha: 0.13), borderRadius: BorderRadius.circular(AppRadius.pill)),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         child: Row(
@@ -314,7 +401,8 @@ class _LatestMomentCard extends ConsumerWidget {
     final moment = ref.watch(latestPartnerMomentProvider).value;
     if (moment == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    final partnerName = ref.watch(partnerProfileProvider).value?.firstName ?? 'them';
+    final partnerName =
+        ref.watch(partnerProfileProvider).value?.firstName ?? 'them';
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: PremiumCard(
@@ -326,7 +414,13 @@ class _LatestMomentCard extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (moment.mediaUrl.isNotEmpty && moment.type == MomentType.photo)
-                AspectRatio(aspectRatio: 4 / 3, child: CachedNetworkImage(imageUrl: moment.mediaUrl, fit: BoxFit.cover)),
+                AspectRatio(
+                  aspectRatio: 4 / 3,
+                  child: CachedNetworkImage(
+                    imageUrl: moment.mediaUrl,
+                    fit: BoxFit.cover,
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.all(AppSpacing.lg),
                 child: Column(
@@ -334,14 +428,27 @@ class _LatestMomentCard extends ConsumerWidget {
                   children: [
                     _Eyebrow('Latest from $partnerName'),
                     const SizedBox(height: AppSpacing.xs),
-                    Text(moment.caption ?? 'A new moment', style: theme.textTheme.titleLarge),
+                    Text(
+                      moment.caption ?? 'A new moment',
+                      style: theme.textTheme.titleLarge,
+                    ),
                     const SizedBox(height: AppSpacing.xxs),
-                    Text('${formatMinutes(moment.localMinutes)} their time', style: theme.textTheme.bodySmall),
-                    if (moment.type == MomentType.photo && moment.mediaUrl.isNotEmpty)
+                    Text(
+                      '${formatMinutes(moment.localMinutes)} their time',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    if (moment.type == MomentType.photo &&
+                        moment.mediaUrl.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: AppSpacing.xs),
                         child: TextButton.icon(
-                          onPressed: () => pinToWidget(context, ref, url: moment.mediaUrl, caption: moment.caption, from: partnerName),
+                          onPressed: () => pinToWidget(
+                            context,
+                            ref,
+                            url: moment.mediaUrl,
+                            caption: moment.caption,
+                            from: partnerName,
+                          ),
                           icon: const Icon(Icons.widgets_outlined, size: 18),
                           label: const Text('Show on my widget'),
                         ),
@@ -379,7 +486,8 @@ class _QuickActions extends ConsumerWidget {
           action: 'send your tap',
         );
         if (sent) ref.read(analyticsProvider).tapSent();
-        if (sent && context.mounted) showSnack(context, '$partnerName will feel that.');
+        if (sent && context.mounted)
+          showSnack(context, '$partnerName will feel that.');
       },
     );
     final doodle = GradientButton(
@@ -410,21 +518,27 @@ class _QuickActions extends ConsumerWidget {
       tonal: true,
       onPressed: () => startCallFromUi(context, ref, CallType.video),
     );
-    return Column(children: [
-      love,
-      const SizedBox(height: AppSpacing.sm),
-      Row(children: [
-        Expanded(child: voiceCall),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(child: videoCall),
-      ]),
-      const SizedBox(height: AppSpacing.sm),
-      Row(children: [
-        Expanded(child: doodle),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(child: moment),
-      ]),
-    ]);
+    return Column(
+      children: [
+        love,
+        const SizedBox(height: AppSpacing.sm),
+        Row(
+          children: [
+            Expanded(child: voiceCall),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(child: videoCall),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Row(
+          children: [
+            Expanded(child: doodle),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(child: moment),
+          ],
+        ),
+      ],
+    );
   }
 }
 
@@ -445,10 +559,16 @@ class _WelcomeCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(Icons.favorite_rounded, size: 32, color: theme.colorScheme.primary),
+          Icon(
+            Icons.favorite_rounded,
+            size: 32,
+            color: theme.colorScheme.primary,
+          ),
           const SizedBox(height: AppSpacing.md),
           Text(
-            signedIn ? 'Welcome${name == null ? '' : ', $name'}.' : 'Feel closer, every day.',
+            signedIn
+                ? 'Welcome${name == null ? '' : ', $name'}.'
+                : 'Feel closer, every day.',
             style: theme.textTheme.headlineMedium,
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -456,7 +576,9 @@ class _WelcomeCard extends StatelessWidget {
             signedIn
                 ? 'Connect with your partner to start sharing your days, questions and letters.'
                 : 'A private space for the two of you, however far apart.',
-            style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: AppSpacing.lg),
           const AccessActions(),
@@ -471,11 +593,31 @@ class _FeatureTour extends StatelessWidget {
   const _FeatureTour();
 
   static const _features = [
-    (Icons.favorite_border_rounded, 'Home', 'See their mood and local time, and send love.'),
-    (Icons.photo_library_outlined, 'Moments', 'Share photo and video moments, lined up by each of your local times.'),
-    (Icons.chat_bubble_outline, 'Chat', 'A private place to talk, coming soon.'),
-    (Icons.auto_stories_outlined, 'Memories', 'Write "Open when..." letters and keep doodles for each other.'),
-    (Icons.people_outline, 'Together', 'Daily question, quizzes, albums and your timeline.'),
+    (
+      Icons.favorite_border_rounded,
+      'Home',
+      'See their mood and local time, and send love.',
+    ),
+    (
+      Icons.photo_library_outlined,
+      'Moments',
+      'One shared feed of photo and video moments from both your days.',
+    ),
+    (
+      Icons.chat_bubble_outline,
+      'Chat',
+      'Private messages and photos, and voice or video calls.',
+    ),
+    (
+      Icons.auto_stories_outlined,
+      'Memories',
+      'Your timeline, photo albums, "Open When" letters and doodles.',
+    ),
+    (
+      Icons.people_outline,
+      'Together',
+      'Games, the daily question, quizzes and date nights.',
+    ),
   ];
 
   @override
@@ -487,7 +629,10 @@ class _FeatureTour extends StatelessWidget {
           for (final (icon, title, text) in _features)
             ListTile(
               leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
-              title: Text(title, style: Theme.of(context).textTheme.titleMedium),
+              title: Text(
+                title,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               subtitle: Text(text),
             ),
         ],
@@ -513,13 +658,22 @@ class _InviteLetterCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(Icons.mail_lock_rounded, size: 32, color: theme.colorScheme.primary),
+          Icon(
+            Icons.mail_lock_rounded,
+            size: 32,
+            color: theme.colorScheme.primary,
+          ),
           const SizedBox(height: AppSpacing.sm),
-          Text('$from left you a sealed message', style: theme.textTheme.titleLarge),
+          Text(
+            '$from left you a sealed message',
+            style: theme.textTheme.titleLarge,
+          ),
           const SizedBox(height: AppSpacing.xs),
           Text(
             'They wrote it when they made your invite code. It\'s been waiting for you.',
-            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
           GradientButton(

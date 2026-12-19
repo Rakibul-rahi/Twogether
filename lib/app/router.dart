@@ -25,7 +25,7 @@ import '../features/letters/presentation/invite_message_screen.dart';
 import '../features/letters/presentation/letter_detail_screen.dart';
 import '../features/letters/presentation/letters_screen.dart';
 import '../features/letters/presentation/write_letter_screen.dart';
-import '../features/moments/presentation/our_day_screen.dart';
+import '../features/moments/presentation/moments_screen.dart';
 import '../features/pairing/presentation/pairing_screen.dart';
 import '../features/profile/application/profile_providers.dart';
 import '../features/settings/presentation/settings_screen.dart';
@@ -245,7 +245,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: Routes.moments,
-                builder: (_, _) => const OurDayScreen(),
+                builder: (_, _) => const MomentsScreen(),
               ),
             ],
           ),

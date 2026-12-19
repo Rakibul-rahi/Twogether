@@ -51,7 +51,7 @@ class TimelineScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Our timeline'),
+        title: const Text('Our Timeline'),
         actions: [IconButton(tooltip: 'Add a milestone', onPressed: () => showMilestoneEditor(context), icon: const Icon(Icons.add_rounded))],
       ),
       body: AsyncValueView<List<Milestone>>(

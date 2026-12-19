@@ -31,9 +31,12 @@ class MemoriesScreen extends ConsumerWidget {
       );
     }
     final uid = ref.watch(currentUidProvider);
-    final partner = ref.watch(partnerProfileProvider).value?.firstName ?? 'your partner';
+    final partner =
+        ref.watch(partnerProfileProvider).value?.firstName ?? 'your partner';
     final letters = ref.watch(lettersProvider).value ?? const <Letter>[];
-    final waiting = letters.where((l) => l.recipientId == uid && l.status != LetterStatus.opened).length;
+    final waiting = letters
+        .where((l) => l.recipientId == uid && l.status != LetterStatus.opened)
+        .length;
     final hasDoodle = ref.watch(partnerDoodleProvider).value != null;
 
     return Scaffold(
@@ -47,12 +50,16 @@ class MemoriesScreen extends ConsumerWidget {
           PremiumCard(
             delay: const Duration(milliseconds: 40),
             onTap: () => context.push(Routes.letters),
-            semanticLabel: waiting == 0 ? 'Open When letters' : 'Open When letters, $waiting waiting for you',
+            semanticLabel: waiting == 0
+                ? 'Open When letters'
+                : 'Open When letters, $waiting waiting for you',
             child: _Row(
               icon: Icons.mail_outline_rounded,
               eyebrow: 'Our Letters',
               title: 'Open When',
-              text: waiting == 0 ? 'Letters that unlock on a date or when they are needed.' : '$waiting waiting for you',
+              text: waiting == 0
+                  ? 'Letters that unlock on a date or when they are needed.'
+                  : '$waiting waiting for you',
               highlight: waiting > 0,
             ),
           ),
@@ -60,12 +67,14 @@ class MemoriesScreen extends ConsumerWidget {
           PremiumCard(
             delay: const Duration(milliseconds: 120),
             onTap: () => context.push(Routes.doodles),
-            semanticLabel: 'Doodles',
+            semanticLabel: 'Our Doodles',
             child: _Row(
               icon: Icons.draw_outlined,
               eyebrow: 'Our Doodles',
               title: 'Little drawings',
-              text: hasDoodle ? 'See the latest from $partner, and draw one back.' : 'Draw something for $partner. It shows on their home screen.',
+              text: hasDoodle
+                  ? 'See the latest from $partner, and draw one back.'
+                  : 'Draw something for $partner. It shows on their home screen.',
             ),
           ),
         ],
@@ -75,7 +84,13 @@ class MemoriesScreen extends ConsumerWidget {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({required this.icon, required this.eyebrow, required this.title, required this.text, this.highlight = false});
+  const _Row({
+    required this.icon,
+    required this.eyebrow,
+    required this.title,
+    required this.text,
+    this.highlight = false,
+  });
 
   final IconData icon;
   final String eyebrow;
@@ -94,15 +109,28 @@ class _Row extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(eyebrow.toUpperCase(), style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4)),
+              Text(
+                eyebrow.toUpperCase(),
+                style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4),
+              ),
               const SizedBox(height: AppSpacing.xxs),
               Text(title, style: theme.textTheme.headlineSmall),
               const SizedBox(height: AppSpacing.xxs),
-              Text(text, style: theme.textTheme.bodyMedium?.copyWith(color: highlight ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant)),
+              Text(
+                text,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: highlight
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
             ],
           ),
         ),
-        Icon(Icons.chevron_right_rounded, color: theme.colorScheme.onSurfaceVariant),
+        Icon(
+          Icons.chevron_right_rounded,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
       ],
     );
   }
