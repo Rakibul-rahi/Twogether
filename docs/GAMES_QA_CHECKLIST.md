@@ -101,7 +101,7 @@ Would You Rather · Who Is More Likely To · Finish My Sentence · Couple Trivia
 3. [ ] Weekly Wrapped opens, pages forward and back, and its numbers fit what you did (the week runs Monday to Sunday in UTC, so an evening can count for the next day).
 
 ## K. Look and feel, access
-1. [ ] Dark mode and light mode: every screen is readable, games and the rest of the app (Home, Moments, Chat, Memories, Together, Settings). Try two or three different partner moods: they set the colours.
+1. [ ] Dark mode and light mode: every screen is readable, games and the rest of the app (Home, Moments, Chat, Memories, Together, Settings). Try two or three different partner moods: they set the colours everywhere except in the games, which must look exactly the same in every mood (also change the mood while a game is open).
 2. [ ] Largest system font: nothing important is cut off; buttons stay reachable.
 3. [ ] A small phone: Draw & Guess fits without overlapping.
 4. [ ] "All games" filters (Quick & funny, On a call, …) show the right games.

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/router.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/game_theme.dart';
 import '../../../../core/utils/clock.dart';
 import '../../../../core/widgets/access_gate.dart';
 import '../../../../core/widgets/premium_card.dart';
@@ -109,12 +110,14 @@ class CallPlayCard extends ConsumerWidget {
   final Duration? delay;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => _SimpleCard(
-    icon: Icons.videocam_rounded,
-    title: 'Call & Play',
-    text: 'Start a video call, then tap Play to play games on it.',
-    delay: delay,
-    onTap: () => startCallFromUi(context, ref, CallType.video),
+  Widget build(BuildContext context, WidgetRef ref) => GameTheme(
+    child: _SimpleCard(
+      icon: Icons.videocam_rounded,
+      title: 'Call & Play',
+      text: 'Start a video call, then tap Play to play games on it.',
+      delay: delay,
+      onTap: () => startCallFromUi(context, ref, CallType.video),
+    ),
   );
 }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/mood/domain/mood.dart';
 import 'app_colors.dart';
 import 'app_typography.dart';
 import 'calm_page_transitions.dart';
@@ -33,7 +34,7 @@ abstract final class AppRadius {
 
 abstract final class AppMotion {
   static const calm = Duration(milliseconds: 400);
-  static const mood = Duration(milliseconds: 800);
+  static const mood = Duration(milliseconds: 350);
   static const press = Duration(milliseconds: 160);
   static const breathe = Duration(milliseconds: 3200);
   static const curve = Curves.easeOutCubic;
@@ -47,17 +48,27 @@ abstract final class AppShadows {
 }
 
 abstract final class AppTheme {
-  /// The theme for [brightness], tinted by [mood] (the neutral look when it's [MoodTheme.neutral]).
-  static ThemeData build(Brightness brightness, [MoodTheme mood = MoodTheme.neutral]) {
-    final dark = brightness == Brightness.dark;
-    final accent = mood.accentFor(brightness); // fills
-    final ink = mood.ink(brightness); // the accent as text and icons
-    final text = dark ? AppColors.darkText : AppColors.lightText;
-    final secondary = mood.quiet(brightness);
-    final surface = dark ? AppColors.darkSurface : AppColors.lightSurface;
-    final background = dark ? AppColors.darkBackground : AppColors.lightBackground;
+  static final _cache = <(Mood?, Brightness), ThemeData>{};
 
-    final scheme = ColorScheme.fromSeed(seedColor: accent, brightness: brightness).copyWith(
+  /// The theme of [mood], built once and kept: cheap enough to wrap one person's card in their own mood.
+  static ThemeData forMood(Mood? mood, Brightness b) =>
+      _cache.putIfAbsent((mood, b), () => build(b, MoodTheme.forMood(mood)));
+
+  /// The theme for [brightness], tinted by [mood] (the neutral look when it's [MoodTheme.neutral]).
+  static ThemeData build(Brightness brightness, [MoodTheme? moodTheme]) {
+    final dark = brightness == Brightness.dark;
+    final mood = moodTheme ?? MoodTheme.neutral;
+    final palette = mood.palette(brightness);
+    final accent = palette.accent; // fills
+    final ink = palette.ink; // the accent as text and icons
+    final text = dark ? AppColors.darkText : AppColors.lightText;
+    final secondary = palette.quiet;
+    final surface = palette.surface;
+    final raised = palette.raised;
+    final background = palette.base;
+
+    final seeded = ColorScheme.fromSeed(seedColor: accent, brightness: brightness);
+    final scheme = seeded.copyWith(
       primary: ink,
       onPrimary: contrastRatio(Colors.white, ink) > contrastRatio(AppColors.lightText, ink) ? Colors.white : AppColors.lightText,
       surface: background,
@@ -66,13 +77,16 @@ abstract final class AppTheme {
       surfaceContainerLowest: surface,
       surfaceContainerLow: surface,
       surfaceContainer: surface,
-      surfaceContainerHigh: dark ? AppColors.darkSurfaceRaised : surface,
-      surfaceContainerHighest: dark ? AppColors.darkSurfaceRaised : surface,
+      surfaceContainerHigh: raised,
+      surfaceContainerHighest: raised,
       primaryContainer: accent.withValues(alpha: dark ? 0.22 : 0.14),
       onPrimaryContainer: text,
+      // The selected tab and other quiet highlights: the mood itself, not the hue Material derives from it.
+      secondaryContainer: mood.mood == null ? null : Color.alphaBlend(accent.withValues(alpha: 0.16), raised),
+      onSecondaryContainer: mood.mood == null ? null : ink,
       outline: secondary.withValues(alpha: 0.4),
       outlineVariant: secondary.withValues(alpha: 0.16),
-      error: mood.danger(brightness),
+      error: palette.danger,
     );
     final textTheme = AppTypography.textTheme(text: text, secondary: secondary);
     const pill = StadiumBorder();
@@ -87,7 +101,7 @@ abstract final class AppTheme {
       textTheme: textTheme,
       fontFamily: AppTypography.body,
       splashFactory: InkSparkle.splashFactory,
-      extensions: [mood],
+      extensions: [mood, palette],
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
@@ -119,7 +133,7 @@ abstract final class AppTheme {
           foregroundColor: text,
           shape: pill,
           side: BorderSide.none,
-          backgroundColor: dark ? AppColors.darkSurfaceRaised : accent.withValues(alpha: 0.10),
+          backgroundColor: dark ? raised : accent.withValues(alpha: 0.10),
           minimumSize: const Size(0, 52),
           padding: const EdgeInsets.symmetric(horizontal: 28),
           textStyle: textTheme.labelLarge,
@@ -131,7 +145,7 @@ abstract final class AppTheme {
       chipTheme: ChipThemeData(
         shape: pill,
         side: BorderSide.none,
-        backgroundColor: dark ? AppColors.darkSurfaceRaised : surface,
+        backgroundColor: raised,
         selectedColor: accent.withValues(alpha: dark ? 0.30 : 0.18),
         labelStyle: textTheme.labelMedium,
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -139,7 +153,7 @@ abstract final class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         // On a white card a white field would vanish: tint it with the accent.
-        fillColor: dark ? AppColors.darkSurfaceRaised : Color.alphaBlend(accent.withValues(alpha: 0.07), surface),
+        fillColor: dark ? raised : Color.alphaBlend(accent.withValues(alpha: 0.07), surface),
         border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(AppRadius.input)), borderSide: BorderSide.none),
         enabledBorder: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(AppRadius.input)), borderSide: BorderSide.none),
         focusedBorder: OutlineInputBorder(
@@ -149,19 +163,19 @@ abstract final class AppTheme {
         contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: dark ? AppColors.darkSurfaceRaised : surface,
+        backgroundColor: raised,
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(AppRadius.hero))),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: dark ? AppColors.darkSurfaceRaised : surface,
+        backgroundColor: raised,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.hero))),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: dark ? AppColors.darkSurfaceRaised : AppColors.lightText,
+        backgroundColor: dark ? raised : AppColors.lightText,
         contentTextStyle: textTheme.bodyMedium?.copyWith(color: dark ? AppColors.darkText : Colors.white),
         // Both snack bar backgrounds are dark.
         actionTextColor: mood.ink(Brightness.dark),
@@ -189,6 +203,6 @@ abstract final class AppTheme {
     );
   }
 
-  static ThemeData light([MoodTheme mood = MoodTheme.neutral]) => build(Brightness.light, mood);
-  static ThemeData dark([MoodTheme mood = MoodTheme.neutral]) => build(Brightness.dark, mood);
+  static ThemeData light([MoodTheme? mood]) => build(Brightness.light, mood);
+  static ThemeData dark([MoodTheme? mood]) => build(Brightness.dark, mood);
 }

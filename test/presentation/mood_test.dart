@@ -1,5 +1,8 @@
 import 'package:couple/core/theme/app_theme.dart';
+import 'package:couple/core/theme/contrast.dart';
+import 'package:couple/core/theme/mood_palette.dart';
 import 'package:couple/core/theme/mood_theme.dart';
+import 'package:couple/core/widgets/mood_avatar.dart';
 import 'package:couple/core/analytics/analytics.dart';
 import 'package:couple/features/couple/application/couple_providers.dart';
 import 'package:couple/features/mood/application/mood_providers.dart';
@@ -55,7 +58,7 @@ void main() {
     });
 
     test('every mood has its own look, and the app theme carries it', () {
-      final accents = {for (final m in Mood.values) MoodTheme.forMood(m).accent};
+      final accents = {for (final m in Mood.values) MoodTheme.forMood(m).light.accent};
       expect(accents.length, Mood.values.length);
       expect(MoodTheme.forMood(null).mood, isNull);
       for (final m in Mood.values) {
@@ -64,16 +67,79 @@ void main() {
         expect(theme.colorScheme.primary, MoodTheme.forMood(m).ink(Brightness.light));
       }
       // Dark mode lifts the accent so it stays readable on charcoal.
-      expect(MoodTheme.forMood(Mood.angry).accentFor(Brightness.dark), isNot(MoodTheme.forMood(Mood.angry).accent));
+      expect(MoodTheme.forMood(Mood.angry).accentFor(Brightness.dark), isNot(MoodTheme.forMood(Mood.angry).light.accent));
     });
 
     test('the mood theme blends smoothly between two moods', () {
       final a = MoodTheme.forMood(Mood.calm), b = MoodTheme.forMood(Mood.angry);
-      expect(a.lerp(b, 0).accent, a.accent);
-      expect(a.lerp(b, 1).accent, b.accent);
+      expect(a.lerp(b, 0).light.accent, a.light.accent);
+      expect(a.lerp(b, 1).light.accent, b.light.accent);
       final mid = a.lerp(b, 0.5);
-      expect(mid.accent, isNot(a.accent));
-      expect(mid.accent, isNot(b.accent));
+      expect(mid.light.accent, isNot(a.light.accent));
+      expect(mid.light.accent, isNot(b.light.accent));
+    });
+  });
+
+  group('palettes', () {
+    test('every mood has its own light and dark version, with the product colours in light', () {
+      const spec = {
+        Mood.happy: (0xFFE5A52E, 0xFFFFF8E8),
+        Mood.loved: (0xFFD85B83, 0xFFFFF0F4),
+        Mood.calm: (0xFF65A99A, 0xFFEFF8F5),
+        Mood.tired: (0xFF8295AD, 0xFFF1F4F8),
+        Mood.sad: (0xFF778DC4, 0xFFF0F3FC),
+        Mood.excited: (0xFFF07850, 0xFFFFF2EB),
+        Mood.missing: (0xFF9B83C7, 0xFFF5F0FC),
+        Mood.angry: (0xFFC96B62, 0xFFFDF0EE),
+      };
+      for (final m in Mood.values) {
+        final t = MoodTheme.forMood(m);
+        expect((t.light.accent.toARGB32(), t.light.base.toARGB32()), spec[m], reason: m.label);
+        expect(t.light.base.computeLuminance(), greaterThan(0.85), reason: m.label);
+        expect(t.dark.base.computeLuminance(), lessThan(0.01), reason: m.label);
+        // The same mood in both: the hue barely moves.
+        final turn = (HSLColor.fromColor(t.light.accent).hue - HSLColor.fromColor(t.dark.accent).hue).abs();
+        expect(turn > 180 ? 360 - turn : turn, lessThan(15), reason: m.label);
+      }
+      for (final b in Brightness.values) {
+        expect({for (final m in Mood.values) MoodTheme.forMood(m).palette(b).base}.length, Mood.values.length);
+        expect({for (final m in Mood.values) MoodTheme.forMood(m).palette(b).accent}.length, Mood.values.length);
+      }
+    });
+
+    test('text and buttons are readable in every mood, light and dark', () {
+      for (final b in Brightness.values) {
+        for (final m in <Mood?>[null, ...Mood.values]) {
+          final p = MoodPalette.forMood(m, b);
+          for (final back in [...p.backdrop, Color.alphaBlend(p.halo, p.backdrop.first), p.surface, p.raised]) {
+            for (final text in [p.ink, p.quiet, p.danger]) {
+              expect(contrastRatio(text, back), greaterThanOrEqualTo(4.5), reason: '$m $b');
+            }
+          }
+          for (final fill in p.accentGradient.colors) {
+            expect(contrastRatio(p.onAccent, fill), greaterThanOrEqualTo(4), reason: '$m $b button');
+          }
+        }
+      }
+    });
+
+    testWidgets('a new mood blends in over 350 ms, and so does switching light and dark', (tester) async {
+      Widget app(Mood m, Brightness b) => MaterialApp(
+            theme: AppTheme.forMood(m, b),
+            themeAnimationDuration: AppMotion.mood,
+            home: const Placeholder(),
+          );
+      Color base() => MoodPalette.of(tester.element(find.byType(Placeholder))).base;
+      await tester.pumpWidget(app(Mood.happy, Brightness.light));
+      for (final (mood, b) in [(Mood.sad, Brightness.light), (Mood.sad, Brightness.dark)]) {
+        final from = base(), to = MoodTheme.forMood(mood).palette(b).base;
+        await tester.pumpWidget(app(mood, b));
+        await tester.pump(const Duration(milliseconds: 170));
+        expect(base(), isNot(from));
+        expect(base(), isNot(to));
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(base(), to);
+      }
     });
   });
 
@@ -177,6 +243,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(users.calls, [('me', null)]);
       expect(events, isEmpty); // clearing isn't counted
+    });
+
+    testWidgets('both moods show at once, each in its own colour', (tester) async {
+      await pump(tester, partnerMood: 'loved', myMood: 'sad');
+      expect(find.text('Feeling loved'), findsOneWidget);
+      expect(find.text('You · Sad'), findsOneWidget);
+      MoodPalette around(String text) => MoodPalette.of(tester.element(find.text(text)));
+      expect(around('You · Sad').accent, MoodTheme.forMood(Mood.sad).light.accent);
+      final moods = tester.widgetList<MoodAvatar>(find.byType(MoodAvatar)).map((a) => (a.name, a.mood)).toSet();
+      expect(moods, {('Me', Mood.sad), ('Sam Lee', Mood.loved)});
     });
 
     testWidgets('a failed save shows a friendly message, not the exception', (tester) async {

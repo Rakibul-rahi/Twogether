@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/router.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/game_theme.dart';
 import '../../../../core/utils/clock.dart';
 import '../../../../core/widgets/premium_card.dart';
 import '../../../couple/application/couple_providers.dart';
@@ -177,31 +178,18 @@ class HomeActivityList extends ConsumerWidget {
         for (final item in items)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: PremiumCard(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.sm,
-              ),
+            child: _ActivityCard(
+              game:
+                  item.kind == ActivityKind.game ||
+                  item.kind == ActivityKind.date,
+              icon: _icon(item.kind),
+              text: item.text,
               onTap: () => switch (item.kind) {
                 ActivityKind.game ||
                 ActivityKind.date => context.push(Routes.playGame(item.id!)),
                 ActivityKind.quiz => context.push(Routes.quizzes),
                 ActivityKind.letter => context.push(Routes.letters),
               },
-              semanticLabel: item.text,
-              child: Row(
-                children: [
-                  Icon(_icon(item.kind), color: theme.colorScheme.primary),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Text(item.text, style: theme.textTheme.bodyLarge),
-                  ),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ],
-              ),
             ),
           ),
       ],
@@ -214,4 +202,48 @@ class HomeActivityList extends ConsumerWidget {
     ActivityKind.quiz => Icons.quiz_rounded,
     ActivityKind.letter => Icons.mail_outline_rounded,
   };
+}
+
+/// One row of the activity list. A row about a game keeps the games' look.
+class _ActivityCard extends StatelessWidget {
+  const _ActivityCard({
+    required this.game,
+    required this.icon,
+    required this.text,
+    required this.onTap,
+  });
+
+  final bool game;
+  final IconData icon;
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final card = Builder(builder: _card);
+    return game ? GameTheme(child: card) : card;
+  }
+
+  Widget _card(BuildContext context) {
+    final theme = Theme.of(context);
+    return PremiumCard(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      onTap: onTap,
+      semanticLabel: text,
+      child: Row(
+        children: [
+          Icon(icon, color: theme.colorScheme.primary),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(child: Text(text, style: theme.textTheme.bodyLarge)),
+          Icon(
+            Icons.chevron_right_rounded,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -11,6 +11,8 @@ import '../../../core/utils/dates.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../auth/application/auth_providers.dart';
 import '../../couple/application/couple_providers.dart';
+import '../../mood/application/mood_providers.dart';
+import '../../mood/presentation/mood_picker.dart';
 import '../../pairing/application/pending_invite.dart';
 import '../../profile/application/profile_providers.dart';
 import 'app_lock_gate.dart';
@@ -47,6 +49,13 @@ class SettingsScreen extends ConsumerWidget {
               }
             },
           ),
+          if (paired)
+            ListTile(
+              leading: const Icon(Icons.mood_rounded),
+              title: const Text('Your mood'),
+              subtitle: Text(ref.watch(myMoodProvider)?.label ?? 'Let your partner know how you feel'),
+              onTap: () => showMoodPicker(context, ref),
+            ),
           ListTile(
             leading: const Icon(Icons.bedtime_outlined),
             title: const Text('Sleep schedule'),

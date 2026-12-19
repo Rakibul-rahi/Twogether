@@ -101,6 +101,7 @@ class AppShell extends ConsumerWidget {
         context,
         title: '$name wants to play',
         subtitle: invite.kind.title,
+        game: true,
         onTap: () => ref.read(gameOpenerProvider)(
           invite.id,
           () => context.push(Routes.playGame(invite.id)),

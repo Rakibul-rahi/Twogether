@@ -8,10 +8,12 @@ void showQuizInviteBanner(
   required String title,
   required String subtitle,
   required VoidCallback onTap,
+  bool game = false,
 }) => showSoftBanner(
   context,
   icon: Icons.quiz_rounded,
   title: title,
   subtitle: subtitle,
   onTap: onTap,
+  game: game,
 );

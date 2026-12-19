@@ -2,10 +2,11 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/mood_palette.dart';
 import '../theme/mood_theme.dart';
 import 'pressable.dart';
 
-/// The one surface of the app: rounded, borderless, lifted by a large soft shadow.
+/// The one surface of the app: rounded, lifted by a large soft shadow, with a hairline in the mood's colour.
 /// Pass [onTap] to make it a button (it shrinks slightly under the finger), [hero] for the
 /// larger radius and mood-tinted glow, and [delay] to fade it in as a screen appears.
 class PremiumCard extends StatelessWidget {
@@ -38,6 +39,7 @@ class PremiumCard extends StatelessWidget {
     final brightness = theme.brightness;
     final dark = brightness == Brightness.dark;
     final mood = MoodTheme.of(context);
+    final border = MoodPalette.of(context).border;
     final radius = BorderRadius.circular(hero ? AppRadius.hero : AppRadius.card);
     final surface = dark ? theme.colorScheme.surfaceContainerHigh : theme.colorScheme.surfaceContainerLowest;
     final fill = tint == null ? surface : Color.alphaBlend(tint!.withValues(alpha: dark ? 0.16 : 0.34), surface);
@@ -49,7 +51,8 @@ class PremiumCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: fill,
           borderRadius: radius,
-          boxShadow: AppShadows.soft(brightness, tint: hero ? mood.accent : null),
+          border: border.a == 0 ? null : Border.all(color: border),
+          boxShadow: AppShadows.soft(brightness, tint: hero ? mood.light.accent : null),
         ),
         child: Padding(padding: padding, child: child),
       ),

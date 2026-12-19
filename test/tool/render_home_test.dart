@@ -36,11 +36,11 @@ Future<void> loadFonts() async {
 
 void main() {
   for (final dark in [false, true]) {
-    for (final moodKey in ['sad', 'loved', null]) {
+    for (final moodKey in [for (final m in Mood.values) m.key, null]) {
       testWidgets('render home ${dark ? 'dark' : 'light'} ${moodKey ?? 'none'}', (tester) async {
         if (out.isEmpty) return;
         await loadFonts();
-        tester.view.physicalSize = const Size(780, 1688);
+        tester.view.physicalSize = const Size(780, 2300);
         tester.view.devicePixelRatio = 2;
         addTearDown(tester.view.reset);
         final now = DateTime.now();
@@ -53,7 +53,7 @@ void main() {
           overrides: [
             currentUidProvider.overrideWithValue('me'),
             currentCoupleIdProvider.overrideWithValue('c1'),
-            currentUserProfileProvider.overrideWith((ref) => Stream.value(u('me', 'Rakib', mood: 'calm'))),
+            currentUserProfileProvider.overrideWith((ref) => Stream.value(u('me', 'Rakib', mood: moodKey == 'calm' ? 'loved' : 'calm'))),
             partnerProfileProvider.overrideWith((ref) => Stream.value(u('you', 'Sara Ahmed', mood: moodKey))),
             currentCoupleProvider.overrideWith((ref) => Stream.value(Couple(id: 'c1', members: const ['me', 'you'],
                 relationshipStart: now.subtract(const Duration(days: 412)), nextVisitAt: now.add(const Duration(days: 23, hours: 4))))),
@@ -73,8 +73,6 @@ void main() {
         for (var i = 0; i < 6; i++) {
           await tester.pump(const Duration(milliseconds: 300));
         }
-        // ignore: avoid_print
-        print('countdown found: ${find.text('NEXT TIME TOGETHER').evaluate().length} fades=${tester.widgetList<FadeTransition>(find.ancestor(of: find.text('NEXT TIME TOGETHER'), matching: find.byType(FadeTransition))).map((e) => e.opacity.value).toList()}');
         await tester.runAsync(() async {
           final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
           final image = await boundary.toImage(pixelRatio: 1);

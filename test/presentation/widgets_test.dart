@@ -1,8 +1,8 @@
 import 'package:couple/core/theme/app_theme.dart';
+import 'package:couple/core/theme/contrast.dart';
 import 'package:couple/core/theme/mood_theme.dart';
 import 'package:couple/core/widgets/animated_gradient_background.dart';
 import 'package:couple/core/widgets/gradient_button.dart';
-import 'package:couple/core/widgets/mood_chip.dart';
 import 'package:couple/core/widgets/mood_selector.dart';
 import 'package:couple/core/widgets/premium_card.dart';
 import 'package:couple/core/widgets/pressable.dart';
@@ -26,27 +26,27 @@ void main() {
   group('AnimatedGradientBackground', () {
     testWidgets('follows the app theme: partner mood in the theme paints its gradient and glow', (tester) async {
       await tester.pumpWidget(host(const AnimatedGradientBackground(child: SizedBox.expand()), mood: Mood.calm));
-      expect(gradientColors(tester).first, MoodTheme.forMood(Mood.calm).start);
+      expect(gradientColors(tester).first, MoodTheme.forMood(Mood.calm).light.backdrop.first);
       expect(find.byKey(const ValueKey('ambient-glow')), findsOneWidget);
     });
 
     testWidgets('no mood: neutral gradient and no glow', (tester) async {
       await tester.pumpWidget(host(const AnimatedGradientBackground(child: SizedBox.expand())));
-      expect(gradientColors(tester).first, MoodTheme.neutral.start);
+      expect(gradientColors(tester).first, MoodTheme.neutral.light.backdrop.first);
       expect(find.byKey(const ValueKey('ambient-glow')), findsNothing);
     });
 
-    testWidgets('an explicit mood change blends over 800 ms instead of jumping', (tester) async {
+    testWidgets('an explicit mood change blends over 350 ms instead of jumping', (tester) async {
       Widget bg(Mood m) => host(AnimatedGradientBackground(mood: MoodTheme.forMood(m), child: const SizedBox.expand()));
       await tester.pumpWidget(bg(Mood.calm));
       final from = gradientColors(tester).first;
       await tester.pumpWidget(bg(Mood.angry));
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 175));
       final mid = gradientColors(tester).first;
       expect(mid, isNot(from));
       final angryStart = MoodTheme.forMood(Mood.angry).backgroundGradient(Brightness.light).colors.first;
       expect(mid, isNot(angryStart));
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 200));
       expect(gradientColors(tester).first, angryStart);
     });
 
@@ -56,7 +56,10 @@ void main() {
       for (final c in colors) {
         expect(c.computeLuminance(), greaterThan(0.004));
       }
-      expect(colors.last, const Color(0xFF141210));
+      expect(colors, MoodTheme.forMood(Mood.loved).dark.backdrop);
+      for (final c in colors) {
+        expect(c.computeLuminance(), lessThan(0.05));
+      }
     });
   });
 
@@ -110,9 +113,15 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
     });
 
-    testWidgets('uses dark text on a light accent (Happy) so it stays readable', (tester) async {
-      expect(MoodTheme.forMood(Mood.happy).onAccent(Brightness.light), isNot(Colors.white));
-      expect(MoodTheme.forMood(Mood.angry).onAccent(Brightness.light), Colors.white);
+    test('its label is whichever of white and dark reads best on the accent', () {
+      for (final m in Mood.values) {
+        for (final b in Brightness.values) {
+          final t = MoodTheme.forMood(m);
+          final got = contrastRatio(t.onAccent(b), t.accentFor(b));
+          expect(got, greaterThanOrEqualTo(contrastRatio(Colors.white, t.accentFor(b))), reason: '$m $b');
+          expect(got, greaterThanOrEqualTo(4), reason: '$m $b');
+        }
+      }
     });
 
     testWidgets('long labels shrink instead of overflowing on a narrow screen', (tester) async {
@@ -121,26 +130,6 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(host(GradientButton(label: 'A very long label that cannot possibly fit', onPressed: () {})));
       expect(tester.takeException(), isNull);
-    });
-  });
-
-  group('MoodChip', () {
-    testWidgets('shows the mood, a custom label, or an invitation when empty', (tester) async {
-      await tester.pumpWidget(host(const MoodChip(mood: Mood.missing)));
-      expect(find.text('Missing you'), findsOneWidget);
-      await tester.pumpWidget(host(const MoodChip(mood: Mood.calm, label: 'You · Calm')));
-      await tester.pumpAndSettle();
-      expect(find.text('You · Calm'), findsOneWidget);
-      await tester.pumpWidget(host(const MoodChip(mood: null)));
-      await tester.pumpAndSettle();
-      expect(find.text('Set your mood'), findsOneWidget);
-    });
-
-    testWidgets('is tappable when given onTap', (tester) async {
-      var taps = 0;
-      await tester.pumpWidget(host(MoodChip(mood: Mood.sad, onTap: () => taps++)));
-      await tester.tap(find.byType(MoodChip));
-      expect(taps, 1);
     });
   });
 

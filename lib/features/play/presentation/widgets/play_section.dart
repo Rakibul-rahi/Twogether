@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/router.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/game_theme.dart';
 import '../../../../core/utils/clock.dart';
 import '../../../../core/widgets/access_gate.dart';
 import '../../application/game_providers.dart';
@@ -78,12 +79,15 @@ class _PlaySectionState extends ConsumerState<PlaySection> {
         for (final (i, info) in featuredGames(now).indexed)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: GameCard(
-              info: info,
-              partner: partner,
-              delay: Duration(milliseconds: 60 * (i + 1)),
-              busy: _starting == info.kind,
-              onPlay: _starting != null ? null : () => _start(info.kind),
+            // The heading above is part of the tab; the games themselves never take the mood's colours.
+            child: GameTheme(
+              child: GameCard(
+                info: info,
+                partner: partner,
+                delay: Duration(milliseconds: 60 * (i + 1)),
+                busy: _starting == info.kind,
+                onPlay: _starting != null ? null : () => _start(info.kind),
+              ),
             ),
           ),
       ],
