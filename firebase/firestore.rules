@@ -98,7 +98,10 @@ service cloud.firestore {
           && (!('mood' in d) || ('moodUpdatedAt' in d))
           && (!('moodUpdatedAt' in d) || ('mood' in d && d.moodUpdatedAt is timestamp))
           && (!('displayName' in d) || isStr(d.displayName, 1, 60))
-          && (!('photoUrl' in d) || optStr(d.photoUrl, 500))
+          // Only an image in this person's own profile folder on Cloudinary: the partner's app loads this URL.
+          && (!('photoUrl' in d) || d.photoUrl == null
+              || (d.photoUrl is string && d.photoUrl.size() <= 500 && d.photoUrl.matches(
+                   'https://res[.]cloudinary[.]com/[^/]+/image/upload/(v[0-9]+/)?users/' + userId + '/profile/[A-Za-z0-9]{1,40}([.][A-Za-z0-9]+)?')))
           && (!('utcOffsetMinutes' in d) || isInt(d.utcOffsetMinutes, -840, 840))
           && (!('sleepStartMinutes' in d) || isInt(d.sleepStartMinutes, 0, 1439))
           && (!('sleepEndMinutes' in d) || isInt(d.sleepEndMinutes, 0, 1439))

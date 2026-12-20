@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/backend/backend_client.dart';
 import '../../../core/firebase/firebase_providers.dart';
 import '../../auth/application/auth_providers.dart';
 import '../data/user_repository.dart';
@@ -8,7 +9,7 @@ import '../domain/app_user.dart';
 export '../../auth/application/auth_providers.dart' show currentUidProvider;
 
 final userRepositoryProvider = Provider<UserRepository>(
-  (ref) => UserRepository(ref.watch(firestoreProvider)),
+  (ref) => UserRepository(ref.watch(firestoreProvider), ref.watch(backendProvider)),
 );
 
 final currentUserProfileProvider = StreamProvider<AppUser?>((ref) {

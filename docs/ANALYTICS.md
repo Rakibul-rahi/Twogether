@@ -21,6 +21,7 @@ Firebase Analytics, privacy first. Code: `lib/core/analytics/analytics.dart`. Te
 | `unpaired` | – | unpair succeeded |
 | `moment_shared` | `type` ∈ `photo`,`video`; `has_caption` 0/1 | moment saved |
 | `tap_sent` | – | "Thinking of you" sent |
+| `profile_photo_set` | – | I added or changed my profile photo (never the photo) |
 | `mood_set` | – | A mood was set (which mood is never sent) |
 | `album_created` | – | A shared album was created (names are never sent) |
 | `album_photo_added` | – | A photo was added to an album |

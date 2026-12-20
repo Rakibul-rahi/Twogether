@@ -49,6 +49,7 @@ class AppAnalytics {
   void momentShared({required String type, required bool hasCaption}) =>
       _log('moment_shared', {'type': _oneOf(type, {'photo', 'video'}), 'has_caption': _flag(hasCaption)});
   void tapSent() => _log('tap_sent');
+  void profilePhotoSet() => _log('profile_photo_set');
   void moodSet() => _log('mood_set');
   void albumCreated() => _log('album_created');
   void albumPhotoAdded() => _log('album_photo_added');

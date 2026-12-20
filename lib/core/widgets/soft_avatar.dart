@@ -1,10 +1,10 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/contrast.dart';
 import '../theme/mood_theme.dart';
+import 'network_photo.dart';
 
 /// A round avatar (photo or initial) sitting in a soft mood-coloured glow. The glow follows the
 /// app's mood unless [glowColor] is given; [breathing] makes it pulse slowly.
@@ -49,12 +49,12 @@ class SoftAvatar extends StatelessWidget {
           color: fill,
           child: url == null || url.isEmpty
               ? initial
-              : CachedNetworkImage(
-                  imageUrl: url,
-                  fit: BoxFit.cover,
-                  fadeInDuration: AppMotion.calm,
-                  placeholder: (_, _) => initial,
-                  errorWidget: (_, _, _) => initial,
+              : NetworkPhoto(
+                  url: url,
+                  // Two sizes only, so most screens share the same small cached copy.
+                  square: size > 100 ? 640 : 320,
+                  face: true,
+                  placeholder: initial,
                 ),
         ),
       ),

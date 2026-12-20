@@ -10,6 +10,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> _pump(WidgetTester tester, {required String? coupleId}) async {
   SharedPreferences.setMockInitialValues({});
+  // Tall enough for the whole list: rows below the fold are not built.
+  tester.view.physicalSize = const Size(800, 1400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [

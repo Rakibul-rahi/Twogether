@@ -1,5 +1,6 @@
 // The app's screens with made-up data, for the tests that look at every one of them (contrast, layout).
 
+import 'package:couple/core/widgets/network_photo.dart';
 import 'package:couple/core/widgets/adaptive.dart';
 import 'package:couple/app/app_shell.dart';
 import 'package:couple/app/notification_routing.dart';
@@ -383,6 +384,8 @@ Future<GlobalKey> pumpAppScene(
   AppUser user(String id, String first) => AppUser(
     id: id,
     displayName: first,
+    // Only where nothing is fetched from the network.
+    photoUrl: NetworkPhoto.testMode ? _photo : null,
     coupleId: paired ? 'c1' : null,
     utcOffsetMinutes: 330,
     sleepStartMinutes: 23 * 60,

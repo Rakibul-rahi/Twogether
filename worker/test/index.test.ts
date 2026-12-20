@@ -471,6 +471,36 @@ describe("doodles", () => {
   });
 });
 
+describe("profile photos", () => {
+  const send = async (action: string, body: object, uid = "alice") => call(await post(`/media/${action}`, body, { uid }));
+
+  it("signs an image upload in the CALLER's own folder, also for someone without a partner", async () => {
+    const out = await json(await send("sign", { profilePhotoId: "p1", type: "video", uid: "bob", coupleId: "c1" }));
+    expect(out.uploadUrl).toBe("https://api.cloudinary.com/v1_1/demo-cloud/image/upload"); // never video
+    expect(out.fields.public_id).toBe("users/alice/profile/p1");
+    expect(out.fields.overwrite).toBe("false");
+    expect(JSON.stringify(out)).not.toContain("super-secret");
+    expect((await json(await send("sign", { profilePhotoId: "p1" }, "single"))).fields.public_id).toBe("users/single/profile/p1");
+  });
+
+  it("deletes only inside the caller's own folder", async () => {
+    expect((await send("delete", { profilePhotoId: "p1", uid: "bob" })).status).toBe(200);
+    const [destroy] = backend.cloudinary();
+    expect(destroy.url).toBe("https://api.cloudinary.com/v1_1/demo-cloud/image/destroy");
+    expect((destroy.body as Record<string, string>).public_id).toBe("users/alice/profile/p1");
+  });
+
+  it("refuses bad ids and callers who are not signed in, and opens no other route", async () => {
+    for (const bad of ["a/b", "bad-id", "x".repeat(41), "", "..", 7, null]) {
+      expect((await send("sign", { profilePhotoId: bad })).status).toBe(400);
+      expect((await send("delete", { profilePhotoId: bad })).status).toBe(400);
+    }
+    expect((await call(await post("/media/sign", { profilePhotoId: "p1" }, { token: null }))).status).toBe(401);
+    expect((await call(await post("/notify", { profilePhotoId: "p1" }))).status).toBe(400); // still needs a couple
+    expect(backend.cloudinary()).toHaveLength(0);
+  });
+});
+
 describe("chat photos", () => {
   const sign = async (body: object, uid = "alice") => call(await post("/media/sign", { coupleId: "c1", ...body }, { uid }));
   const del = async (body: object, uid = "alice") => call(await post("/media/delete", { coupleId: "c1", ...body }, { uid }));

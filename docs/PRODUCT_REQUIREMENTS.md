@@ -85,7 +85,7 @@ _(proposed — decision)_:
 - Body must be immutable after sealing (currently not enforced — audit M3).
 
 ### 5.10 Profile, settings & privacy
-- Name ✅, sleep window ✅, profile photo ❌, time zone display ❌.
+- Name ✅, sleep window ✅, profile photo ✅ (backend on dev only), time zone display ❌.
 - App lock (biometric) ✅ — must cover app-switcher and cold start.
 - Notification preferences per type ❌.
 - Sign out (must unregister this device's push token) — currently doesn't.

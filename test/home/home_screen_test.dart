@@ -3,6 +3,8 @@ import 'package:couple/core/analytics/analytics.dart';
 import 'package:couple/core/theme/app_theme.dart';
 import 'package:couple/core/utils/clock.dart';
 import 'package:couple/core/widgets/access_gate.dart';
+import 'package:couple/core/widgets/mood_avatar.dart';
+import 'package:couple/core/widgets/network_photo.dart';
 import 'package:couple/features/couple/application/couple_providers.dart';
 import 'package:couple/features/couple/domain/couple.dart';
 import 'package:couple/features/home/presentation/home_screen.dart';
@@ -46,6 +48,7 @@ void main() {
     bool iAnswered = false,
     List<GameSession> sessions = const [],
     List<QuizSession> quizzes = const [],
+    String? partnerPhoto,
   }) async {
     tester.view.physicalSize = const Size(780, 3600);
     tester.view.devicePixelRatio = 2;
@@ -97,10 +100,11 @@ void main() {
           partnerProfileProvider.overrideWith(
             (ref) => Stream.value(
               paired
-                  ? const AppUser(
+                  ? AppUser(
                       id: 'you',
                       displayName: 'Sam Lee',
                       coupleId: 'c1',
+                      photoUrl: partnerPhoto,
                     )
                   : null,
             ),
@@ -168,6 +172,24 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
     },
   );
+
+  testWidgets("the partner's profile photo is on the hero banner", (
+    tester,
+  ) async {
+    NetworkPhoto.testMode = true;
+    addTearDown(() => NetworkPhoto.testMode = false);
+    const url =
+        'https://res.cloudinary.com/demo/image/upload/v1/users/you/profile/p1.jpg';
+    final avatar = find.byWidgetPredicate(
+      (w) => w is MoodAvatar && w.name == 'Sam Lee',
+    );
+    await pump(tester, partnerPhoto: url);
+    expect(
+      find.descendant(of: avatar, matching: find.byKey(const ValueKey(url))),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 2));
+  });
 
   group("today's question", () {
     final cases = {
