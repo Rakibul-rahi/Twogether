@@ -62,8 +62,9 @@ class DailyQuestionCardState extends ConsumerState<DailyQuestionCard> {
       ref.read(analyticsProvider).answerSubmitted();
     } catch (e, st) {
       logHandledError(e, st);
-      if (mounted)
+      if (mounted) {
         showSnack(context, friendlyError(e, action: 'send your answer'));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
