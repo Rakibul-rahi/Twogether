@@ -74,7 +74,7 @@ _Progress 2026-12-14:_ all six layers built on branch `feature/chat` (rules + te
 - Couple quizzes: built on branch `feature/couple-quizzes` (data, rules, screens, push, mood nudge); rules not deployed, no device run yet.
 
 ## Milestone 6 — Account, privacy, settings
-- Account deletion (store requirement), email verification, Google/Apple sign-in (D9), profile photo (built 2026-12-20, backend on dev only), notification preferences, data export, App Check.
+- Account deletion (store requirement), email verification (built 2026-12-20, backend on dev only), Google/Apple sign-in (D9), profile photo (built 2026-12-20, backend on dev only), notification preferences, data export, App Check.
 
 ## Milestone 7 — Release readiness
 - Release signing, iOS setup (Push, Associated Domains, widget extension), store listings, privacy labels, accessibility & performance pass, production deploy plan.

@@ -19,7 +19,8 @@ before(async () => {
 after(async () => env.cleanup());
 
 const hours = (n) => Timestamp.fromMillis(Date.now() + n * 3600_000);
-const db = (uid) => env.authenticatedContext(uid).firestore();
+const db = (uid) => env.authenticatedContext(uid, { email_verified: true }).firestore();
+const unverifiedDb = (uid) => env.authenticatedContext(uid, { email_verified: false }).firestore();
 const anon = () => env.unauthenticatedContext().firestore();
 
 /** Seed with rules disabled: alice + bob paired in couple c1; carol and dave unpaired. */
@@ -139,6 +140,12 @@ describe('invites', () => {
     await assertFails(setDoc(doc(db('carol'), 'invites/ABC234'), invite({ extra: 1 })));
     await assertFails(setDoc(doc(db('alice'), 'invites/ABC234'), invite({ inviterUid: 'alice' })));
   });
+  it('an unconfirmed email can neither create nor read a code', async () => {
+    await assertFails(setDoc(doc(unverifiedDb('carol'), 'invites/ABC234'), invite()));
+    await assertFails(setDoc(doc(env.authenticatedContext('carol').firestore(), 'invites/ABC234'), invite())); // no claim at all
+    await assertSucceeds(setDoc(doc(db('carol'), 'invites/ABC234'), invite()));
+    await assertFails(getDoc(doc(unverifiedDb('dave'), 'invites/ABC234')));
+  });
   it('only the unused invite owner can delete it', async () => {
     await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'invites/ABC234'), { inviterUid: 'carol', expiresAt: hours(1), hasLetter: false }));
     await assertFails(deleteDoc(doc(db('dave'), 'invites/ABC234')));
@@ -153,8 +160,7 @@ describe('pairing', () => {
   ]));
 
   /** The same batch PairingRepository.acceptInvite commits. */
-  function join(joinerUid, { inviter = 'carol', code = 'ABC234', members } = {}) {
-    const d = db(joinerUid);
+  function join(joinerUid, { inviter = 'carol', code = 'ABC234', members, d = db(joinerUid) } = {}) {
     const couple = doc(collection(d, 'couples'));
     const paired = { coupleId: couple.id, inviteCode: deleteField(), inviteExpiresAt: deleteField(), inviteHasLetter: deleteField() };
     const b = writeBatch(d);
@@ -168,6 +174,15 @@ describe('pairing', () => {
   it('happy path: joiner creates the couple', async () => {
     await seedInvite();
     await assertSucceeds(join('dave'));
+  });
+  it('a joiner with an unconfirmed email is refused', async () => {
+    await seedInvite();
+    await assertFails(join('dave', { d: unverifiedDb('dave') }));
+  });
+  it('a couple that is already paired keeps working with an unconfirmed email', async () => {
+    await seed();
+    await assertSucceeds(getDoc(doc(unverifiedDb('alice'), 'couples/c1')));
+    await assertSucceeds(updateDoc(doc(unverifiedDb('alice'), 'couples/c1'), { nextVisitAt: hours(100) }));
   });
   it('a used code cannot be used again', async () => {
     await seedInvite({ usedBy: 'someone', usedAt: Timestamp.now(), coupleId: 'x' });

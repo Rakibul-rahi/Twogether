@@ -10,7 +10,9 @@ import '../../../app/splash_screen.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/keyboard_gap.dart';
 import '../application/auth_providers.dart';
+import '../domain/password_policy.dart';
 import '../../onboarding/application/onboarding_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../../../core/theme/app_theme.dart';
@@ -32,6 +34,13 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   late bool _isSignUp = widget.startWithSignUp;
   bool _busy = false;
 
+  /// Sent, and waiting for the keyboard to close: a second tap must not send again.
+  bool _closing = false;
+  bool _showPassword = false;
+
+  /// After the first try the messages follow what is typed, so a corrected field stops complaining.
+  bool _tried = false;
+
   @override
   void dispose() {
     _name.dispose();
@@ -41,9 +50,17 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_form.currentState!.validate()) return;
-    FocusScope.of(context).unfocus();
-    setState(() => _busy = true);
+    if (_closing || _busy) return;
+    FocusScope.of(context).unfocus(); // first, so the keyboard never hides what is wrong
+    if (!_form.currentState!.validate()) return setState(() => _tried = true);
+    _closing = true;
+    await keyboardClosed(context);
+    _closing = false;
+    if (!mounted) return;
+    setState(() {
+      _busy = true;
+      _showPassword = false;
+    });
     final analytics = ref.read(analyticsProvider);
     final router = ref.read(routerHoldProvider.notifier)..hold();
     final repo = ref.read(authRepositoryProvider);
@@ -108,6 +125,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
               constraints: const BoxConstraints(maxWidth: AppSpacing.maxContentWidth),
               child: Form(
               key: _form,
+              autovalidateMode: _tried ? AutovalidateMode.always : AutovalidateMode.disabled,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -122,6 +140,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                       maxLength: 60, // matches firestore.rules
                       buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
                       textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
                       validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your name' : null,
                     ),
                     const SizedBox(height: 12),
@@ -130,16 +149,33 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     controller: _email,
                     decoration: const InputDecoration(labelText: 'Email'),
                     keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
                     autofillHints: const [AutofillHints.email],
                     validator: (v) => (v ?? '').contains('@') ? null : 'Enter a valid email',
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _password,
-                    decoration: const InputDecoration(labelText: 'Password'),
-                    obscureText: true,
-                    autofillHints: const [AutofillHints.password],
-                    validator: (v) => (v ?? '').length >= 6 ? null : 'At least 6 characters',
+                    decoration: InputDecoration(
+                      labelText: 'Password',
+                      helperText: _isSignUp ? 'At least $minNewPasswordLength characters' : null,
+                      suffixIcon: IconButton(
+                        tooltip: _showPassword ? 'Hide password' : 'Show password',
+                        icon: Icon(_showPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                        onPressed: () => setState(() => _showPassword = !_showPassword),
+                      ),
+                    ),
+                    obscureText: !_showPassword,
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => _submit(),
+                    // Keeps the keyboard from learning the password while it is shown.
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    autofillHints: [_isSignUp ? AutofillHints.newPassword : AutofillHints.password],
+                    // Older accounts may have a shorter password, so signing in only needs one to be there.
+                    validator: (v) => _isSignUp
+                        ? newPasswordProblem(v ?? '', email: _email.text)
+                        : ((v ?? '').isEmpty ? 'Enter your password' : null),
                   ),
                   const SizedBox(height: 20),
                   FilledButton(
@@ -159,7 +195,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                           () => ref.read(authRepositoryProvider).sendPasswordReset(_email.text.trim()),
                           action: 'send the reset email',
                         );
-                        if (sent && context.mounted) showSnack(context, 'Password reset email sent');
+                        if (sent && context.mounted) {
+                          showSnack(context, 'If that email has an account, a reset link is on its way.');
+                        }
                       },
                       child: const Text('Forgot password?'),
                     ),

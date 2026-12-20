@@ -30,7 +30,9 @@ Five tabs: **Home · Moments · Chat · Memories · Together**. Settings/Profile
 
 ### 5.1 Authentication (exists)
 - Email + password sign up / sign in / password reset. ✅
-- Email verification _(proposed, before pairing)_.
+- New passwords: at least 10 characters, with letters, not a common password or the email name (checked in the app; existing accounts keep theirs). The matching Firebase password policy is a console setting, not set yet _(needs approval)_. ✅ app side
+- Password reset gives the same answer whether or not the email has an account. ✅
+- Email verification before pairing: the link is sent at sign-up and can be sent again from the pairing screen; making, reading or using a code needs a confirmed email (rules + Worker). Couples that are already paired are not affected. ✅ built 2026-12-20; rules and Worker deployed to **dev only**, not yet tried on a phone
 - Google / Apple sign-in _(decision; Apple required on iOS if Google is added)_.
 - **Account deletion** in-app (store requirement): deletes profile, unpairs, schedules shared-data purge.
 

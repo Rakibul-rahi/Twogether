@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FakeBackend, ROOT, env, post, type Row } from "./helpers";
+import { FakeBackend, ROOT, env, idToken, post, type Row } from "./helpers";
 
 let backend: FakeBackend;
 let worker: ExportedHandler<typeof env>;
@@ -67,6 +67,14 @@ describe("POST /couple/reconnect: when the same two people connect again", () =>
       updateTransforms: [{ fieldPath: "usedAt", setToServerValue: "REQUEST_TIME" }],
       currentDocument: guard,
     });
+  });
+
+  it("refuses someone whose email is not confirmed, and changes nothing", async () => {
+    scene();
+    const token = await idToken("alice", { emailVerified: false });
+    const res = await worker.fetch!((await post("/couple/reconnect", { code: "ABC234" }, { token })) as any, env, {} as ExecutionContext);
+    expect(res.status).toBe(403);
+    expect(backend.commits()).toHaveLength(0);
   });
 
   it("works whichever of the two ended it or was the inviter", async () => {

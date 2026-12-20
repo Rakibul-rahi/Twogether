@@ -7,7 +7,10 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.telecom.CallAudioState
+import android.view.View
+import android.view.WindowInsets
 import com.hiennv.flutter_callkit_incoming.CallkitConnection
+import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -31,6 +34,13 @@ class MainActivity : FlutterFragmentActivity() {
                 result.notImplemented()
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "couple/keyboard").setMethodCallHandler { call, result ->
+            if (call.method == "refresh") {
+                result.success(refreshInsets(force = call.arguments == true))
+            } else {
+                result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "couple/call_audio").setMethodCallHandler { call, result ->
             if (call.method == "route") {
                 val callId = call.argument<String>("callId")
@@ -40,6 +50,18 @@ class MainActivity : FlutterFragmentActivity() {
                 result.notImplemented()
             }
         }
+    }
+
+    // Flutter still leaves room for the keyboard (lib/core/widgets/keyboard_gap.dart). True if the keyboard is in
+    // fact hidden; then Flutter gets the insets again. Its own listener can be stuck waiting for the end of a
+    // keyboard animation and swallow them: [force] goes past it, straight to the view.
+    private fun refreshInsets(force: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        val view = findViewById<View>(FlutterFragment.FLUTTER_VIEW_ID) ?: return false
+        val insets = view.rootWindowInsets ?: return false
+        if (insets.isVisible(WindowInsets.Type.ime())) return false
+        if (force) view.onApplyWindowInsets(insets) else view.requestApplyInsets()
+        return true
     }
 
     // A call is registered with Telecom by flutter_callkit_incoming (a self-managed call), and Telecom then owns

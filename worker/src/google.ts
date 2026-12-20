@@ -87,7 +87,7 @@ const firebaseKeys = createRemoteJWKSet(
 );
 
 /** Verifies the Firebase ID token from the app's Authorization header and returns the uid. */
-export async function verifyIdToken(request: Request, env: Env): Promise<string> {
+export async function verifyIdToken(request: Request, env: Env): Promise<{ uid: string; emailVerified: boolean }> {
   const header = request.headers.get("Authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
   if (!token) throw new HttpError(401, "Missing token");
@@ -98,7 +98,7 @@ export async function verifyIdToken(request: Request, env: Env): Promise<string>
       algorithms: ["RS256"],
     });
     if (typeof payload.sub !== "string" || !payload.sub) throw new Error("no sub");
-    return payload.sub;
+    return { uid: payload.sub, emailVerified: payload.email_verified === true };
   } catch {
     throw new HttpError(401, "Invalid token");
   }

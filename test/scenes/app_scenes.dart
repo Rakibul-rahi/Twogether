@@ -18,6 +18,7 @@ import 'package:couple/core/widgets/access_gate.dart';
 import 'package:couple/core/widgets/animated_gradient_background.dart';
 import 'package:couple/core/widgets/soft_banner.dart';
 import 'package:couple/features/album/application/album_providers.dart';
+import 'package:couple/features/auth/application/auth_providers.dart';
 import 'package:couple/features/album/domain/album.dart';
 import 'package:couple/features/album/presentation/album_detail_screen.dart';
 import 'package:couple/features/album/presentation/albums_screen.dart';
@@ -131,6 +132,7 @@ class AppScene {
     this.act,
     this.access = Access.paired,
     this.empty = false,
+    this.emailVerified = true,
   });
   final Widget Function() page;
   final Future<void> Function(WidgetTester t)? act;
@@ -138,6 +140,7 @@ class AppScene {
 
   /// Nothing added yet: the empty states.
   final bool empty;
+  final bool emailVerified;
 }
 
 Widget blankPage() => const Scaffold(body: SizedBox.expand());
@@ -244,6 +247,12 @@ final appScenes = <String, AppScene>{
     () => const OnboardingScreen(utcOffset: Duration(hours: 6)),
     access: Access.signedIn,
     empty: true,
+  ),
+  'pairing_unverified': AppScene(
+    () => const PairingScreen(),
+    access: Access.signedIn,
+    empty: true,
+    emailVerified: false,
   ),
   'pairing': AppScene(
     () => const PairingScreen(),
@@ -428,6 +437,8 @@ Future<GlobalKey> pumpAppScene(
           incomingCallWatcherProvider.overrideWith((ref) {}),
           callNavigationProvider.overrideWith((ref) {}),
         ],
+        authStateProvider.overrideWith((ref) => Stream.value(null)),
+        emailVerifiedProvider.overrideWith((ref) async => scene.emailVerified),
         currentUidProvider.overrideWithValue(
           scene.access == Access.guest ? null : 'me',
         ),

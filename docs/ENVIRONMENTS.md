@@ -119,6 +119,8 @@ firebase firestore:delete users/<uid> --recursive --force --project couple-dev-j
 ```
 (also `couples/<id>` and `invites/<code>` from the manifest; delete the manifest afterwards). Verify with `firebase auth:export out.json --project couple-dev-j9ul6` (expect 0 users).
 
+**2026-12-20, with PO approval: the confirmed-email check was deployed to dev (rules and Worker); production was not touched.** Only checked live without signing in (the Worker answers 401, the rules refuse a guest). **Both smoke scripts now stop at pairing** (their throwaway `@example.com` users can't confirm an address). They need a way to mark those users as verified, with admin credentials, before they can run again.
+
 ## Setup steps for dev
 
 Who: **PO** = needs your account or console; **Claude** = I can do it with the CLI once you approve creating the project.
