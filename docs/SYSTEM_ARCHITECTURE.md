@@ -33,7 +33,7 @@ lib/
   app/
     app.dart                          MaterialApp.router, deep-link listener (app_links), AppLockGate
     router.dart                       routerProvider (GoRouter), Routes constants, auth/pairing redirects
-    app_shell.dart                    bottom NavigationBar; watches side-effect providers
+    app_shell.dart                    the five tabs: bottom NavigationBar on phones, NavigationRail at the side from 600 dp wide or on a phone in landscape; watches side-effect providers
   core/
     backend/backend_client.dart       BackendClient → Worker (ID-token auth); notify() fire-and-forget
     firebase/                         SDK providers, FirestorePaths, TimestampConverter, dataWithId()
@@ -54,6 +54,7 @@ Features: `auth`, `profile`, `couple`, `pairing`, `home`, `moments`, `together`,
 - `Provider<Repository>` per feature; SDK instances come from `core/firebase/firebase_providers.dart` → override in tests.
 - Data flow: `authStateProvider` (User?) → `currentUidProvider` → `currentUserProfileProvider` (AppUser stream) → `currentCoupleIdProvider` → `currentCoupleProvider` / `partnerIdProvider` / `partnerProfileProvider` → feature streams.
 - `accessProvider` (guest / signedIn / paired) drives gating UI; **UI gating is convenience only** — authorization is in rules.
+- Screen sizes: pages use `ScreenBody` (centred, max 560 dp, clear of the notch) and the helpers in `core/widgets/adaptive.dart` (`CenteredBody`, `PageWithFooter`, `SheetList`, `isShortLandscape`, `isBigText`). System text size is followed up to 200 %, headings grow less (`GentleTextScale` in `app.dart`). See the layout tests in `TESTING_STRATEGY.md`.
 - Side effects while signed in: `pushSetupProvider`, `presenceHeartbeatProvider`, `homeWidgetSyncProvider` (watched in `AppShell`).
 
 ### Navigation (go_router 18)

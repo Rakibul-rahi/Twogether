@@ -289,6 +289,7 @@ class _ItemCard extends StatelessWidget {
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: muted,
                               ),
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),

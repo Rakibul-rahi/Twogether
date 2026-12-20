@@ -83,6 +83,7 @@ class _MilestoneEditorState extends ConsumerState<MilestoneEditor> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
+        scrollable: true,
         title: const Text('Remove this milestone?'),
         content: const Text('It disappears from the timeline for both of you.'),
         actions: [
@@ -129,7 +130,7 @@ class _MilestoneEditorState extends ConsumerState<MilestoneEditor> {
                 minLines: 2,
                 maxLines: 5,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(labelText: 'A few words (optional)'),
+                decoration: const InputDecoration(label: FittedBox(fit: BoxFit.scaleDown, child: Text('A few words (optional)'))),
               ),
               const SizedBox(height: AppSpacing.xs),
               if (_photoUrl == null)

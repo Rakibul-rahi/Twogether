@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../errors/friendly_error.dart';
+import 'adaptive.dart';
 
 class AsyncValueView<T> extends StatelessWidget {
   const AsyncValueView({super.key, required this.value, required this.data, this.onRetry});
@@ -16,8 +17,7 @@ class AsyncValueView<T> extends StatelessWidget {
   Widget build(BuildContext context) => value.when(
         data: data,
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Padding(
+        error: (e, _) => CenteredBody(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -31,7 +31,6 @@ class AsyncValueView<T> extends StatelessWidget {
                 ],
               ],
             ),
-          ),
         ),
       );
 }

@@ -18,6 +18,7 @@ import '../domain/game_session.dart';
 import '../domain/game_round.dart';
 import 'date_screen.dart';
 import '../application/play_sync.dart';
+import '../../../core/widgets/adaptive.dart';
 import 'draw_screen.dart';
 import 'play_nav.dart';
 import 'widgets/game_notice.dart';
@@ -295,81 +296,64 @@ class _QuestionView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Column(
+    return PageWithFooter(
+      header: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.xs,
+          AppSpacing.lg,
+          AppSpacing.sm,
+        ),
+        child: Semantics(
+          label: 'Round ${round + 1} of $total',
+          child: LinearProgressIndicator(
+            value: (round + 1) / total,
+            borderRadius: BorderRadius.circular(8),
+          ),
+        ),
+      ),
+      footer: GradientButton(
+        label: 'Lock in',
+        icon: Icons.lock_rounded,
+        loading: sending,
+        onPressed: canLock ? onLock : null,
+      ),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.xs,
-            AppSpacing.lg,
-            AppSpacing.sm,
-          ),
-          child: Semantics(
-            label: 'Round ${round + 1} of $total',
-            child: LinearProgressIndicator(
-              value: (round + 1) / total,
-              borderRadius: BorderRadius.circular(8),
-            ),
-          ),
+        Text(
+          'ROUND ${round + 1} OF $total',
+          style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4),
         ),
-        Expanded(
-          child: ScreenBody(
-            children: [
-              Text(
-                'ROUND ${round + 1} OF $total',
-                style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4),
+        const SizedBox(height: AppSpacing.xs),
+        Text(prompt.question, style: theme.textTheme.headlineSmall),
+        if (prompt.detail != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(prompt.detail!, style: theme.textTheme.headlineMedium),
+        ],
+        const SizedBox(height: AppSpacing.lg),
+        if (prompt.freeText)
+          TextField(
+            controller: controller,
+            enabled: !sending,
+            minLines: 3,
+            maxLines: 6,
+            maxLength: 280,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (_) => onTextChanged(),
+            decoration: const InputDecoration(
+              hintText: 'Your answer stays hidden until you both answer',
+            ),
+          )
+        else
+          for (final (i, option) in prompt.options.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: _ChoiceTile(
+                letter: prompt.letterFor(i),
+                text: option,
+                selected: selected == i,
+                onTap: sending ? null : () => onSelect(i),
               ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(prompt.question, style: theme.textTheme.headlineSmall),
-              if (prompt.detail != null) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Text(prompt.detail!, style: theme.textTheme.headlineMedium),
-              ],
-              const SizedBox(height: AppSpacing.lg),
-              if (prompt.freeText)
-                TextField(
-                  controller: controller,
-                  enabled: !sending,
-                  minLines: 3,
-                  maxLines: 6,
-                  maxLength: 280,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) => onTextChanged(),
-                  decoration: const InputDecoration(
-                    hintText: 'Your answer stays hidden until you both answer',
-                  ),
-                )
-              else
-                for (final (i, option) in prompt.options.indexed)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: _ChoiceTile(
-                      letter: prompt.letterFor(i),
-                      text: option,
-                      selected: selected == i,
-                      onTap: sending ? null : () => onSelect(i),
-                    ),
-                  ),
-            ],
-          ),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.xs,
-              AppSpacing.lg,
-              AppSpacing.md,
             ),
-            child: GradientButton(
-              label: 'Lock in',
-              icon: Icons.lock_rounded,
-              loading: sending,
-              onPressed: canLock ? onLock : null,
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -468,89 +452,74 @@ class _RevealViewState extends ConsumerState<_RevealView> {
       dontWait: _dontWait,
     );
 
-    return Column(
+    return PageWithFooter(
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          GradientButton(
+            label: waitForPartner
+                ? 'Waiting for $partner…'
+                : (last ? 'See results' : 'Next round'),
+            onPressed: waitForPartner ? null : widget.onNext,
+          ),
+          if (waitForPartner)
+            TextButton(
+              onPressed: () => setState(() => _dontWait = true),
+              child: const Text("Don't wait"),
+            ),
+        ],
+      ),
       children: [
-        Expanded(
-          child: ScreenBody(
-            children: [
-              Text(
-                'ROUND ${round + 1} OF ${session.roundCount}',
-                style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              _PickLine(who: prompt.myLabel ?? 'You', text: mine ?? '…'),
-              const SizedBox(height: AppSpacing.sm),
-              if (theirs != null)
-                _PickLine(who: prompt.theirLabel ?? partner, text: theirs)
-              else
-                PremiumCard(
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.hourglass_top_rounded,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Text(
-                          "Waiting for $partner's $noun. It shows up here when they lock in.",
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                      ),
-                    ],
+        Text(
+          'ROUND ${round + 1} OF ${session.roundCount}',
+          style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _PickLine(who: prompt.myLabel ?? 'You', text: mine ?? '…'),
+        const SizedBox(height: AppSpacing.sm),
+        if (theirs != null)
+          _PickLine(who: prompt.theirLabel ?? partner, text: theirs)
+        else
+          PremiumCard(
+            child: Row(
+              children: [
+                Icon(
+                  Icons.hourglass_top_rounded,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    "Waiting for $partner's $noun. It shows up here when they lock in.",
+                    style: theme.textTheme.bodyMedium,
                   ),
                 ),
-              if (both && !prompt.freeText) ...[
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      picks!.matched
-                          ? Icons.favorite_rounded
-                          : Icons.compare_arrows_rounded,
-                      color: theme.colorScheme.primary,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      picks.matched
-                          ? (prompt.matchedText ?? 'You matched!')
-                          : (prompt.missedText ?? 'Different picks'),
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ],
-                ),
               ],
+            ),
+          ),
+        if (both && !prompt.freeText) ...[
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                picks!.matched
+                    ? Icons.favorite_rounded
+                    : Icons.compare_arrows_rounded,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Flexible(
+                child: Text(
+                  picks.matched
+                      ? (prompt.matchedText ?? 'You matched!')
+                      : (prompt.missedText ?? 'Different picks'),
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
             ],
           ),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.xs,
-              AppSpacing.lg,
-              AppSpacing.md,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                GradientButton(
-                  label: waitForPartner
-                      ? 'Waiting for $partner…'
-                      : (last ? 'See results' : 'Next round'),
-                  onPressed: waitForPartner ? null : widget.onNext,
-                ),
-                if (waitForPartner)
-                  TextButton(
-                    onPressed: () => setState(() => _dontWait = true),
-                    child: const Text("Don't wait"),
-                  ),
-              ],
-            ),
-          ),
-        ),
+        ],
       ],
     );
   }
@@ -638,12 +607,14 @@ class _ResultsView extends ConsumerWidget {
           Center(
             child: Text(
               'You knew ${score.iKnew} of ${score.iGuessed}',
+              textAlign: TextAlign.center,
               style: theme.textTheme.headlineMedium,
             ),
           ),
           Center(
             child: Text(
               '$partner knew ${score.theyKnew} of ${score.theyGuessed}',
+              textAlign: TextAlign.center,
               style: theme.textTheme.headlineMedium,
             ),
           ),
@@ -666,6 +637,7 @@ class _ResultsView extends ConsumerWidget {
               scored || summary.revealed == 0
                   ? 'Waiting for $partner'
                   : (summary.complete ? 'All in' : 'So far'),
+              textAlign: TextAlign.center,
               style: theme.textTheme.headlineSmall,
             ),
           ),
@@ -774,30 +746,34 @@ class _DateBar extends StatelessWidget {
     final theme = Theme.of(context);
     return Material(
       color: theme.colorScheme.surfaceContainerHigh,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg,
-          vertical: AppSpacing.xxs,
-        ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.nightlife_rounded,
-              size: 18,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            Expanded(
-              child: Text(
-                'Part of your date night',
-                style: theme.textTheme.bodyMedium,
+      child: SafeArea(
+        top: false,
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.xxs,
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.nightlife_rounded,
+                size: 18,
+                color: theme.colorScheme.onSurfaceVariant,
               ),
-            ),
-            TextButton(
-              onPressed: onBack,
-              child: const Text('Back to the date'),
-            ),
-          ],
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: Text(
+                  'Part of your date night',
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+              TextButton(
+                onPressed: onBack,
+                child: const Text('Back to the date'),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -17,6 +17,7 @@ import '../application/draw_providers.dart';
 import '../application/game_providers.dart';
 import '../domain/date_theme.dart';
 import '../domain/game_session.dart';
+import '../../../core/widgets/screen_body.dart';
 import 'play_nav.dart';
 import 'widgets/game_notice.dart';
 
@@ -224,8 +225,8 @@ class _DateNightViewState extends ConsumerState<DateNightView> {
     final finished = state == DateStepState.finished;
     final t = Theme.of(context);
 
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+    return ScreenBody(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
       children: [
         Text(theme.title, style: t.textTheme.headlineMedium),
         Text(

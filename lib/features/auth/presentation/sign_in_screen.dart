@@ -13,6 +13,7 @@ import '../../../core/widgets/async_value_view.dart';
 import '../application/auth_providers.dart';
 import '../../onboarding/application/onboarding_providers.dart';
 import '../../profile/application/profile_providers.dart';
+import '../../../core/theme/app_theme.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({super.key, this.startWithSignUp = true});
@@ -103,7 +104,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
-            child: Form(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: AppSpacing.maxContentWidth),
+              child: Form(
               key: _form,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -161,6 +164,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                       child: const Text('Forgot password?'),
                     ),
                 ],
+              ),
               ),
             ),
           ),

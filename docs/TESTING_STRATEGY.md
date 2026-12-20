@@ -27,6 +27,11 @@ cd ../.. && firebase emulators:exec --only firestore --project rules-test "npm -
 | Integration (device) | `integration_test` against Firebase emulators + dev Worker | sign up → pair → moment → answer → letter | `integration_test/` |
 | Manual QA | checklist per release | push on real devices (Android + iOS), deep links, app lock, widget | `docs/` checklist (to add) |
 
+## Layout on every screen size
+`test/layout/` opens every screen, sheet and dialog (games and calls too) on 18 devices: phones from 320 dp wide, landscape, keyboard open, text at 130 % and 200 %, unfolded phones and tablets. It fails on overflow, overlapping or cut-off text and buttons, words broken in half and content under the notch. The screens are in `test/scenes/` (shared with the contrast tests): **add a scene there for every new screen**.
+- One screen: `flutter test test/layout --dart-define=ONLY=chat`
+- Save pictures to look at: `--dart-define=OUT=<empty folder>`. Do look: a page that shows nothing has no overlaps, so it passes.
+
 ## Rules
 - Every bug fix gets a regression test at the lowest layer that reproduces it.
 - Every rules change ships with rules tests; CI blocks merge on failure.

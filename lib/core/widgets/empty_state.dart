@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import 'adaptive.dart';
 import 'gradient_button.dart';
 
 /// A calm, centred "nothing here yet" with one clear next step.
 class EmptyState extends StatelessWidget {
-  const EmptyState({super.key, required this.icon, required this.title, required this.text, this.actionLabel, this.onAction});
+  const EmptyState({super.key, required this.icon, required this.title, required this.text, this.actionLabel, this.onAction, this.bottomSpace = 0});
 
   final IconData icon;
   final String title;
@@ -13,12 +14,14 @@ class EmptyState extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
 
+  /// Kept free below, for a button floating over the screen.
+  final double bottomSpace;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
+    return CenteredBody(
+      padding: const EdgeInsets.all(AppSpacing.xl) + EdgeInsets.only(bottom: bottomSpace),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -38,7 +41,6 @@ class EmptyState extends StatelessWidget {
             ],
           ],
         ),
-      ),
     );
   }
 }

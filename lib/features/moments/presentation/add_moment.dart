@@ -11,14 +11,14 @@ import '../../../core/widgets/text_prompt.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/moments_providers.dart';
 import '../domain/moment.dart';
+import '../../../core/widgets/adaptive.dart';
 
 /// Pick → caption → upload. Images are downscaled on-device and videos capped at 15s
 /// to stay within Cloudinary's free plan.
 Future<void> addMoment(BuildContext context, WidgetRef ref) async {
   final choice = await showModalBottomSheet<(ImageSource, MomentType)>(
     context: context,
-    builder: (context) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
+    builder: (context) => SheetList(children: [
         ListTile(
           leading: const Icon(Icons.photo_camera),
           title: const Text('Take a photo'),
@@ -35,7 +35,6 @@ Future<void> addMoment(BuildContext context, WidgetRef ref) async {
           onTap: () => Navigator.pop(context, (ImageSource.gallery, MomentType.photo)),
         ),
       ]),
-    ),
   );
   if (choice == null) return;
 

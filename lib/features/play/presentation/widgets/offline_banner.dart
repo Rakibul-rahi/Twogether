@@ -21,30 +21,32 @@ class OfflineBanner extends ConsumerWidget {
       liveRegion: true,
       child: Material(
         color: theme.colorScheme.errorContainer,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.lg,
-            vertical: AppSpacing.xs,
-          ),
-          child: Row(
-            children: [
-              Icon(
-                Icons.cloud_off_rounded,
-                size: 18,
-                color: theme.colorScheme.onErrorContainer,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  live
-                      ? "You're offline. Reconnecting…"
-                      : "You're offline. What you lock in is sent when you reconnect.",
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onErrorContainer,
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.xs,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.cloud_off_rounded,
+                  size: 18,
+                  color: theme.colorScheme.onErrorContainer,
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Text(
+                    live ? "You're offline. Reconnecting…" : "You're offline. What you lock in is sent when you reconnect.",
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onErrorContainer,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

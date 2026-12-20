@@ -41,6 +41,8 @@ void main() {
     expect(find.text('Unpair'), findsOneWidget);
     expect(find.text('Reconnect within 30 days to get everything back'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Unpair'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Unpair'));
     await tester.pumpAndSettle();
     expect(find.textContaining('connect again with a new code within those 30 days, everything comes back'), findsOneWidget);

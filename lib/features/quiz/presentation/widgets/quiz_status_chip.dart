@@ -44,7 +44,7 @@ class QuizStatusChip extends StatelessWidget {
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: highlight ? theme.colorScheme.onSurface : color,
                 ),
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
             ),

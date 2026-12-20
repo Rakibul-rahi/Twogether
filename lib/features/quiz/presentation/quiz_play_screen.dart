@@ -9,12 +9,12 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/quiz_theme.dart';
 import '../../../core/utils/clock.dart';
 import '../../../core/widgets/gradient_button.dart';
-import '../../../core/widgets/screen_body.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/quiz_providers.dart';
 import '../domain/quiz.dart';
 import '../domain/quiz_session.dart';
+import '../../../core/widgets/adaptive.dart';
 import 'widgets/quiz_notice.dart';
 import 'widgets/quiz_progress_bar.dart';
 import 'widgets/quiz_question_page.dart';
@@ -192,67 +192,49 @@ class _Player extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: Text(quiz.title)),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.xs,
-              AppSpacing.lg,
-              AppSpacing.sm,
-            ),
-            child: QuizProgressBar(current: index + 1, total: total),
+      body: PageWithFooter(
+        header: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.xs,
+            AppSpacing.lg,
+            AppSpacing.sm,
           ),
-          Expanded(
-            child: ScreenBody(
-              children: [
-                AnimatedSwitcher(
-                  duration: reduce ? Duration.zero : QuizTheme.pageDuration,
-                  switchInCurve: QuizTheme.curve,
-                  child: KeyedSubtree(
-                    key: ValueKey(question.id),
-                    child: QuizQuestionPage(
-                      question: question,
-                      answer: answer,
-                      onChoose: (i) => ctl.choose(question, i),
-                      onWrite: (t) => ctl.write(question, t),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.xs,
-                AppSpacing.lg,
-                AppSpacing.md,
+          child: QuizProgressBar(current: index + 1, total: total),
+        ),
+        footer: Row(
+          children: [
+            if (index > 0) ...[
+              TextButton.icon(
+                onPressed: sending ? null : ctl.back,
+                icon: const Icon(Icons.arrow_back_rounded),
+                label: const Text('Back'),
               ),
-              child: Row(
-                children: [
-                  if (index > 0) ...[
-                    TextButton.icon(
-                      onPressed: sending ? null : ctl.back,
-                      icon: const Icon(Icons.arrow_back_rounded),
-                      label: const Text('Back'),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                  ],
-                  Expanded(
-                    child: GradientButton(
-                      label: last ? 'Send to $partner' : 'Next',
-                      icon: last ? Icons.send_rounded : null,
-                      loading: sending,
-                      onPressed:
-                          canContinue && (!last || draft.isComplete(quiz))
-                          ? (last ? onSend : () => ctl.next(quiz))
-                          : null,
-                    ),
-                  ),
-                ],
+              const SizedBox(width: AppSpacing.sm),
+            ],
+            Expanded(
+              child: GradientButton(
+                label: last ? 'Send to $partner' : 'Next',
+                icon: last ? Icons.send_rounded : null,
+                loading: sending,
+                onPressed: canContinue && (!last || draft.isComplete(quiz))
+                    ? (last ? onSend : () => ctl.next(quiz))
+                    : null,
+              ),
+            ),
+          ],
+        ),
+        children: [
+          AnimatedSwitcher(
+            duration: reduce ? Duration.zero : QuizTheme.pageDuration,
+            switchInCurve: QuizTheme.curve,
+            child: KeyedSubtree(
+              key: ValueKey(question.id),
+              child: QuizQuestionPage(
+                question: question,
+                answer: answer,
+                onChoose: (i) => ctl.choose(question, i),
+                onWrite: (t) => ctl.write(question, t),
               ),
             ),
           ),

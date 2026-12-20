@@ -5,6 +5,7 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/letters_providers.dart';
 import '../domain/letter.dart';
+import '../../../core/widgets/screen_body.dart';
 
 final _letterContentProvider = FutureProvider.family<LetterContent?, String>((ref, id) {
   final coupleId = ref.watch(currentCoupleIdProvider);
@@ -25,12 +26,14 @@ class LetterDetailScreen extends ConsumerWidget {
       body: AsyncValueView(
         value: ref.watch(_letterContentProvider(letterId)),
         onRetry: () => ref.invalidate(_letterContentProvider(letterId)),
-        data: (content) => SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            content?.body ?? 'This letter is still sealed.',
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.6),
-          ),
+        data: (content) => ScreenBody(
+          padding: const EdgeInsets.symmetric(vertical: 24),
+          children: [
+            Text(
+              content?.body ?? 'This letter is still sealed.',
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.6),
+            ),
+          ],
         ),
       ),
     );

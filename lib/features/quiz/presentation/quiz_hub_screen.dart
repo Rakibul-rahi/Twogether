@@ -155,13 +155,10 @@ class QuizHubScreen extends ConsumerWidget {
     children.add(const _Heading('Send a quiz'));
     if (pickable.isEmpty) {
       children.add(
-        const SizedBox(
-          height: 280,
-          child: EmptyState(
-            icon: Icons.quiz_outlined,
-            title: 'No quizzes yet',
-            text: 'New quizzes will appear here.',
-          ),
+        const EmptyState(
+          icon: Icons.quiz_outlined,
+          title: 'No quizzes yet',
+          text: 'New quizzes will appear here.',
         ),
       );
     } else {

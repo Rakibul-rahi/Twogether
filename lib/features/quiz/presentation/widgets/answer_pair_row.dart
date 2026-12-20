@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/quiz_theme.dart';
 import '../../domain/quiz_scoring.dart';
+import '../../../../core/widgets/adaptive.dart';
 
 /// One question with "You said X, they said Y" side by side, and a quiet mark when you picked the same.
 class AnswerPairRow extends StatelessWidget {
@@ -92,22 +93,30 @@ class _Said extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final name = Text(
+      who,
+      style: theme.textTheme.labelMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    final answer = Text(text, style: theme.textTheme.bodyMedium);
+    if (isBigText(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [name, answer],
+      );
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: [
         SizedBox(
-          width: 72,
-          child: Text(
-            who,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          width: MediaQuery.textScalerOf(context).scale(88),
+          child: name,
         ),
-        Expanded(child: Text(text, style: theme.textTheme.bodyMedium)),
+        Expanded(child: answer),
       ],
     );
   }

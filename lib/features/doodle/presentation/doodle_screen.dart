@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -88,6 +89,7 @@ class _DoodleScreenState extends ConsumerState<DoodleScreen> {
     final theme = Theme.of(context);
     final partner =
         ref.watch(partnerProfileProvider).value?.firstName ?? 'your partner';
+    final screen = MediaQuery.sizeOf(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Draw a doodle')),
       body: ScreenBody(
@@ -105,9 +107,17 @@ class _DoodleScreenState extends ConsumerState<DoodleScreen> {
             builder: (context, _) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Board(
-                  controller: _doodle,
-                  onTouch: (down) => setState(() => _drawing = down),
+                // Never higher than the screen: the page doesn't scroll while a finger is on the paper.
+                Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: max(200, screen.height - 200),
+                    ),
+                    child: _Board(
+                      controller: _doodle,
+                      onTouch: (down) => setState(() => _drawing = down),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 _Tools(controller: _doodle),
@@ -121,6 +131,7 @@ class _DoodleScreenState extends ConsumerState<DoodleScreen> {
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(
               hintText: 'Add a few words (optional)',
+              hintMaxLines: 2,
             ),
           ),
           const SizedBox(height: AppSpacing.xs),

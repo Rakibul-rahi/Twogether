@@ -11,6 +11,7 @@ import '../../../core/utils/dates.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/onboarding_providers.dart';
+import '../../../core/widgets/adaptive.dart';
 
 /// "UTC+6", "UTC-3:30": how a time-zone offset is shown to people.
 String formatUtcOffset(Duration offset) {
@@ -58,6 +59,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   int _page = 0;
   int? _sleepStart, _sleepEnd;
   bool _busy = false;
+  final _pagesKey = GlobalKey();
 
   @override
   void initState() {
@@ -155,91 +157,113 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final theme = Theme.of(context);
     final offset = widget.utcOffset ?? DateTime.now().timeZoneOffset;
     final onIntro = _page < _aboutPage;
+    // On its side a phone is too low for a page with buttons under it: they go beside it.
+    final side = isShortLandscape(context);
+    final skip = TextButton(
+      onPressed: () => _go(_aboutPage),
+      child: const Text('Skip'),
+    );
+    final pages = KeyedSubtree(
+      key: _pagesKey, // keeps the page when the phone is turned
+      child: PageView(
+        controller: _pages,
+        physics: const NeverScrollableScrollPhysics(),
+        children: [
+          for (final (icon, title, text) in _intro)
+            _IntroPage(icon: icon, title: title, text: text),
+          _AboutPage(
+            name: _name,
+            sleepStart: _sleepStart,
+            sleepEnd: _sleepEnd,
+            offset: formatUtcOffset(offset),
+            onPickSleep: _pickSleep,
+          ),
+          const _NotifyPage(),
+        ],
+      ),
+    );
+    final bottom = Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        side ? AppSpacing.xs : AppSpacing.lg,
+      ),
+      child: Column(
+        children: [
+          if (_page < _aboutPage)
+            GradientButton(label: 'Next', onPressed: () => _go(_page + 1)),
+          if (_page == _aboutPage)
+            GradientButton(
+              label: 'Continue',
+              loading: _busy,
+              onPressed: _saveAbout,
+            ),
+          if (_page == _notifyPage) ...[
+            GradientButton(
+              label: 'Turn on notifications',
+              icon: Icons.notifications_active_outlined,
+              loading: _busy,
+              onPressed: () => _finish(notifications: true),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            TextButton(
+              onPressed: _busy ? null : () => _finish(notifications: false),
+              child: Text('Not now', style: theme.textTheme.labelLarge),
+            ),
+          ],
+        ],
+      ),
+    );
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: AppSpacing.maxContentWidth,
+            constraints: BoxConstraints(
+              maxWidth: side ? 900 : AppSpacing.maxContentWidth,
             ),
-            child: Column(
-              children: [
-                SizedBox(
-                  height: 56,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+            child: side
+                ? Row(
                     children: [
-                      if (onIntro)
-                        TextButton(
-                          onPressed: () => _go(_aboutPage),
-                          child: const Text('Skip'),
-                        ),
-                      const SizedBox(width: AppSpacing.xs),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: PageView(
-                    controller: _pages,
-                    physics: const NeverScrollableScrollPhysics(),
-                    children: [
-                      for (final (icon, title, text) in _intro)
-                        _IntroPage(icon: icon, title: title, text: text),
-                      _AboutPage(
-                        name: _name,
-                        sleepStart: _sleepStart,
-                        sleepEnd: _sleepEnd,
-                        offset: formatUtcOffset(offset),
-                        onPickSleep: _pickSleep,
-                      ),
-                      const _NotifyPage(),
-                    ],
-                  ),
-                ),
-                _Dots(count: 5, index: _page),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    AppSpacing.md,
-                    AppSpacing.lg,
-                    AppSpacing.lg,
-                  ),
-                  child: Column(
-                    children: [
-                      if (_page < _aboutPage)
-                        GradientButton(
-                          label: 'Next',
-                          onPressed: () => _go(_page + 1),
-                        ),
-                      if (_page == _aboutPage)
-                        GradientButton(
-                          label: 'Continue',
-                          loading: _busy,
-                          onPressed: _saveAbout,
-                        ),
-                      if (_page == _notifyPage) ...[
-                        GradientButton(
-                          label: 'Turn on notifications',
-                          icon: Icons.notifications_active_outlined,
-                          loading: _busy,
-                          onPressed: () => _finish(notifications: true),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => _finish(notifications: false),
-                          child: Text(
-                            'Not now',
-                            style: theme.textTheme.labelLarge,
+                      Expanded(child: pages),
+                      SizedBox(
+                        width: 280,
+                        child: Center(
+                          child: SingleChildScrollView(
+                            child: Column(
+                              children: [
+                                if (onIntro) skip,
+                                _Dots(count: 5, index: _page),
+                                bottom,
+                              ],
+                            ),
                           ),
                         ),
-                      ],
+                      ),
+                    ],
+                  )
+                : Column(
+                    children: [
+                      SizedBox(
+                        height: 56,
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: onIntro
+                              ? Padding(
+                                  padding: const EdgeInsets.only(
+                                    right: AppSpacing.xs,
+                                  ),
+                                  child: skip,
+                                )
+                              : null,
+                        ),
+                      ),
+                      Expanded(child: pages),
+                      const SizedBox(height: AppSpacing.sm),
+                      _Dots(count: 5, index: _page),
+                      bottom,
                     ],
                   ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -261,10 +285,13 @@ class _IntroPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+    return CenteredBody(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xl,
+        vertical: AppSpacing.sm,
+      ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
           DecoratedBox(
             decoration: BoxDecoration(
@@ -376,10 +403,13 @@ class _NotifyPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+    return CenteredBody(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xl,
+        vertical: AppSpacing.sm,
+      ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
           DecoratedBox(
             decoration: BoxDecoration(

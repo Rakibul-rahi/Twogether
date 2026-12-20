@@ -54,16 +54,15 @@ class GameCard extends StatelessWidget {
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
+                // The minutes go under a title that needs the whole line.
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.xs,
                   children: [
-                    Expanded(
-                      child: Text(
-                        info.kind.title,
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ),
+                    Text(info.kind.title, style: theme.textTheme.titleMedium),
                     Text(
                       '~${info.minutes} min',
                       style: theme.textTheme.labelMedium?.copyWith(

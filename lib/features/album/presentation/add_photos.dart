@@ -6,19 +6,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
-import '../../../core/theme/app_theme.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/album_providers.dart';
+import '../../../core/widgets/adaptive.dart';
 
 /// Camera or gallery (several at once) → upload each to [albumId]. Photos are downscaled on the
 /// device first. Shows progress as "Adding 2 of 5…"; one failing photo doesn't stop the others.
 Future<void> addPhotosToAlbum(BuildContext context, WidgetRef ref, String albumId) async {
   final source = await showModalBottomSheet<ImageSource>(
     context: context,
-    builder: (sheet) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+    builder: (sheet) => SheetList(children: [
           ListTile(
             leading: const Icon(Icons.photo_camera_rounded),
             title: const Text('Take a photo'),
@@ -31,8 +28,6 @@ Future<void> addPhotosToAlbum(BuildContext context, WidgetRef ref, String albumI
             onTap: () => Navigator.pop(sheet, ImageSource.gallery),
           ),
         ]),
-      ),
-    ),
   );
   if (source == null) return;
 

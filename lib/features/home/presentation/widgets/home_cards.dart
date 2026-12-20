@@ -112,16 +112,18 @@ class HomeQuestionCard extends ConsumerWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(text, style: theme.textTheme.titleLarge),
           const SizedBox(height: AppSpacing.xs),
-          Row(
+          // The button goes under a status that needs the whole line.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.xs,
             children: [
-              Expanded(
-                child: Text(
-                  status,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: state == HomeQuestionState.partnerAnswered
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.onSurfaceVariant,
-                  ),
+              Text(
+                status,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: state == HomeQuestionState.partnerAnswered
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.onSurfaceVariant,
                 ),
               ),
               TextButton(

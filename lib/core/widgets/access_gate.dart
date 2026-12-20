@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/router.dart';
 import '../../features/profile/application/profile_providers.dart';
+import 'adaptive.dart';
 
 /// How far the visitor has come: browsing as a guest, signed in, or signed in and paired.
 enum Access { guest, signedIn, paired }
@@ -40,9 +41,7 @@ class LockedFeature extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(32),
+    return CenteredBody(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -55,7 +54,6 @@ class LockedFeature extends ConsumerWidget {
             const AccessActions(),
           ],
         ),
-      ),
     );
   }
 }
