@@ -20,6 +20,9 @@
 - `lib/firebase_options_dev.dart`: **placeholder** that throws until step 2 below overwrites it. A dev build shows "Firebase is not configured" until then.
 - `.firebaserc`: alias `prod` only (no dev alias until the dev project exists).
 
+## Account deletion deployed to dev, 2026-12-21 (PO approved)
+From commit `dfbed75` on `feature/account-deletion` (stacked on `feature/login-security`, so it also carries the email-verification check of `/couple/reconnect`): dev Worker `d62460bb-d973-42e3-9a83-bbefd231c7ec` (was `83d24139`). Adds `POST /account/delete`, the `identitytoolkit` OAuth scope for every token exchange, and invite deletion in the couple purge. No rules or index change. No other branch has Worker changes this one lacks (checked by diff), so nothing deployed earlier was rolled back. Verified: 131 Worker tests and typecheck before deploying; the dry run targeted `couple-dev-j9ul6`; afterwards `/account/delete` answers 401 without a token or with a forged one and 405 to GET, and the six secrets are unchanged. Not verified: a real deletion (needs a signed-in dev account on a phone), that the service account may delete Auth users, and the partner push. Prod untouched.
+
 ## Calls: Cloudflare TURN on dev, 2026-12-18 (PO)
 The PO added a card to Cloudflare, created a TURN key and set `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`, `CF_ACCOUNT_ID`, `CF_ANALYTICS_API_TOKEN` on the dev Worker; the three `TURN_STATIC_*` secrets were deleted (they took precedence over Cloudflare). Secrets only, no deploy. Verified: `wrangler secret list --env dev` shows the four Cloudflare secrets; the endpoint answers 401 without a token; the PO reports a call between two different networks connected. Not verified: that the call was relayed (relay-only switch), and the analytics usage query. Prod untouched: it needs its own TURN key and secrets.
 
