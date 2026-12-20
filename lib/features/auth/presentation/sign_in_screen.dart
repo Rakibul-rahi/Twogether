@@ -34,6 +34,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   bool _busy = false;
   bool _showPassword = false;
 
+  /// After the first try the messages follow what is typed, so a corrected field stops complaining.
+  bool _tried = false;
+
   @override
   void dispose() {
     _name.dispose();
@@ -43,8 +46,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_form.currentState!.validate()) return;
-    FocusScope.of(context).unfocus();
+    FocusScope.of(context).unfocus(); // first, so the keyboard never hides what is wrong
+    if (!_form.currentState!.validate()) return setState(() => _tried = true);
     setState(() {
       _busy = true;
       _showPassword = false;
@@ -113,6 +116,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
               constraints: const BoxConstraints(maxWidth: AppSpacing.maxContentWidth),
               child: Form(
               key: _form,
+              autovalidateMode: _tried ? AutovalidateMode.always : AutovalidateMode.disabled,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -127,6 +131,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                       maxLength: 60, // matches firestore.rules
                       buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
                       textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
                       validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your name' : null,
                     ),
                     const SizedBox(height: 12),
@@ -135,6 +140,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     controller: _email,
                     decoration: const InputDecoration(labelText: 'Email'),
                     keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
                     autofillHints: const [AutofillHints.email],
                     validator: (v) => (v ?? '').contains('@') ? null : 'Enter a valid email',
                   ),
@@ -151,6 +157,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                       ),
                     ),
                     obscureText: !_showPassword,
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => _submit(),
                     // Keeps the keyboard from learning the password while it is shown.
                     autocorrect: false,
                     enableSuggestions: false,
