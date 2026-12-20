@@ -165,6 +165,7 @@ class _PartnerHero extends ConsumerWidget {
         : _ago(now.difference(partner.moodUpdatedAt!));
     final muted = theme.colorScheme.onSurfaceVariant;
     final stacked = isBigText(context);
+    final hasPhoto = partner.photoUrl?.isNotEmpty ?? false;
 
     return PremiumCard(
       hero: true,
@@ -183,7 +184,7 @@ class _PartnerHero extends ConsumerWidget {
               MoodAvatar(
                 name: partner.displayName,
                 imageUrl: partner.photoUrl,
-                size: 68,
+                size: hasPhoto ? 84 : 68, // a face deserves more room than an initial
                 mood: mood,
                 showGlow: true,
                 breathing: mood != null,

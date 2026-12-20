@@ -16,6 +16,7 @@ import '../../mood/application/mood_providers.dart';
 import '../../mood/presentation/mood_picker.dart';
 import '../../pairing/application/pending_invite.dart';
 import '../../profile/application/profile_providers.dart';
+import '../../profile/presentation/profile_photo.dart';
 import '../../../core/widgets/screen_body.dart';
 import 'app_lock_gate.dart';
 
@@ -38,6 +39,7 @@ class SettingsScreen extends ConsumerWidget {
         contentPadding: EdgeInsets.zero,
         child: ScreenBody(
         children: [
+          const ProfilePhotoEditor(),
           ListTile(
             leading: const Icon(Icons.person_outline),
             title: const Text('Name'),

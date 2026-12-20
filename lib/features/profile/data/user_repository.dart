@@ -1,14 +1,20 @@
+import 'dart:io';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../core/backend/backend_client.dart';
+import '../../../core/backend/cloudinary_upload.dart';
 import '../../../core/firebase/firestore_paths.dart';
 import '../../../core/firebase/timestamp_converter.dart';
 import '../domain/app_user.dart';
 
 class UserRepository {
-  UserRepository(this._db);
+  UserRepository(this._db, this._backend, {this._upload = uploadSigned});
 
   final FirebaseFirestore _db;
+  final BackendClient _backend;
+  final Future<String> Function(Map<String, dynamic> signed, File file) _upload;
 
   DocumentReference<Map<String, dynamic>> _doc(String uid) => _db.doc(FirestorePaths.user(uid));
 
@@ -48,6 +54,43 @@ class UserRepository {
         'mood': moodKey ?? FieldValue.delete(),
         'moodUpdatedAt': moodKey == null ? FieldValue.delete() : FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
+
+  /// Uploads [file] and makes it the user's profile photo, then deletes the one it replaces.
+  /// Every photo gets a new id, so both phones load the new one instead of a cached copy.
+  Future<void> setPhoto(String uid, File file, {String? replacing}) async {
+    final id = _db.collection('users').doc().id;
+    final signed = await _backend.post('/media/sign', {'profilePhotoId': id});
+    final url = await _upload(signed, file);
+    try {
+      await _doc(uid).set({'photoUrl': url}, SetOptions(merge: true));
+    } catch (_) {
+      await _deletePhotoFile(uid, url);
+      rethrow;
+    }
+    await _deletePhotoFile(uid, replacing);
+  }
+
+  Future<void> removePhoto(String uid, String? current) async {
+    await _doc(uid).set({'photoUrl': FieldValue.delete()}, SetOptions(merge: true));
+    await _deletePhotoFile(uid, current);
+  }
+
+  /// Best effort: a leftover file never fails the change the person made.
+  Future<void> _deletePhotoFile(String uid, String? url) async {
+    final id = profilePhotoId(uid, url);
+    if (id == null) return;
+    try {
+      await _backend.post('/media/delete', {'profilePhotoId': id});
+    } catch (e) {
+      debugPrint('Deleting an old profile photo failed: $e');
+    }
+  }
+
+  /// The id of one of [uid]'s uploaded profile photos, from its delivery URL.
+  @visibleForTesting
+  static String? profilePhotoId(String uid, String? url) => url == null
+      ? null
+      : RegExp('/users/${RegExp.escape(uid)}/profile/([A-Za-z0-9]{1,40})(?:[.][A-Za-z0-9]+)?\$').firstMatch(url)?.group(1);
 
   Future<void> updateProfile(String uid, {String? displayName, int? sleepStart, int? sleepEnd}) =>
       _doc(uid).set({

@@ -72,6 +72,43 @@ describe('users', () => {
     await assertFails(updateDoc(doc(db('bob'), 'users/alice'), { mood: 'happy', moodUpdatedAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(db('carol'), 'users/alice'), { mood: 'happy', moodUpdatedAt: serverTimestamp() }));
   });
+  const profilePhoto = (who, id = 'p1', tail = '.jpg') => `https://res.cloudinary.com/demo/image/upload/v1/users/${who}/profile/${id}${tail}`;
+  it('profile photo: owner sets, changes and removes an uploaded photo, and the rest of the profile still saves', async () => {
+    const me = doc(db('alice'), 'users/alice');
+    await assertSucceeds(updateDoc(me, { photoUrl: profilePhoto('alice') }));
+    const seen = await getDoc(doc(db('bob'), 'users/alice'));
+    if (seen.data().photoUrl !== profilePhoto('alice')) throw new Error('partner should see the photo');
+    await assertSucceeds(updateDoc(me, { lastActiveAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(me, { photoUrl: profilePhoto('alice', 'p2', '') }));
+    await assertSucceeds(updateDoc(me, { photoUrl: deleteField() }));
+    await assertSucceeds(updateDoc(doc(db('carol'), 'users/carol'), { photoUrl: profilePhoto('carol') })); // unpaired
+  });
+  it('profile photo: any other address, folder or person is refused', async () => {
+    const me = doc(db('alice'), 'users/alice');
+    const good = profilePhoto('alice');
+    for (const bad of [
+      'https://evil.example/a.jpg',
+      'https://evil.example/?u=' + good,
+      good.replace('https:', 'http:'),
+      good.replace('res.cloudinary.com', 'res.cloudinary.com.evil.example'),
+      good.replace('res.cloudinary.com', 'resxcloudinary.com'),
+      good.replace('/image/upload/', '/image/fetch/'),
+      good.replace('/image/', '/video/'),
+      good + '?track=1',
+      good + '/../x',
+      profilePhoto('bob'),
+      profilePhoto('alice', 'a-b'),
+      profilePhoto('alice', 'x'.repeat(41)),
+      'https://res.cloudinary.com/demo/image/upload/v1/couples/c1/albums/a1/p1.jpg',
+      '',
+      7,
+    ]) {
+      await assertFails(updateDoc(me, { photoUrl: bad }));
+    }
+    await assertFails(updateDoc(doc(db('bob'), 'users/alice'), { photoUrl: good }));
+    await assertFails(setDoc(doc(db('erin'), 'users/erin'), { displayName: 'Erin', photoUrl: 'https://evil.example/a.jpg' }));
+    await assertSucceeds(setDoc(doc(db('erin'), 'users/erin'), { displayName: 'Erin', photoUrl: profilePhoto('erin') }));
+  });
   it("others cannot edit or delete a user", async () => {
     await assertFails(updateDoc(doc(db('bob'), 'users/alice'), { displayName: 'x' }));
     await assertFails(deleteDoc(doc(db('alice'), 'users/alice')));

@@ -7,7 +7,7 @@ Source of truth for paths: `lib/core/firebase/firestore_paths.dart`. Rules: `fir
 | Field | Type | Writer | Notes |
 |---|---|---|---|
 | displayName | string | C | set at sign-up, editable |
-| photoUrl | string? | — | in model, never written |
+| photoUrl | string? | C | Profile photo: Cloudinary `secure_url` of `users/{uid}/profile/{photoId}`, a new id per photo. Partner-readable; absent = show the initial |
 | utcOffsetMinutes | int | C | refreshed by presence heartbeat |
 | sleepStartMinutes / sleepEndMinutes | int? | C | minutes since local midnight |
 | createdAt / lastActiveAt | timestamp | C | server timestamps |

@@ -24,6 +24,7 @@ void main() {
       ..unpaired()
       ..momentShared(type: 'video', hasCaption: true)
       ..tapSent()
+      ..profilePhotoSet()
       ..moodSet()
       ..albumCreated()
       ..albumPhotoAdded()
@@ -61,6 +62,7 @@ void main() {
       ev('unpaired'),
       ev('moment_shared', {'type': 'video', 'has_caption': 1}),
       ev('tap_sent'),
+      ev('profile_photo_set'),
       ev('mood_set'),
       ev('album_created'),
       ev('album_photo_added'),

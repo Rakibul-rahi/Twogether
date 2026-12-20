@@ -17,6 +17,8 @@ import { firstName, notifyUser } from "./push";
  *   POST /media/delete  { coupleId, messageId }          delete the caller's chat photo for that message id
  *   POST /media/sign    { coupleId, albumId, photoId }   same, for an album photo (always an image)
  *   POST /media/delete  { coupleId, albumId, photoId }   delete an album photo's media (either partner)
+ *   POST /media/sign    { profilePhotoId }               sign an upload into the caller's own profile folder (image; no couple needed)
+ *   POST /media/delete  { profilePhotoId }               delete one of the caller's own profile photos
  *   POST /couple/reconnect { code }                   re-open the space of two people who unpaired < 30 days ago
  *   POST /calls/ice-servers { coupleId }              STUN + short-lived TURN credentials for one call
  *   POST /calls/ring    { coupleId, callId }           ring the partner for a call the caller just created
@@ -34,6 +36,10 @@ export default {
 
       // Not about a couple the caller already belongs to, so it comes before the membership check.
       if (route === "/couple/reconnect") return Response.json(await handleReconnect(db, uid, body.code));
+      // A profile photo belongs to the person, not the couple: it can be set before pairing and survives an unpair.
+      if (body.profilePhotoId !== undefined && (route === "/media/sign" || route === "/media/delete")) {
+        return Response.json(await handleProfilePhoto(env, uid, route, body.profilePhotoId));
+      }
 
       const coupleId = str(body.coupleId, "coupleId");
       const couple = await requireMember(db, coupleId, uid);
@@ -294,6 +300,16 @@ async function handleNotify(env: Env, db: Firestore, couple: Doc, uid: string, e
     default:
       throw new HttpError(400, "Unknown event");
   }
+}
+
+/** Signs or deletes a profile photo. The path is built from the caller's own uid, so nobody can touch anyone else's. */
+async function handleProfilePhoto(env: Env, uid: string, route: string, rawId: unknown): Promise<unknown> {
+  const photoId = str(rawId, "profilePhotoId");
+  if (!/^[A-Za-z0-9]{1,40}$/.test(photoId)) throw new HttpError(400, "Bad profilePhotoId");
+  const path = `users/${uid}/profile/${photoId}`;
+  if (route === "/media/sign") return signUpload(env, path, "image");
+  await destroy(env, path, "image");
+  return { ok: true };
 }
 
 async function handleSign(env: Env, couple: Doc, uid: string, body: Record<string, unknown>) {
