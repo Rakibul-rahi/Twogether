@@ -15,6 +15,7 @@ Future<bool> startGameFlow(
   GameKind kind,
 ) async {
   final nav = PlayNav.of(context);
+  if (!nav.mayOpen()) return false;
   String? id;
   final ok = await guarded(context, () async {
     id = await ref.read(gameActionsProvider).start(kind);

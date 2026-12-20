@@ -102,6 +102,7 @@ class _GameState extends ConsumerState<_Game> {
 
   Future<void> _again(GameKind kind) async {
     final nav = PlayNav.of(context);
+    if (!nav.mayOpen()) return;
     String? id;
     final ok = await guarded(context, () async {
       id = await ref.read(gameActionsProvider).start(kind);

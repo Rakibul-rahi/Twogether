@@ -8,10 +8,21 @@ import '../../play/presentation/play_nav.dart';
 /// Together Mode inside a call: the games list and the games themselves, with their own stack of screens so
 /// the call stays where it is.
 class CallGamesPanel extends StatefulWidget {
-  const CallGamesPanel({super.key, this.initialGameId});
+  const CallGamesPanel({
+    super.key,
+    this.initialGameId,
+    this.mayOpen,
+    this.onPageChanged,
+  });
 
   /// Opened on top of the games list straight away (an invite, a date night).
   final String? initialGameId;
+
+  /// Asked before a game is opened or started from the games (see [PlayNav.mayOpen]).
+  final bool Function(String? id)? mayOpen;
+
+  /// The game on screen changed (or the games list came back).
+  final VoidCallback? onPageChanged;
 
   @override
   State<CallGamesPanel> createState() => CallGamesPanelState();
@@ -19,7 +30,7 @@ class CallGamesPanel extends StatefulWidget {
 
 class CallGamesPanelState extends State<CallGamesPanel> {
   final _navigator = GlobalKey<NavigatorState>();
-  final _pages = _PageStack();
+  late final _pages = _PageStack(() => widget.onPageChanged?.call());
   late final PlayNav _nav = _PanelPlayNav(this);
 
   /// The game on screen, or null on the games list.
@@ -32,6 +43,14 @@ class CallGamesPanelState extends State<CallGamesPanel> {
 
   void open(String id) {
     if (currentGameId != id) _navigator.currentState?.push(_route(id));
+  }
+
+  /// Shows game [id] straight on the games list, in place of whatever game was open.
+  void show(String id) {
+    if (currentGameId == id) return;
+    _navigator.currentState
+      ?..popUntil((r) => r.isFirst)
+      ..push(_route(id));
   }
 
   /// One screen back; false when already on the games list.
@@ -70,9 +89,17 @@ class _PanelPlayNav extends PlayNav {
   @override
   bool get inCall => true;
   @override
-  void open(String id) => _panel.open(id);
+  bool mayOpen([String? id]) => _panel.widget.mayOpen?.call(id) ?? true;
   @override
-  void replace(String id) => _navigator?.pushReplacement(_panel._route(id));
+  void open(String id) {
+    if (mayOpen(id)) _panel.open(id);
+  }
+
+  @override
+  void replace(String id) {
+    if (mayOpen(id)) _navigator?.pushReplacement(_panel._route(id));
+  }
+
   @override
   void backToDate(String dateId) {
     _navigator?.popUntil((r) => r.settings.name == dateId || r.isFirst);
@@ -85,26 +112,36 @@ class _PanelPlayNav extends PlayNav {
 
 /// Which screens are open, by game id (the games list has none). Sheets and dialogs don't count.
 class _PageStack extends NavigatorObserver {
+  _PageStack(this._changed);
+
+  final VoidCallback _changed;
   final _routes = <Route<dynamic>>[];
 
   String? get top => _routes.lastOrNull?.settings.name;
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (route is PageRoute) _routes.add(route);
+    if (route is! PageRoute) return;
+    _routes.add(route);
+    _changed();
   }
 
   @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      _routes.remove(route);
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (_routes.remove(route)) _changed();
+  }
 
   @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      _routes.remove(route);
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (_routes.remove(route)) _changed();
+  }
 
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
     final i = oldRoute == null ? -1 : _routes.indexOf(oldRoute);
-    if (i >= 0 && newRoute != null) _routes[i] = newRoute;
+    if (i >= 0 && newRoute != null) {
+      _routes[i] = newRoute;
+      _changed();
+    }
   }
 }
