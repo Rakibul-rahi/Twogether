@@ -43,6 +43,8 @@ GameSession _game(
   Map<String, String> children = const {},
   String? partOf,
   int step = 0,
+  DateTime? createdAt,
+  bool stamped = true,
 }) => GameSession(
   id: id,
   kind: kind,
@@ -55,7 +57,7 @@ GameSession _game(
   partOf: partOf,
   step: step,
   presence: {'me': _now, 'you': _now},
-  createdAt: _now,
+  createdAt: stamped ? createdAt ?? _now : null,
 );
 
 void main() {
@@ -160,7 +162,7 @@ void main() {
   }
 
   Future<void> connect(WidgetTester tester) async {
-    calls.partnerAccepts('k1');
+    calls.partnerAccepts('k1', answeredAt: _now);
     await frames(tester);
     medias.last.emitLink(MediaLink.connected);
     await frames(tester);
@@ -196,13 +198,13 @@ void main() {
     await frames(tester);
     expect(find.text('Play together'), findsOneWidget);
     expect(find.textContaining('Sam · '), findsOneWidget);
-    games.sessions.add([
-      _game('new1', by: 'me', prompts: const ['w01']),
-    ]);
     // the panel under the call strip is short: bring the list up to the game cards
     await tester.drag(find.byType(PlayHubScreen), const Offset(0, -400));
     await frames(tester);
     await tester.tap(find.text('Would You Rather').first);
+    games.sessions.add([
+      _game('new1', by: 'me', prompts: const ['w01']),
+    ]);
     await frames(tester);
     expect(games.events, ['create wyr 10']);
     expectCallOn();
@@ -242,10 +244,12 @@ void main() {
     'the partner starts a game: Join opens the same one in the call',
     (tester) async {
       await pumpApp(tester);
-      games.sessions.add([_game('old')]); // was already waiting before the call
+      final before = _now.subtract(const Duration(hours: 1));
+      // was already waiting before the call
+      games.sessions.add([_game('old', createdAt: before)]);
       await callNow(tester);
       expect(find.textContaining('wants to play'), findsNothing);
-      games.sessions.add([_game('g1'), _game('old')]);
+      games.sessions.add([_game('g1'), _game('old', createdAt: before)]);
       await frames(tester);
       expect(find.text('Sam wants to play Would You Rather'), findsOneWidget);
       await tester.tap(find.text('Join'));
@@ -261,7 +265,7 @@ void main() {
   );
 
   testWidgets(
-    'an invite can be waved away, and reaches me inside another game',
+    'the bar can be waved away; Play still goes straight to the game being played',
     (tester) async {
       await pumpApp(tester);
       await callNow(tester);
@@ -272,25 +276,199 @@ void main() {
       expect(find.textContaining('wants to play'), findsNothing);
       await tester.tap(find.byTooltip('Play'));
       await frames(tester);
-      games.sessions.add([
-        _game('g2', kind: GameKind.likely, prompts: const ['l01']),
-        _game('g1'),
-      ]);
-      await frames(tester);
-      expect(
-        find.text('Sam wants to play Who Is More Likely To'),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Join'));
-      await frames(tester);
       expect(
         tester.widget<GameScreen>(find.byType(GameScreen)).sessionId,
-        'g2',
+        'g1',
       );
       expectCallOn();
       await close(tester);
     },
   );
+
+  testWidgets(
+    'my partner starts a game while I look at the list: I am taken to it',
+    (tester) async {
+      await pumpApp(tester);
+      await callNow(tester);
+      await tester.tap(find.byTooltip('Play'));
+      await frames(tester);
+      expect(find.text('Play together'), findsOneWidget);
+      games.sessions.add([
+        _game('g1', kind: GameKind.trivia, prompts: const ['t01']),
+      ]);
+      await frames(tester);
+      expect(
+        tester.widget<GameScreen>(find.byType(GameScreen)).sessionId,
+        'g1',
+      );
+      expect(find.textContaining('wants to play'), findsNothing);
+      expectCallOn();
+      await close(tester);
+    },
+  );
+
+  testWidgets(
+    'one game at a time: while one is on, another can\'t be started or opened',
+    (tester) async {
+      await pumpApp(tester);
+      final before = _now.subtract(const Duration(hours: 1));
+      games.sessions.add([
+        _game(
+          'old',
+          kind: GameKind.sentence,
+          prompts: const ['s01'],
+          createdAt: before,
+        ),
+      ]);
+      await callNow(tester);
+      games.sessions.add([
+        _game('g1', kind: GameKind.likely, prompts: const ['l01']),
+        _game(
+          'old',
+          kind: GameKind.sentence,
+          prompts: const ['s01'],
+          createdAt: before,
+        ),
+      ]);
+      await frames(tester);
+      await tester.tap(find.text('Join'));
+      await frames(tester);
+      // Back to the list, and try to start Trivia: refused, nothing created.
+      await tester.binding.handlePopRoute();
+      await frames(tester);
+      expect(find.text('Play together'), findsOneWidget);
+      await tester.drag(find.byType(PlayHubScreen), const Offset(0, -400));
+      await frames(tester);
+      await tester.tap(find.text('Would You Rather').first);
+      await frames(tester);
+      expect(games.events, isEmpty);
+      expect(
+        find.textContaining("You're playing Who Is More Likely To"),
+        findsWidgets,
+      );
+      // An older game can't be opened either, also not from outside the games (a notification).
+      container.read(gameOpenerProvider)('old', () => fail('in the call'));
+      await frames(tester);
+      expect(
+        tester.widget<GameScreen>(find.byType(GameScreen)).sessionId,
+        'g1',
+      );
+
+      // Once it is ended, any game may be started again.
+      games.sessions.add([
+        _game(
+          'g1',
+          kind: GameKind.likely,
+          prompts: const ['l01'],
+        ).copyWith(status: GameStatus.ended),
+        _game(
+          'old',
+          kind: GameKind.sentence,
+          prompts: const ['s01'],
+          createdAt: before,
+        ),
+      ]);
+      await frames(tester);
+      expect(container.read(callGamesProvider).game, isNull);
+      container.read(gameOpenerProvider)('old', () => fail('in the call'));
+      await frames(tester);
+      expect(
+        tester.widget<GameScreen>(find.byType(GameScreen)).sessionId,
+        'old',
+      );
+      expectCallOn();
+      await close(tester);
+    },
+  );
+
+  testWidgets(
+    'we both start a game at the same moment: mine is withdrawn and we both play theirs',
+    (tester) async {
+      await pumpApp(tester);
+      await callNow(tester);
+      await tester.tap(find.byTooltip('Play'));
+      await frames(tester);
+      final later = _now.add(const Duration(seconds: 1));
+      games.sessions.add([
+        _game(
+          'mine',
+          by: 'me',
+          kind: GameKind.trivia,
+          prompts: const ['t01'],
+          createdAt: later,
+        ),
+        _game('theirs', kind: GameKind.likely, prompts: const ['l01']),
+      ]);
+      container.read(gameOpenerProvider)('mine', () {});
+      await frames(tester);
+      expect(games.events, ['cancel mine']);
+      expect(
+        tester.widget<GameScreen>(find.byType(GameScreen)).sessionId,
+        'theirs',
+      );
+      expectCallOn();
+      await close(tester);
+    },
+  );
+
+  group('callGamesAmong', () {
+    final answered = _now;
+    List<String> ids(List<GameSession> all) => [
+      for (final g in callGamesAmong(
+        all,
+        uid: 'me',
+        answeredAt: answered,
+        now: _now,
+      ))
+        g.id,
+    ];
+
+    test(
+      'only games started during the call that are not over, oldest first',
+      () {
+        final s = Duration(seconds: 1);
+        expect(
+          ids([
+            _game('c', createdAt: _now.add(s * 3)),
+            _game('pending', stamped: false),
+            _game('a', createdAt: _now.add(s)),
+            _game('before', createdAt: _now.subtract(s)),
+            _game('done', progress: const {'me': 3, 'you': 3}),
+            _game('ended').copyWith(status: GameStatus.ended),
+            _game('date step', partOf: 'd1'),
+            _game(
+              'b',
+              by: 'me',
+              progress: const {'me': 3},
+              createdAt: _now.add(s),
+            ),
+          ]),
+          ['a', 'b', 'c', 'pending'],
+        );
+      },
+    );
+
+    test('both phones agree: the same order whoever looks', () {
+      final games = [
+        _game('x', createdAt: _now.add(const Duration(seconds: 2))),
+        _game('y', by: 'me'),
+      ];
+      final mine = callGamesAmong(
+        games,
+        uid: 'me',
+        answeredAt: answered,
+        now: _now,
+      );
+      final theirs = callGamesAmong(
+        games,
+        uid: 'you',
+        answeredAt: answered,
+        now: _now,
+      );
+      expect([for (final g in mine) g.id], ['y', 'x']);
+      expect([for (final g in theirs) g.id], ['y', 'x']);
+    });
+  });
 
   testWidgets(
     'the system back button steps back through the games, never out of the call',

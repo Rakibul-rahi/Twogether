@@ -16,6 +16,11 @@ abstract class PlayNav {
   /// The screens are shown inside a call (so there is no call to start from here).
   bool get inCall;
 
+  /// Whether game [id] may be opened here, or a new game started when [id] is null. Always, except during a
+  /// call: there we play one game at a time, so while one is on only that game (and its date night) may, and
+  /// the call screen says why when it refuses.
+  bool mayOpen([String? id]) => true;
+
   /// Opens a game (or a date night) on top of this screen.
   void open(String id);
 

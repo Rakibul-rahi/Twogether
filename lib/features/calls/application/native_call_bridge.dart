@@ -14,6 +14,9 @@ final nativeCallUiProvider = Provider<NativeCallUi>(
   (ref) => CallkitNativeCallUi(),
 );
 
+/// How long after the call connects its audio route is asked for once more (the system may reset it then).
+const nativeRouteRetry = Duration(seconds: 1);
+
 /// How long after I take a call off the phone's call UI an "ended" event for it is just the echo of that.
 const nativeEndEchoWindow = Duration(seconds: 3);
 
@@ -134,6 +137,33 @@ final callNativeBridgeProvider = Provider<void>((ref) {
         break;
     }
   });
+
+  // Where the call is heard: asked of the phone's call once the media is up, again a moment later (the system
+  // may reset the route when the call turns active), and whenever the speaker button is tapped.
+  Timer? routeAgain;
+  ref.onDispose(() => routeAgain?.cancel());
+  ref.listen(
+    callControllerProvider.select(
+      (s) => (
+        s.callId,
+        s.speakerOn,
+        s.phase == CallPhase.connected || s.phase == CallPhase.reconnecting,
+      ),
+    ),
+    (prev, next) {
+      final (callId, speaker, live) = next;
+      if (callId == null || !live) return;
+      unawaited(ui.routeAudio(callId, speaker: speaker));
+      if (prev?.$1 == callId && prev?.$3 == true) return;
+      routeAgain?.cancel();
+      routeAgain = Timer(nativeRouteRetry, () {
+        final s = ref.read(callControllerProvider);
+        if (s.callId == callId && s.isActive) {
+          unawaited(ui.routeAudio(callId, speaker: s.speakerOn));
+        }
+      });
+    },
+  );
 });
 
 String _partnerName(Ref ref) =>

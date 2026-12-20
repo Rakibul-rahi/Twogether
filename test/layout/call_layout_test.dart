@@ -137,7 +137,7 @@ class _Call {
 
   Future<void> connect(WidgetTester t, String type) async {
     await start(t, type);
-    repo.partnerAccepts('k1');
+    repo.partnerAccepts('k1', answeredAt: _now);
     await frames(t);
     medias.last.emitLink(MediaLink.connected);
     await frames(t);

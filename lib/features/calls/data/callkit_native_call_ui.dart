@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_callkit_incoming/entities/entities.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 
@@ -98,6 +99,21 @@ class CallkitNativeCallUi implements NativeCallUi {
   @override
   Future<void> markConnected(String callId) =>
       _run('connected', () => FlutterCallkitIncoming.setCallConnected(callId));
+
+  /// The plugin's own `setAudioRoute` does nothing on Android, so MainActivity asks its Telecom call directly.
+  static const _audio = MethodChannel('couple/call_audio');
+
+  @override
+  Future<void> routeAudio(String callId, {required bool speaker}) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    await _run(
+      'route audio',
+      () => _audio.invokeMethod<bool>('route', {
+        'callId': callId,
+        'speaker': speaker,
+      }),
+    );
+  }
 
   @override
   Future<void> showMissed({

@@ -73,11 +73,15 @@ class FakeCallRepository implements CallRepository {
     return call;
   }
 
-  void partnerAccepts(String id, {String answer = 'their-answer'}) {
+  void partnerAccepts(
+    String id, {
+    String answer = 'their-answer',
+    DateTime? answeredAt,
+  }) {
     docs[id] = docs[id]!.copyWith(
       status: CallStatus.accepted,
       answer: answer,
-      answeredAt: DateTime.now(),
+      answeredAt: answeredAt ?? DateTime.now(),
     );
     _publish(id);
   }
@@ -392,6 +396,10 @@ class FakeNativeCallUi implements NativeCallUi {
   @override
   Future<void> markConnected(String callId) async =>
       log.add('connected $callId');
+
+  @override
+  Future<void> routeAudio(String callId, {required bool speaker}) async =>
+      log.add('route $callId ${speaker ? 'speaker' : 'phone'}');
 
   @override
   Future<void> showMissed({
