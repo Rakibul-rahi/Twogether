@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/config/app_env.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/animated_gradient_background.dart';
+import '../core/widgets/keyboard_gap.dart';
 import '../features/mood/application/mood_providers.dart';
 import '../features/pairing/application/pending_invite.dart';
 import '../features/settings/presentation/app_lock_gate.dart';
@@ -59,8 +60,10 @@ class _CoupleAppState extends ConsumerState<CoupleApp> {
         // One gradient behind every screen (screens are transparent); it follows the animated theme.
         final app = AnimatedGradientBackground(child: AppLockGate(child: child ?? const SizedBox.shrink()));
         // Make a non-production build unmistakable.
-        return GentleTextScale(
-          child: appEnv.isProd ? app : Banner(message: 'DEV', location: BannerLocation.topEnd, child: app),
+        return KeyboardGapGuard(
+          child: GentleTextScale(
+            child: appEnv.isProd ? app : Banner(message: 'DEV', location: BannerLocation.topEnd, child: app),
+          ),
         );
       },
     );

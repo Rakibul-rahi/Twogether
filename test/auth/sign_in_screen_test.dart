@@ -82,6 +82,24 @@ void main() {
     expect(auth.calls, ['signIn']);
   });
 
+  testWidgets('signing in waits for the keyboard to close, and sends once', (tester) async {
+    final auth = await pump(tester, signUp: false);
+    await tester.enterText(find.byType(TextFormField).at(0), 'me@example.com');
+    await tester.enterText(find.byType(TextFormField).at(1), 'abc123');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.reset);
+    await tester.pump();
+    final button = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Sign in'));
+    button.onPressed!();
+    button.onPressed!();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(auth.calls, isEmpty);
+
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+    expect(auth.calls, ['signIn']);
+  });
+
   testWidgets('an older account with a short password can still sign in', (
     tester,
   ) async {

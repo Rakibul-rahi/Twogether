@@ -10,6 +10,7 @@ import '../../../app/splash_screen.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/keyboard_gap.dart';
 import '../application/auth_providers.dart';
 import '../domain/password_policy.dart';
 import '../../onboarding/application/onboarding_providers.dart';
@@ -32,6 +33,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   final _password = TextEditingController();
   late bool _isSignUp = widget.startWithSignUp;
   bool _busy = false;
+
+  /// Sent, and waiting for the keyboard to close: a second tap must not send again.
+  bool _closing = false;
   bool _showPassword = false;
 
   /// After the first try the messages follow what is typed, so a corrected field stops complaining.
@@ -46,8 +50,13 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   }
 
   Future<void> _submit() async {
+    if (_closing || _busy) return;
     FocusScope.of(context).unfocus(); // first, so the keyboard never hides what is wrong
     if (!_form.currentState!.validate()) return setState(() => _tried = true);
+    _closing = true;
+    await keyboardClosed(context);
+    _closing = false;
+    if (!mounted) return;
     setState(() {
       _busy = true;
       _showPassword = false;
