@@ -17,6 +17,7 @@ import '../../play/domain/game_session.dart';
 import '../application/call_controller.dart';
 import '../application/call_games.dart';
 import '../application/call_media.dart';
+import '../../../core/widgets/adaptive.dart';
 import 'call_format.dart';
 import 'call_games_panel.dart';
 
@@ -195,19 +196,27 @@ class _CallScreenState extends ConsumerState<CallScreen> {
 
   static const _smallSize = Size(110, 160);
 
+  /// On a small phone, or on its side.
+  static const _smallSizeLow = Size(72, 104);
+
   /// Where the top-left of the small window may be: inside the screen, below the status bar and above the
   /// buttons.
-  Rect _smallArea(BuildContext context, Size screen) {
+  Rect _smallArea(
+    BuildContext context,
+    Size screen,
+    Size small, {
+    required bool side,
+  }) {
     final inset = MediaQuery.paddingOf(context);
     const m = AppSpacing.md;
-    const controls = 230.0;
-    final left = m;
-    final right = (screen.width - _smallSize.width - m).clamp(left, 1e9);
-    final top = inset.top + m;
-    final bottom = (screen.height - _smallSize.height - controls).clamp(
-      top,
+    final controls = side ? 120.0 : 230.0;
+    final left = inset.left + m;
+    final right = (screen.width - small.width - inset.right - m).clamp(
+      left,
       1e9,
     );
+    final top = inset.top + m;
+    final bottom = (screen.height - small.height - controls).clamp(top, 1e9);
     return Rect.fromLTRB(left, top, right, bottom);
   }
 
@@ -256,36 +265,61 @@ class _CallScreenState extends ConsumerState<CallScreen> {
           style: const TextStyle(color: Colors.white),
           child: LayoutBuilder(
             builder: (context, screen) {
-              final strip = _stripHeight(
-                screen.biggest,
-                MediaQuery.paddingOf(context),
-                video: showVideo,
-                typing: typing,
-              );
+              final side = isShortLandscape(context);
+              final inset = MediaQuery.paddingOf(context);
+              // While a game is open the call keeps the top of the screen, or the left on a phone on its side.
+              final callArea = side
+                  ? Rect.fromLTWH(
+                      0,
+                      0,
+                      inset.left + _CallStrip.sideWidth,
+                      screen.maxHeight,
+                    )
+                  : Rect.fromLTWH(
+                      0,
+                      0,
+                      screen.maxWidth,
+                      _stripHeight(
+                        screen.biggest,
+                        inset,
+                        video: showVideo,
+                        typing: typing,
+                      ),
+                    );
+              final smallSize = side || screen.maxWidth < 400
+                  ? _smallSizeLow
+                  : _smallSize;
+              final smallVideo = showVideo && s.cameraOn;
               return Stack(
                 fit: StackFit.expand,
                 children: [
                   if (showVideo)
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      bottom: _gamesOpen ? screen.maxHeight - strip : 0,
+                    Positioned.fromRect(
+                      rect: _gamesOpen
+                          ? callArea
+                          : Offset.zero & screen.biggest,
                       child: swapped
                           ? _localVideo(media, s)
                           : _RemoteVideo(key: _remoteKey, media: media),
                     ),
                   if (!_gamesOpen)
                     SafeArea(
-                      child: Column(
+                      child: _FillOrScroll(
                         children: [
-                          const SizedBox(height: AppSpacing.xl),
+                          SizedBox(
+                            height: side ? AppSpacing.sm : AppSpacing.xl,
+                          ),
                           _Header(
                             name: name,
                             photoUrl: partner?.photoUrl,
                             status: callStatusText(s, elapsed: elapsed),
                             compact:
                                 showVideo && s.phase == CallPhase.connected,
+                            side: side,
+                            // My own picture is at the top right.
+                            clearRight: smallVideo
+                                ? smallSize.width + AppSpacing.md
+                                : 0,
                             ringing:
                                 s.phase == CallPhase.outgoing ||
                                 s.phase == CallPhase.incoming,
@@ -293,11 +327,13 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                           const Spacer(),
                           if (invite != null)
                             Padding(
-                              padding: const EdgeInsets.fromLTRB(
+                              padding: EdgeInsets.fromLTRB(
                                 AppSpacing.lg,
-                                0,
-                                AppSpacing.lg,
-                                AppSpacing.md,
+                                AppSpacing.sm,
+                                // On its side my own picture reaches down to here.
+                                AppSpacing.lg +
+                                    (side && smallVideo ? smallSize.width : 0),
+                                side ? 0 : AppSpacing.md,
                               ),
                               child: _GameInvite(
                                 text:
@@ -307,13 +343,14 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                               ),
                             ),
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              AppSpacing.lg,
-                              0,
-                              AppSpacing.lg,
-                              AppSpacing.xl,
+                            padding: EdgeInsets.fromLTRB(
+                              AppSpacing.md,
+                              AppSpacing.sm,
+                              AppSpacing.md,
+                              side ? AppSpacing.sm : AppSpacing.xl,
                             ),
                             child: _Controls(
+                              oneRow: side,
                               session: s,
                               controller: controller,
                               onClose: _leave,
@@ -323,11 +360,16 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                         ],
                       ),
                     ),
-                  if (showVideo && s.cameraOn && !_gamesOpen)
+                  if (smallVideo && !_gamesOpen)
                     Positioned.fill(
                       child: LayoutBuilder(
                         builder: (context, box) {
-                          final area = _smallArea(context, box.biggest);
+                          final area = _smallArea(
+                            context,
+                            box.biggest,
+                            smallSize,
+                            side: side,
+                          );
                           final at = _clampTo(
                             _smallAt ?? Offset(area.right, area.top),
                             area,
@@ -354,7 +396,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                                     // Settle against the nearer side, so it never hides in the middle.
                                     onPanEnd: (_) => setState(
                                       () => _smallAt = Offset(
-                                        at.dx + _smallSize.width / 2 <
+                                        at.dx + smallSize.width / 2 <
                                                 box.maxWidth / 2
                                             ? area.left
                                             : area.right,
@@ -366,7 +408,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                                         AppRadius.input,
                                       ),
                                       child: SizedBox.fromSize(
-                                        size: _smallSize,
+                                        size: smallSize,
                                         child: ColoredBox(
                                           color: Colors.black38,
                                           child: swapped
@@ -387,11 +429,8 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                       ),
                     ),
                   if (_gamesOpen)
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: strip,
+                    Positioned.fromRect(
+                      rect: callArea,
                       child: _CallStrip(
                         name: name,
                         status: callStatusText(s, elapsed: elapsed),
@@ -399,18 +438,28 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                         controller: controller,
                         onShowVideo: s.isActive ? _closeGames : null,
                         onClose: _leave,
-                        compact: typing,
+                        compact: typing && !side,
+                        tall: side,
                         preview: showVideo && s.cameraOn
                             ? _localVideo(media, s)
                             : null,
                       ),
                     ),
                   if (_gamesMade)
-                    Positioned(
-                      top: strip,
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
+                    Positioned.fromRect(
+                      rect: side
+                          ? Rect.fromLTRB(
+                              callArea.right,
+                              0,
+                              screen.maxWidth,
+                              screen.maxHeight,
+                            )
+                          : Rect.fromLTRB(
+                              0,
+                              callArea.bottom,
+                              screen.maxWidth,
+                              screen.maxHeight,
+                            ),
                       child: Offstage(
                         offstage: !_gamesOpen,
                         child: Column(
@@ -427,7 +476,8 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                               // The call has the status bar; the game starts right under the video.
                               child: MediaQuery.removePadding(
                                 context: context,
-                                removeTop: true,
+                                removeTop: !side,
+                                removeLeft: side,
                                 child: CallGamesPanel(
                                   key: _games,
                                   initialGameId: _firstGame,
@@ -507,10 +557,17 @@ class _CallStrip extends StatelessWidget {
     required this.onClose,
     required this.preview,
     this.compact = false,
+    this.tall = false,
   });
 
   static const minHeight = 108.0;
-  static const compactHeight = 44.0;
+  static const compactHeight = 48.0;
+
+  /// Its width at the side of the games, on a phone on its side.
+  static const sideWidth = 224.0;
+
+  /// At the side of the games: name at the top, my picture, the buttons at the bottom.
+  final bool tall;
 
   /// Only the line with the name and the End button (the keyboard is up).
   final bool compact;
@@ -578,6 +635,70 @@ class _CallStrip extends StatelessWidget {
         ),
       );
     }
+    final title = Text(
+      '$name · $status',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        color: Colors.white,
+        fontWeight: FontWeight.w600,
+        shadows: shadows,
+      ),
+    );
+    final buttons = Row(
+      children: [
+        if (s.isActive) ...[
+          button(
+            s.micOn ? Icons.mic_rounded : Icons.mic_off_rounded,
+            s.micOn ? 'Mute' : 'Unmute',
+            controller.toggleMic,
+            selected: !s.micOn,
+          ),
+          if (s.isVideo)
+            button(
+              s.cameraOn ? Icons.videocam_rounded : Icons.videocam_off_rounded,
+              s.cameraOn ? 'Camera off' : 'Camera on',
+              controller.toggleCamera,
+              selected: !s.cameraOn,
+            ),
+          button(Icons.open_in_full_rounded, 'Back to the call', onShowVideo),
+          button(
+            Icons.call_end_rounded,
+            'End',
+            controller.hangUp,
+            color: AppColors.error,
+          ),
+        ] else
+          button(Icons.close_rounded, 'Close', onClose),
+      ],
+    );
+    final small = preview == null
+        ? null
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.input),
+            child: SizedBox(
+              width: 72,
+              height: 104,
+              child: ColoredBox(color: Colors.black38, child: preview),
+            ),
+          );
+    if (tall) {
+      return SafeArea(
+        right: false,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xs),
+          child: _FillOrScroll(
+            children: [
+              title,
+              const SizedBox(height: AppSpacing.xs),
+              ?small,
+              const Spacer(),
+              buttons,
+            ],
+          ),
+        ),
+      );
+    }
     return SafeArea(
       bottom: false,
       child: Padding(
@@ -589,62 +710,10 @@ class _CallStrip extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '$name · $status',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                      shadows: shadows,
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      if (s.isActive) ...[
-                        button(
-                          s.micOn ? Icons.mic_rounded : Icons.mic_off_rounded,
-                          s.micOn ? 'Mute' : 'Unmute',
-                          controller.toggleMic,
-                          selected: !s.micOn,
-                        ),
-                        if (s.isVideo)
-                          button(
-                            s.cameraOn
-                                ? Icons.videocam_rounded
-                                : Icons.videocam_off_rounded,
-                            s.cameraOn ? 'Camera off' : 'Camera on',
-                            controller.toggleCamera,
-                            selected: !s.cameraOn,
-                          ),
-                        button(
-                          Icons.open_in_full_rounded,
-                          'Back to the call',
-                          onShowVideo,
-                        ),
-                        button(
-                          Icons.call_end_rounded,
-                          'End',
-                          controller.hangUp,
-                          color: AppColors.error,
-                        ),
-                      ] else
-                        button(Icons.close_rounded, 'Close', onClose),
-                    ],
-                  ),
-                ],
+                children: [title, buttons],
               ),
             ),
-            if (preview != null)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.input),
-                child: SizedBox(
-                  width: 72,
-                  height: 104,
-                  child: ColoredBox(color: Colors.black38, child: preview),
-                ),
-              ),
+            ?small,
           ],
         ),
       ),
@@ -659,7 +728,15 @@ class _Header extends StatelessWidget {
     required this.compact,
     required this.ringing,
     this.photoUrl,
+    this.side = false,
+    this.clearRight = 0,
   });
+
+  /// On a phone on its side: the photo beside the name, not above it.
+  final bool side;
+
+  /// Room kept free at the right.
+  final double clearRight;
 
   final String name;
   final String? photoUrl;
@@ -671,44 +748,98 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final shadow = [const Shadow(blurRadius: 8, color: Colors.black54)];
+    final left = side || compact;
+    final avatar = compact
+        ? null
+        : SoftAvatar(
+            name: name,
+            imageUrl: photoUrl,
+            size: side ? 72 : 120,
+            breathing: ringing,
+            glowColor: AppColors.brandHeart,
+          );
+    final texts = Column(
+      crossAxisAlignment: left
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      children: [
+        Text(
+          name,
+          textAlign: left ? null : TextAlign.center,
+          style:
+              (compact
+                      ? theme.textTheme.titleMedium
+                      : theme.textTheme.headlineMedium)
+                  ?.copyWith(color: Colors.white, shadows: shadow),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          status,
+          textAlign: left ? null : TextAlign.center,
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color: Colors.white70,
+            shadows: shadow,
+          ),
+        ),
+      ],
+    );
     return Semantics(
       liveRegion: true,
-      child: Column(
-        children: [
-          if (!compact) ...[
-            SoftAvatar(
-              name: name,
-              imageUrl: photoUrl,
-              size: 120,
-              breathing: ringing,
-              glowColor: AppColors.brandHeart,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-          ],
-          Text(
-            name,
-            style:
-                (compact
-                        ? theme.textTheme.titleMedium
-                        : theme.textTheme.headlineMedium)
-                    ?.copyWith(color: Colors.white, shadows: shadow),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-            child: Text(
-              status,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: Colors.white70,
-                shadows: shadow,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          0,
+          left ? AppSpacing.lg + clearRight : AppSpacing.lg,
+          0,
+        ),
+        child: side
+            ? Row(
+                children: [
+                  if (avatar != null) ...[
+                    avatar,
+                    const SizedBox(width: AppSpacing.md),
+                  ],
+                  Expanded(child: texts),
+                ],
+              )
+            : SizedBox(
+                width: double.infinity,
+                child: Column(
+                  crossAxisAlignment: left
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.center,
+                  children: [
+                    if (avatar != null) ...[
+                      avatar,
+                      const SizedBox(height: AppSpacing.lg),
+                    ],
+                    texts,
+                  ],
+                ),
               ),
-            ),
-          ),
-        ],
       ),
     );
   }
+}
+
+/// A column that fills the height there is (so a [Spacer] works) and scrolls when that isn't enough.
+class _FillOrScroll extends StatelessWidget {
+  const _FillOrScroll({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => CustomScrollView(
+    slivers: [
+      SliverFillRemaining(
+        hasScrollBody: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: children,
+        ),
+      ),
+    ],
+  );
 }
 
 class _Controls extends StatelessWidget {
@@ -717,11 +848,15 @@ class _Controls extends StatelessWidget {
     required this.controller,
     required this.onClose,
     this.onPlay,
+    this.oneRow = false,
   });
 
   final CallSession session;
   final CallController controller;
   final VoidCallback onClose;
+
+  /// Everything in a single row (a phone on its side), instead of End under the others.
+  final bool oneRow;
 
   /// Opens the games; null until we're connected.
   final VoidCallback? onPlay;
@@ -735,7 +870,12 @@ class _Controls extends StatelessWidget {
       case CallPhase.ended:
         // Errors stay until closed (the message has to be read); a normal end closes itself.
         return callEndedStaysOpen(s)
-            ? FilledButton(onPressed: onClose, child: const Text('Close'))
+            ? Center(
+                child: FilledButton(
+                  onPressed: onClose,
+                  child: const Text('Close'),
+                ),
+              )
             : const SizedBox(height: _RoundButton.size);
       case CallPhase.incoming:
         return Row(
@@ -759,62 +899,75 @@ class _Controls extends StatelessWidget {
           CallPhase.connecting ||
           CallPhase.connected ||
           CallPhase.reconnecting:
+        final tools = [
+          _RoundButton(
+            icon: s.micOn ? Icons.mic_rounded : Icons.mic_off_rounded,
+            label: s.micOn ? 'Mute' : 'Unmute',
+            selected: !s.micOn,
+            onPressed: controller.toggleMic,
+          ),
+          if (s.isVideo)
+            _RoundButton(
+              icon: s.cameraOn
+                  ? Icons.videocam_rounded
+                  : Icons.videocam_off_rounded,
+              label: s.cameraOn ? 'Camera off' : 'Camera on',
+              selected: !s.cameraOn,
+              onPressed: controller.toggleCamera,
+            ),
+          if (s.isVideo)
+            _RoundButton(
+              icon: Icons.cameraswitch_rounded,
+              label: 'Flip',
+              onPressed: s.cameraOn ? controller.switchCamera : null,
+            ),
+          _RoundButton(
+            icon: s.speakerOn ? Icons.volume_up_rounded : Icons.hearing_rounded,
+            label: s.speakerOn ? 'Speaker' : 'Phone',
+            selected: s.speakerOn,
+            onPressed: controller.toggleSpeaker,
+          ),
+        ];
+        final end = [
+          if (onPlay != null)
+            _RoundButton(
+              icon: Icons.sports_esports_rounded,
+              label: 'Play',
+              onPressed: onPlay,
+            ),
+          _RoundButton(
+            icon: Icons.call_end_rounded,
+            label: 'End',
+            color: AppColors.error,
+            onPressed: controller.hangUp,
+          ),
+        ];
+        if (oneRow) {
+          return SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: AppSpacing.md,
+              runSpacing: AppSpacing.xs,
+              children: [...tools, ...end],
+            ),
+          );
+        }
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Wrap(
               alignment: WrapAlignment.center,
-              spacing: AppSpacing.md,
+              spacing: MediaQuery.sizeOf(context).width < 400
+                  ? 0
+                  : AppSpacing.xs,
               runSpacing: AppSpacing.md,
-              children: [
-                _RoundButton(
-                  icon: s.micOn ? Icons.mic_rounded : Icons.mic_off_rounded,
-                  label: s.micOn ? 'Mute' : 'Unmute',
-                  selected: !s.micOn,
-                  onPressed: controller.toggleMic,
-                ),
-                if (s.isVideo)
-                  _RoundButton(
-                    icon: s.cameraOn
-                        ? Icons.videocam_rounded
-                        : Icons.videocam_off_rounded,
-                    label: s.cameraOn ? 'Camera off' : 'Camera on',
-                    selected: !s.cameraOn,
-                    onPressed: controller.toggleCamera,
-                  ),
-                if (s.isVideo)
-                  _RoundButton(
-                    icon: Icons.cameraswitch_rounded,
-                    label: 'Flip',
-                    onPressed: s.cameraOn ? controller.switchCamera : null,
-                  ),
-                _RoundButton(
-                  icon: s.speakerOn
-                      ? Icons.volume_up_rounded
-                      : Icons.hearing_rounded,
-                  label: s.speakerOn ? 'Speaker' : 'Phone',
-                  selected: s.speakerOn,
-                  onPressed: controller.toggleSpeaker,
-                ),
-              ],
+              children: tools,
             ),
             const SizedBox(height: AppSpacing.lg),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                if (onPlay != null)
-                  _RoundButton(
-                    icon: Icons.sports_esports_rounded,
-                    label: 'Play',
-                    onPressed: onPlay,
-                  ),
-                _RoundButton(
-                  icon: Icons.call_end_rounded,
-                  label: 'End',
-                  color: AppColors.error,
-                  onPressed: controller.hangUp,
-                ),
-              ],
+              children: end,
             ),
           ],
         );
@@ -832,6 +985,9 @@ class _RoundButton extends StatelessWidget {
   });
 
   static const size = 64.0;
+
+  /// With its label: four fit next to each other on the smallest phones.
+  static const width = 72.0;
 
   final IconData icon;
   final String label;
@@ -865,9 +1021,15 @@ class _RoundButton extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.xs),
         ExcludeSemantics(
-          child: Text(
-            label,
-            style: const TextStyle(color: Colors.white70, fontSize: 12),
+          child: SizedBox(
+            width: width,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+            ),
           ),
         ),
       ],

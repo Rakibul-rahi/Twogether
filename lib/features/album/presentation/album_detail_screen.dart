@@ -12,6 +12,7 @@ import '../../../core/widgets/pressable.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/album_providers.dart';
 import '../domain/album.dart';
+import '../../../core/widgets/screen_body.dart';
 import 'add_photos.dart';
 import 'albums_screen.dart';
 import 'photo_viewer.dart';
@@ -54,13 +55,14 @@ class AlbumDetailScreen extends ConsumerWidget {
               icon: Icons.add_photo_alternate_outlined,
               title: 'Nothing here yet',
               text: 'Add the first photo. Both of you can add to this album.',
+              bottomSpace: 72,
             );
           }
           return LayoutBuilder(builder: (context, box) {
-            final side = AppSpacing.screenPadding(box.maxWidth);
+            final (left, right) = screenSides(context, box.maxWidth);
             final columns = box.maxWidth >= 900 ? 6 : box.maxWidth >= 600 ? 4 : 3;
             return GridView.builder(
-              padding: EdgeInsets.fromLTRB(side, AppSpacing.xs, side, 120 + MediaQuery.paddingOf(context).bottom),
+              padding: EdgeInsets.fromLTRB(left, AppSpacing.xs, right, 120 + MediaQuery.paddingOf(context).bottom),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: columns, mainAxisSpacing: 6, crossAxisSpacing: 6),
               itemCount: list.length,
               itemBuilder: (context, i) => Pressable(
@@ -89,6 +91,7 @@ class AlbumDetailScreen extends ConsumerWidget {
     final sure = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
+        scrollable: true,
         title: Text('Delete "${album.name}"?'),
         content: const Text('All its photos are removed for both of you. This can\'t be undone.'),
         actions: [

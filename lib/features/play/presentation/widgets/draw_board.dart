@@ -134,8 +134,10 @@ class DrawTools extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: AppSpacing.xxs,
+          runSpacing: AppSpacing.xxs,
           children: [
             for (final c in doodleColors)
               Semantics(

@@ -511,6 +511,7 @@ void main() {
         await tester.pump(
           const Duration(seconds: 2),
         ); // rows that scrolled into view finish fading in
+        await settle(tester);
       },
     );
 

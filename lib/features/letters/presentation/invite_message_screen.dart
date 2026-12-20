@@ -15,6 +15,7 @@ import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/letters_providers.dart';
 import '../domain/letter.dart';
+import '../../../core/widgets/adaptive.dart';
 
 /// Marks the partner's invite message as opened and reads it. Safe to repeat after a failure.
 final _inviteMessageProvider = FutureProvider.autoDispose
@@ -101,11 +102,18 @@ class InviteMessageScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: GradientButton(
-                  label: 'Continue to Home',
-                  onPressed: () => context.go(Routes.home),
+              ContentWidth(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                    vertical: isShortLandscape(context)
+                        ? AppSpacing.xs
+                        : AppSpacing.lg,
+                  ),
+                  child: GradientButton(
+                    label: 'Continue to Home',
+                    onPressed: () => context.go(Routes.home),
+                  ),
                 ),
               ),
             ],

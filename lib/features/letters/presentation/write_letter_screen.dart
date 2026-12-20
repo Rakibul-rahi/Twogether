@@ -10,6 +10,7 @@ import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/letters_providers.dart';
 import '../domain/letter.dart';
+import '../../../core/widgets/screen_body.dart';
 
 const _moodPrompts = [
   'Open when you miss me',
@@ -77,8 +78,8 @@ class _WriteLetterScreenState extends ConsumerState<WriteLetterScreen> {
         title: const Text('New letter'),
         actions: [TextButton(onPressed: _busy ? null : _send, child: const Text('Seal & send'))],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: ScreenBody(
+        padding: const EdgeInsets.symmetric(vertical: 16),
         children: [
           SegmentedButton<UnlockType>(
             segments: const [
@@ -94,7 +95,7 @@ class _WriteLetterScreenState extends ConsumerState<WriteLetterScreen> {
               spacing: 8,
               children: [
                 for (final p in _moodPrompts)
-                  ActionChip(label: Text(p), onPressed: () => setState(() => _title.text = p)),
+                  ActionChip(label: FittedBox(fit: BoxFit.scaleDown, child: Text(p)), onPressed: () => setState(() => _title.text = p)),
               ],
             )
           else

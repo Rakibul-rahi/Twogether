@@ -8,6 +8,7 @@ import '../../calls/application/call_debug.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/access_gate.dart';
 import '../../../core/utils/dates.dart';
+import '../../../core/widgets/adaptive.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../auth/application/auth_providers.dart';
 import '../../couple/application/couple_providers.dart';
@@ -15,6 +16,7 @@ import '../../mood/application/mood_providers.dart';
 import '../../mood/presentation/mood_picker.dart';
 import '../../pairing/application/pending_invite.dart';
 import '../../profile/application/profile_providers.dart';
+import '../../../core/widgets/screen_body.dart';
 import 'app_lock_gate.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -31,7 +33,10 @@ class SettingsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Profile & settings')),
-      body: ListView(
+      // The screen has the side padding already.
+      body: ListTileTheme.merge(
+        contentPadding: EdgeInsets.zero,
+        child: ScreenBody(
         children: [
           ListTile(
             leading: const Icon(Icons.person_outline),
@@ -152,6 +157,7 @@ class SettingsScreen extends ConsumerWidget {
           ),
         ],
       ),
+      ),
     );
   }
 
@@ -159,6 +165,7 @@ class SettingsScreen extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Unpair?'),
         content: const Text(
             'You will both lose access to your shared space right away.\n\n'
@@ -187,6 +194,11 @@ class SettingsScreen extends ConsumerWidget {
     return showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
+        // As in text_prompt.dart: room for the field above the keyboard on a phone on its side.
+        insetPadding: isShortLandscape(context)
+            ? const EdgeInsets.symmetric(horizontal: 40, vertical: 4)
+            : null,
         title: Text(title),
         content: TextField(
           controller: c,

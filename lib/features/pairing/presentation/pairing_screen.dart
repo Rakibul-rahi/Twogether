@@ -12,6 +12,7 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/pending_invite.dart';
 import '../data/pairing_repository.dart';
+import '../../../core/widgets/screen_body.dart';
 
 enum _Mode { create, enter }
 
@@ -121,9 +122,9 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     });
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Connect with your partner')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
+      appBar: AppBar(title: const FittedBox(fit: BoxFit.scaleDown, child: Text('Connect with your partner'))),
+      body: ScreenBody(
+        padding: const EdgeInsets.symmetric(vertical: 20),
         children: [
           SegmentedButton<_Mode>(
             segments: const [

@@ -107,6 +107,12 @@ Would You Rather · Who Is More Likely To · Finish My Sentence · Couple Trivia
 4. [ ] "All games" filters (Quick & funny, On a call, …) show the right games.
 5. [ ] An unpaired account can't start games.
 
+## L. Screen sizes (one phone is enough; a tablet if there is one)
+- [ ] Turn the phone in the middle of a game, a Draw & Guess round and a video call: nothing is lost, nothing overlaps.
+- [ ] Draw & Guess on its side: the paper is beside the tools, and drawing follows the finger.
+- [ ] Games during a video call on its side: the call is at the left, the game at the right.
+- [ ] Largest system text size: every button can still be read and reached.
+
 ## Known gaps
 - iOS has never been built or run.
 - Draw & Guess doesn't pause or replay a round when someone drops out: the clock runs on, and a right guess only counts if the drawer's phone is connected.

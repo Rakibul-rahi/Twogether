@@ -23,6 +23,7 @@ import '../features/quiz/application/quiz_providers.dart';
 import '../features/quiz/presentation/widgets/quiz_invite_banner.dart';
 import '../features/home_widget/home_widget_sync.dart';
 import '../features/profile/application/profile_providers.dart';
+import '../core/widgets/adaptive.dart';
 import 'notification_routing.dart';
 import 'router.dart';
 
@@ -31,6 +32,9 @@ class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.shell});
 
   final StatefulNavigationShell shell;
+
+  /// From this width (tablets, unfolded phones) the tabs are at the side.
+  static const _railFrom = 600.0;
 
   /// Where the Chat tab is in the bar.
   static const _chatIndex = 2;
@@ -152,46 +156,118 @@ class AppShell extends ConsumerWidget {
         ? ChatUnread.none
         : unread;
 
+    void select(int i) {
+      if (i != shell.currentIndex) {
+        ref.read(analyticsProvider).screen(_screenNames[i]);
+      }
+      shell.goBranch(i, initialLocation: i == shell.currentIndex);
+    }
+
+    final destinations = [
+      const NavigationDestination(
+        icon: Icon(Icons.favorite_border),
+        selectedIcon: Icon(Icons.favorite),
+        label: 'Home',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.photo_library_outlined),
+        selectedIcon: Icon(Icons.photo_library),
+        label: 'Moments',
+      ),
+      NavigationDestination(
+        icon: _ChatTabIcon(Icons.chat_bubble_outline, unread: unreadOnTab),
+        selectedIcon: _ChatTabIcon(Icons.chat_bubble, unread: unreadOnTab),
+        label: 'Chat',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.auto_stories_outlined),
+        selectedIcon: Icon(Icons.auto_stories),
+        label: 'Memories',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.people_outline),
+        selectedIcon: Icon(Icons.people),
+        label: 'Together',
+      ),
+    ];
+
+    final width = MediaQuery.sizeOf(context).width;
+    final rail = width >= _railFrom || isShortLandscape(context);
     return Scaffold(
-      body: shell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: shell.currentIndex,
-        onDestinationSelected: (i) {
-          if (i != shell.currentIndex) {
-            ref.read(analyticsProvider).screen(_screenNames[i]);
-          }
-          shell.goBranch(i, initialLocation: i == shell.currentIndex);
-        },
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.favorite_border),
-            selectedIcon: Icon(Icons.favorite),
-            label: 'Home',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.photo_library_outlined),
-            selectedIcon: Icon(Icons.photo_library),
-            label: 'Moments',
-          ),
-          NavigationDestination(
-            icon: _ChatTabIcon(Icons.chat_bubble_outline, unread: unreadOnTab),
-            selectedIcon: _ChatTabIcon(Icons.chat_bubble, unread: unreadOnTab),
-            label: 'Chat',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.auto_stories_outlined),
-            selectedIcon: Icon(Icons.auto_stories),
-            label: 'Memories',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.people_outline),
-            selectedIcon: Icon(Icons.people),
-            label: 'Together',
+      // The same tree either way, so turning the phone never loses a tab's state.
+      body: Row(
+        children: [
+          if (rail)
+            _Rail(
+              selected: shell.currentIndex,
+              onSelected: select,
+              destinations: destinations,
+            ),
+          Expanded(
+            key: const ValueKey('tab'),
+            // This Scaffold's own MediaQuery: it already made room for the keyboard, the page must not again.
+            child: Builder(
+              builder: (context) => MediaQuery.removePadding(
+                context: context,
+                // The rail is already clear of the notch.
+                removeLeft: rail,
+                child: shell,
+              ),
+            ),
           ),
         ],
       ),
+      bottomNavigationBar: rail
+          ? null
+          : MediaQuery.withClampedTextScaling(
+              // A fifth of the screen each: as big as still fits "Memories" on one line.
+              maxScaleFactor: (width / 330).clamp(1, 1.3),
+              child: NavigationBar(
+                selectedIndex: shell.currentIndex,
+                onDestinationSelected: select,
+                destinations: destinations,
+              ),
+            ),
     );
   }
+}
+
+/// The tabs at the side: on tablets, and on a phone on its side, where a bar would take a quarter of the height.
+class _Rail extends StatelessWidget {
+  const _Rail({
+    required this.selected,
+    required this.onSelected,
+    required this.destinations,
+  });
+
+  final int selected;
+  final ValueChanged<int> onSelected;
+  final List<NavigationDestination> destinations;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: 1.2,
+    child: NavigationRail(
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+      indicatorColor: Theme.of(context).colorScheme.secondaryContainer,
+      // All five tabs in view: on the lowest screens there is no height for their names.
+      labelType: MediaQuery.sizeOf(context).height < 400
+          ? NavigationRailLabelType.none
+          : NavigationRailLabelType.all,
+      groupAlignment: isShortLandscape(context) ? -1 : 0,
+      scrollable: true,
+      selectedIndex: selected,
+      onDestinationSelected: onSelected,
+      destinations: [
+        for (final d in destinations)
+          NavigationRailDestination(
+            icon: d.icon,
+            selectedIcon: d.selectedIcon,
+            label: Text(d.label),
+          ),
+      ],
+    ),
+  );
 }
 
 /// The Chat tab's icon with a small count on it when there are unread messages ("30+" when the page is full of them).

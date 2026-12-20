@@ -138,6 +138,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
+        scrollable: true,
         title: const Text('Delete this photo?'),
         content: const Text('It is removed for both of you. This can\'t be undone.'),
         actions: [

@@ -38,6 +38,7 @@ import '../../mood/application/mood_providers.dart';
 import '../../mood/presentation/my_mood_card.dart';
 import '../../profile/application/profile_providers.dart';
 import '../../profile/domain/app_user.dart';
+import '../../../core/widgets/adaptive.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -163,6 +164,7 @@ class _PartnerHero extends ConsumerWidget {
         ? null
         : _ago(now.difference(partner.moodUpdatedAt!));
     final muted = theme.colorScheme.onSurfaceVariant;
+    final stacked = isBigText(context);
 
     return PremiumCard(
       hero: true,
@@ -171,7 +173,12 @@ class _PartnerHero extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Flex(
+            direction: stacked ? Axis.vertical : Axis.horizontal,
+            mainAxisSize: stacked ? MainAxisSize.min : MainAxisSize.max,
+            crossAxisAlignment: stacked
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
             children: [
               MoodAvatar(
                 name: partner.displayName,
@@ -181,8 +188,9 @@ class _PartnerHero extends ConsumerWidget {
                 showGlow: true,
                 breathing: mood != null,
               ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
+              const SizedBox.square(dimension: AppSpacing.md),
+              Flexible(
+                fit: stacked ? FlexFit.loose : FlexFit.tight,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -511,25 +519,24 @@ class _QuickActions extends ConsumerWidget {
       tonal: true,
       onPressed: () => startCallFromUi(context, ref, CallType.video),
     );
+    // Two in a row, unless the text is too big for that.
+    final single = isBigText(context) && MediaQuery.sizeOf(context).width < 600;
+    Widget pair(Widget a, Widget b) => single
+        ? Column(children: [a, const SizedBox(height: AppSpacing.sm), b])
+        : Row(
+            children: [
+              Expanded(child: a),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(child: b),
+            ],
+          );
     return Column(
       children: [
         love,
         const SizedBox(height: AppSpacing.sm),
-        Row(
-          children: [
-            Expanded(child: voiceCall),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(child: videoCall),
-          ],
-        ),
+        pair(voiceCall, videoCall),
         const SizedBox(height: AppSpacing.sm),
-        Row(
-          children: [
-            Expanded(child: doodle),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(child: moment),
-          ],
-        ),
+        pair(doodle, moment),
       ],
     );
   }

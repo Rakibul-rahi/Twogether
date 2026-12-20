@@ -85,7 +85,12 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
         data: (w) {
           _opened(w.week);
           final pages = wrappedPages(w, partner);
-          return Column(
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppSpacing.maxContentWidth + AppSpacing.lg * 2,
+              ),
+              child: Column(
             children: [
               Expanded(
                 child: PageView(
@@ -119,6 +124,8 @@ class _WrappedScreenState extends ConsumerState<WrappedScreen> {
                 ),
               ),
             ],
+          ),
+          ),
           );
         },
       ),
@@ -299,7 +306,6 @@ class _PageView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurfaceVariant;
     return Container(
       margin: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
@@ -361,7 +367,7 @@ class _PageView extends StatelessWidget {
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   line,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+                  style: theme.textTheme.bodyMedium, // not muted: the card's tint is strong here
                   textAlign: TextAlign.center,
                 ),
               ],

@@ -21,6 +21,8 @@ import '../../profile/application/profile_providers.dart';
 import '../application/chat_providers.dart';
 import '../domain/chat_item.dart';
 import '../domain/chat_message.dart';
+import '../../../core/widgets/adaptive.dart';
+import '../../../core/widgets/screen_body.dart';
 import 'chat_format.dart';
 import 'chat_photo_picker.dart';
 import 'widgets/chat_bubble.dart';
@@ -85,22 +87,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Take a photo'),
-              onTap: () => Navigator.pop(ctx, ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Choose from gallery'),
-              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
-            ),
-          ],
-        ),
+      builder: (ctx) => SheetList(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.photo_camera_outlined),
+            title: const Text('Take a photo'),
+            onTap: () => Navigator.pop(ctx, ImageSource.camera),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: const Text('Choose from gallery'),
+            onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+          ),
+        ],
       ),
     );
     if (source == null || !mounted) return;
@@ -129,24 +128,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final choice = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (copyable)
-              ListTile(
-                leading: const Icon(Icons.copy_rounded),
-                title: const Text('Copy'),
-                onTap: () => Navigator.pop(ctx, 'copy'),
-              ),
-            if (canUnsend)
-              ListTile(
-                leading: const Icon(Icons.undo_rounded),
-                title: const Text('Unsend'),
-                onTap: () => Navigator.pop(ctx, 'unsend'),
-              ),
-          ],
-        ),
+      builder: (ctx) => SheetList(
+        children: [
+          if (copyable)
+            ListTile(
+              leading: const Icon(Icons.copy_rounded),
+              title: const Text('Copy'),
+              onTap: () => Navigator.pop(ctx, 'copy'),
+            ),
+          if (canUnsend)
+            ListTile(
+              leading: const Icon(Icons.undo_rounded),
+              title: const Text('Unsend'),
+              onTap: () => Navigator.pop(ctx, 'unsend'),
+            ),
+        ],
       ),
     );
     if (!mounted) return;
@@ -157,6 +153,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       final sure = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
+          scrollable: true,
           title: const Text('Unsend this message?'),
           content: const Text('It will disappear for both of you.'),
           actions: [
@@ -268,24 +265,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           Expanded(
             child: items.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.xl),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        friendlyError(e, action: 'load your messages'),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      GradientButton(
-                        label: 'Try again',
-                        expanded: false,
-                        onPressed: () => ref.invalidate(chatHeadProvider),
-                      ),
-                    ],
-                  ),
+              error: (e, _) => CenteredBody(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      friendlyError(e, action: 'load your messages'),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    GradientButton(
+                      label: 'Try again',
+                      expanded: false,
+                      onPressed: () => ref.invalidate(chatHeadProvider),
+                    ),
+                  ],
                 ),
               ),
               data: (list) => list.isEmpty
@@ -366,15 +360,28 @@ class _MessageList extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final now = DateTime.now();
+    return LayoutBuilder(
+      builder: (context, box) {
+        final (left, right) = screenSides(
+          context,
+          box.maxWidth,
+          maxWidth: ChatComposer.maxWidth,
+        );
+        return _list(theme, now, left: left, right: right);
+      },
+    );
+  }
+
+  Widget _list(
+    ThemeData theme,
+    DateTime now, {
+    required double left,
+    required double right,
+  }) {
     return ListView.builder(
       controller: controller,
       reverse: true, // index 0 is the newest, at the bottom
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.xs,
-        AppSpacing.md,
-        AppSpacing.sm,
-      ),
+      padding: EdgeInsets.fromLTRB(left, AppSpacing.xs, right, AppSpacing.sm),
       itemCount: items.length + 1,
       itemBuilder: (context, i) {
         if (i == items.length) {

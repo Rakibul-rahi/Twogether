@@ -10,6 +10,7 @@ import '../core/widgets/animated_gradient_background.dart';
 import '../features/mood/application/mood_providers.dart';
 import '../features/pairing/application/pending_invite.dart';
 import '../features/settings/presentation/app_lock_gate.dart';
+import '../core/widgets/adaptive.dart';
 import 'router.dart';
 
 
@@ -58,7 +59,9 @@ class _CoupleAppState extends ConsumerState<CoupleApp> {
         // One gradient behind every screen (screens are transparent); it follows the animated theme.
         final app = AnimatedGradientBackground(child: AppLockGate(child: child ?? const SizedBox.shrink()));
         // Make a non-production build unmistakable.
-        return appEnv.isProd ? app : Banner(message: 'DEV', location: BannerLocation.topEnd, child: app);
+        return GentleTextScale(
+          child: appEnv.isProd ? app : Banner(message: 'DEV', location: BannerLocation.topEnd, child: app),
+        );
       },
     );
   }

@@ -11,6 +11,8 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/letters_providers.dart';
 import '../domain/letter.dart';
+import '../../../core/widgets/screen_body.dart';
+import '../../../core/widgets/adaptive.dart';
 
 class LettersScreen extends ConsumerWidget {
   const LettersScreen({super.key});
@@ -63,15 +65,20 @@ class _LetterList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (letters.isEmpty) {
-      return Center(child: Text(incoming ? 'No letters yet' : 'Write your first "Open when…" letter'));
+      return CenteredBody(
+        child: Text(incoming ? 'No letters yet' : 'Write your first "Open when…" letter', textAlign: TextAlign.center),
+      );
     }
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-      itemCount: letters.length,
-      itemBuilder: (context, i) {
-        final l = letters[i];
+    return ScreenBody(
+      padding: const EdgeInsets.only(top: 16, bottom: 96),
+      children: [for (final l in letters) _tile(context, ref, l)],
+    );
+  }
+
+  Widget _tile(BuildContext context, WidgetRef ref, Letter l) {
         final sealed = l.status != LetterStatus.opened;
         return Card(
+margin: const EdgeInsets.only(bottom: 8),
           child: ListTile(
             leading: Icon(sealed ? Icons.mail_lock : Icons.drafts, size: 32),
             title: Text(l.title),
@@ -85,8 +92,6 @@ class _LetterList extends ConsumerWidget {
             onTap: () => incoming ? openIncomingLetter(context, ref, l) : context.push(Routes.letter(l.id)),
           ),
         );
-      },
-    );
   }
 }
 
@@ -102,6 +107,7 @@ Future<void> openIncomingLetter(BuildContext context, WidgetRef ref, Letter l) a
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(l.title),
         content: const Text('Open this letter now? Your partner will know you opened it.'),
         actions: [

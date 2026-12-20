@@ -14,6 +14,7 @@ import '../../../core/widgets/text_prompt.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/album_providers.dart';
 import '../domain/album.dart';
+import '../../../core/widgets/screen_body.dart';
 
 /// Asks for a name (new album or rename). Returns it trimmed, or null if cancelled.
 Future<String?> askAlbumName(BuildContext context, {String? initial, required String title, required String confirm}) =>
@@ -59,10 +60,10 @@ class AlbumsScreen extends ConsumerWidget {
             );
           }
           return LayoutBuilder(builder: (context, box) {
-            final side = AppSpacing.screenPadding(box.maxWidth);
+            final (left, right) = screenSides(context, box.maxWidth);
             final columns = box.maxWidth >= 900 ? 4 : box.maxWidth >= 600 ? 3 : 2;
             return GridView.builder(
-              padding: EdgeInsets.fromLTRB(side, AppSpacing.xs, side, AppSpacing.xl + MediaQuery.paddingOf(context).bottom),
+              padding: EdgeInsets.fromLTRB(left, AppSpacing.xs, right, AppSpacing.xl + MediaQuery.paddingOf(context).bottom),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: columns,
                 mainAxisSpacing: AppSpacing.md,

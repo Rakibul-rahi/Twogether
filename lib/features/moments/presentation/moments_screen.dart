@@ -18,6 +18,7 @@ import '../../profile/domain/app_user.dart';
 import '../application/moments_providers.dart';
 import '../domain/moment.dart';
 import '../domain/moments_feed.dart';
+import '../../../core/widgets/adaptive.dart';
 import 'add_moment.dart';
 
 const _reactionEmojis = ['❤️', '😍', '😂', '🥺', '🔥', '🤗'];
@@ -44,11 +45,14 @@ class MomentsScreen extends ConsumerWidget {
     final feed = ref.watch(momentsFeedProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Moments')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => addMoment(context, ref),
-        icon: const Icon(Icons.add_a_photo),
-        label: const Text('Moment'),
-      ),
+      // Empty: the page itself has the button.
+      floatingActionButton: feed.value?.isEmpty ?? false
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => addMoment(context, ref),
+              icon: const Icon(Icons.add_a_photo),
+              label: const Text('Moment'),
+            ),
       // Loading more keeps the list on screen (the feed reloads under it).
       body: feed.hasValue
           ? _Feed(moments: feed.requireValue)
@@ -165,17 +169,26 @@ class _MomentCard extends ConsumerWidget {
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
-                    child: Text(name, style: theme.textTheme.titleSmall),
-                  ),
-                  Text(
-                    mine ? time : '$time their time',
-                    style: theme.textTheme.bodySmall,
+                    // The time goes under a name that needs the whole line.
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.xs,
+                      children: [
+                        Text(name, style: theme.textTheme.titleSmall),
+                        Text(
+                          mine ? time : '$time their time',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
             AspectRatio(
-              aspectRatio: 4 / 5,
+              // A phone on its side is lower than the tall picture would be.
+              aspectRatio: isShortLandscape(context) ? 16 / 9 : 4 / 5,
               child: moment.type == MomentType.photo
                   ? CachedNetworkImage(
                       imageUrl: moment.mediaUrl,
@@ -232,7 +245,7 @@ class _MomentCard extends ConsumerWidget {
     final emoji = await showModalBottomSheet<String>(
       context: context,
       builder: (context) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Wrap(
             alignment: WrapAlignment.center,

@@ -57,6 +57,12 @@ void main() {
     late List<String> screens;
 
     Future<void> pumpShell(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(
+        400,
+        800,
+      ); // a phone: the tabs are at the bottom
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       screens = [];
       Widget page(String name) =>
           Scaffold(body: Center(child: Text('PAGE $name')));
@@ -87,7 +93,7 @@ void main() {
             presenceHeartbeatProvider.overrideWith((ref) {}),
             homeWidgetSyncProvider.overrideWith((ref) {}),
             notificationRoutingProvider.overrideWith((ref) {}),
-          callNativeBridgeProvider.overrideWith((ref) {}),
+            callNativeBridgeProvider.overrideWith((ref) {}),
             currentUidProvider.overrideWithValue(null),
             currentCoupleIdProvider.overrideWithValue(null),
             clockProvider.overrideWith(
@@ -140,6 +146,39 @@ void main() {
           'memories',
           'together',
         ]); // analytics uses fixed names, never user content
+      },
+    );
+
+    testWidgets('a page makes room for the keyboard once, not twice', (
+      tester,
+    ) async {
+      await pumpShell(tester);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+      final page = find.ancestor(
+        of: find.text('PAGE home'),
+        matching: find.byType(Center),
+      );
+      expect(tester.getRect(page.first).bottom, 500);
+    });
+
+    testWidgets(
+      'on a tablet, or a phone on its side, the tabs are at the side, and turning the phone keeps the page',
+      (tester) async {
+        await pumpShell(tester);
+        await tester.tap(find.text('Memories'));
+        await tester.pumpAndSettle();
+        final page = tester.element(find.text('PAGE memories'));
+        for (final size in const [Size(800, 400), Size(800, 1280)]) {
+          tester.view.physicalSize = size;
+          await tester.pumpAndSettle();
+          expect(find.byType(NavigationBar), findsNothing);
+          expect(find.byType(NavigationRail), findsOneWidget);
+          expect(tester.element(find.text('PAGE memories')), same(page));
+        }
+        await tester.tap(find.text('Together'));
+        await tester.pumpAndSettle();
+        expect(find.text('PAGE together'), findsOneWidget);
       },
     );
   });

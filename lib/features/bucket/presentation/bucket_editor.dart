@@ -120,6 +120,7 @@ class _BucketEditorState extends ConsumerState<BucketEditor> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
+        scrollable: true,
         title: const Text('Remove this from the list?'),
         content: const Text('It disappears for both of you.'),
         actions: [
@@ -190,8 +191,12 @@ class _BucketEditorState extends ConsumerState<BucketEditor> {
                 maxLength: 80,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(
-                  labelText: 'What do you want to do?',
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('What do you want to do?'),
+                  ),
                   hintText: 'Watch the sunrise from a mountain',
+                  hintMaxLines: 3,
                 ),
                 onChanged: (_) => setState(() {}),
               ),
@@ -201,7 +206,10 @@ class _BucketEditorState extends ConsumerState<BucketEditor> {
                   children: [
                     for (final idea in ideas)
                       ActionChip(
-                        label: Text(idea),
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(idea),
+                        ),
                         onPressed: () => setState(() => _title.text = idea),
                       ),
                   ],
@@ -214,7 +222,10 @@ class _BucketEditorState extends ConsumerState<BucketEditor> {
                 maxLines: 4,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(
-                  labelText: 'A few words (optional)',
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('A few words (optional)'),
+                  ),
                 ),
               ),
               const SizedBox(height: AppSpacing.xs),

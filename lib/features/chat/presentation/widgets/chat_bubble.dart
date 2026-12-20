@@ -178,12 +178,12 @@ class ChatBubble extends StatelessWidget {
       padding: EdgeInsets.only(
         top: joinsPrevious ? AppSpacing.xxs : AppSpacing.sm,
       ),
-      child: Align(
+      child: FractionallySizedBox(
+        widthFactor:
+            0.82, // of the conversation, not of the screen: a tablet's is wider
         alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: MediaQuery.sizeOf(context).width * 0.78,
-          ),
+        child: Align(
+          alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
           child: Column(
             crossAxisAlignment: mine
                 ? CrossAxisAlignment.end
@@ -235,8 +235,8 @@ class _Photo extends StatelessWidget {
         : const SizedBox.shrink();
     return GestureDetector(
       onTap: onOpen,
-      child: SizedBox(
-        width: 260,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 260),
         child: AspectRatio(
           aspectRatio: ratio,
           child: Stack(

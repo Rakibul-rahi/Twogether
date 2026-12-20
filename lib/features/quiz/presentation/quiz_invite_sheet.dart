@@ -41,6 +41,7 @@ class QuizInviteSheet extends ConsumerStatefulWidget {
         context: context,
         isScrollControlled: true,
         showDragHandle: true,
+        useSafeArea: true,
         builder: (_) => QuizInviteSheet(quiz: quiz),
       );
 
@@ -69,12 +70,14 @@ class _QuizInviteSheetState extends ConsumerState<QuizInviteSheet> {
     final partner =
         ref.watch(partnerProfileProvider).value?.firstName ?? 'your partner';
     final quiz = widget.quiz;
-    return Padding(
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.lg,
         0,
         AppSpacing.lg,
-        AppSpacing.lg + MediaQuery.viewInsetsOf(context).bottom,
+        AppSpacing.lg +
+            MediaQuery.viewInsetsOf(context).bottom +
+            MediaQuery.paddingOf(context).bottom,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

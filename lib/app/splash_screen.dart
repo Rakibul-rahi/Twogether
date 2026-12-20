@@ -2,6 +2,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/theme/app_colors.dart';
+import '../core/widgets/adaptive.dart';
 
 /// The first screen: night violet with a softly beating, glowing heart, matching the native launch screen
 /// so there is no flash between them. Holds still when the system asks for reduced motion. With a [message]
@@ -53,7 +54,12 @@ class SplashScreen extends StatelessWidget {
           ? null
           : SafeArea(
               child: Padding(
-                padding: const EdgeInsets.only(bottom: 72),
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  0,
+                  24,
+                  isShortLandscape(context) ? 16 : 72,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -68,6 +74,7 @@ class SplashScreen extends StatelessWidget {
                     ExcludeSemantics(
                       child: Text(
                         message!,
+                        textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodyLarge
                             ?.copyWith(color: Colors.white),
                       ),

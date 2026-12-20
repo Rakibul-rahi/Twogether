@@ -15,6 +15,8 @@ import '../application/game_providers.dart';
 import '../domain/draw_logic.dart';
 import '../domain/draw_models.dart';
 import '../domain/game_session.dart';
+import '../../../core/widgets/screen_body.dart';
+import '../../../core/widgets/adaptive.dart';
 import 'widgets/draw_board.dart';
 import 'widgets/game_notice.dart';
 
@@ -45,6 +47,9 @@ class _DrawGameViewState extends ConsumerState<DrawGameView> {
   int? _round;
   bool _seeded = false;
   bool _sending = false;
+
+  /// A finger is on the paper.
+  bool _touching = false;
   bool _loggedDone = false;
   final _guess = TextEditingController();
 
@@ -236,52 +241,49 @@ class _DrawGameViewState extends ConsumerState<DrawGameView> {
           ? _ctl.strokes
           : [for (final s in saved) decodeStroke(s)];
 
-      body = Column(
-        children: [
-          _Header(
-            round: current.number,
-            total: session.roundCount,
-            score: score,
-            left: current.isOver ? null : left,
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.lg,
-              vertical: AppSpacing.xs,
-            ),
-            child: _RoleLine(
-              iDraw: iDraw,
-              over: current.isOver,
-              word: word,
-              partner: partner,
-              onSkip: iDraw && live ? () => _skip(current.number) : null,
-            ),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-              child: Center(
-                child: iDraw && live && _seeded
-                    ? ListenableBuilder(
-                        listenable: _ctl,
-                        builder: (context, _) => DrawBoard(
-                          strokes: _ctl.strokes,
-                          controller: _ctl,
-                          onStrokeEnd: () => _strokeEnd(current.number),
-                        ),
-                      )
-                    : DrawBoard(strokes: strokes),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.xs,
-              AppSpacing.lg,
-              AppSpacing.md,
-            ),
-            child: current.isOver
+      final header = _Header(
+        round: current.number,
+        total: session.roundCount,
+        score: score,
+        left: current.isOver ? null : left,
+      );
+      final role = Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.xs,
+        ),
+        child: _RoleLine(
+          iDraw: iDraw,
+          over: current.isOver,
+          word: word,
+          partner: partner,
+          onSkip: iDraw && live ? () => _skip(current.number) : null,
+        ),
+      );
+      final board = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+        child: Center(
+          child: iDraw && live && _seeded
+              ? ListenableBuilder(
+                  listenable: _ctl,
+                  builder: (context, _) => DrawBoard(
+                    strokes: _ctl.strokes,
+                    controller: _ctl,
+                    onStrokeEnd: () => _strokeEnd(current.number),
+                    onTouch: (down) => setState(() => _touching = down),
+                  ),
+                )
+              : DrawBoard(strokes: strokes),
+        ),
+      );
+      final controls = Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.xs,
+          AppSpacing.lg,
+          AppSpacing.md,
+        ),
+        child: current.isOver
                 ? _RoundResult(
                     round: current,
                     word: word,
@@ -319,8 +321,64 @@ class _DrawGameViewState extends ConsumerState<DrawGameView> {
                       ),
                     ],
                   ),
-          ),
-        ],
+      );
+      final screen = MediaQuery.sizeOf(context);
+      body = SafeArea(
+        top: false,
+        child: LayoutBuilder(
+          // The whole screen decides, not the room left: the keyboard must not swap the layout while typing.
+          builder: (context, box) => screen.width > screen.height
+              // The paper has the full height, with everything else beside it.
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.xs,
+                        ),
+                        child: board,
+                      ),
+                    ),
+                    SizedBox(
+                      width: (box.maxWidth * 0.42).clamp(288, 400),
+                      child: SingleChildScrollView(
+                        child: Column(children: [header, role, controls]),
+                      ),
+                    ),
+                  ],
+                )
+              : isBigText(context)
+              // No room for everything at once: the page scrolls, but not under the drawing finger.
+              ? SingleChildScrollView(
+                  physics: _touching
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
+                  child: Column(
+                    children: [
+                      ContentWidth(child: header),
+                      ContentWidth(child: role),
+                      SizedBox(height: box.maxWidth * 0.8, child: board),
+                      ContentWidth(child: controls),
+                    ],
+                  ),
+                )
+              : Column(
+                  children: [
+                    ContentWidth(child: header),
+                    ContentWidth(child: role),
+                    Expanded(child: board),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: box.maxHeight * 0.6,
+                      ),
+                      child: SingleChildScrollView(
+                        child: ContentWidth(child: controls),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
       );
     }
 
@@ -362,21 +420,21 @@ class _Header extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Row(
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.md,
             children: [
-              Expanded(
-                child: Text(
-                  'ROUND ${round + 1} OF $total',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    letterSpacing: 1.4,
-                  ),
+              Text(
+                'ROUND ${round + 1} OF $total',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  letterSpacing: 1.4,
                 ),
               ),
               Text('Team score $score', style: theme.textTheme.labelMedium),
-              if (l != null) ...[
-                const SizedBox(width: AppSpacing.md),
+              if (l != null)
                 Semantics(
                   label: '${l.inSeconds} seconds left',
                   child: Text(
@@ -387,8 +445,8 @@ class _Header extends StatelessWidget {
                     ),
                   ),
                 ),
-              ],
             ],
+          ),
           ),
           const SizedBox(height: AppSpacing.xxs),
           LinearProgressIndicator(
@@ -510,6 +568,7 @@ class _GuessBox extends StatelessWidget {
           onSubmitted: (_) => onSend(),
           decoration: const InputDecoration(
             hintText: 'Type your guess',
+            hintMaxLines: 2,
             counterText: '',
           ),
         ),
@@ -534,9 +593,7 @@ class _Lobby extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
+    return CenteredBody(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -567,7 +624,6 @@ class _Lobby extends StatelessWidget {
             const CircularProgressIndicator(),
           ],
         ),
-      ),
     );
   }
 }
@@ -583,7 +639,8 @@ class _AwayBanner extends StatelessWidget {
     final theme = Theme.of(context);
     return Material(
       color: theme.colorScheme.surfaceContainerHigh,
-      child: Padding(
+      child: SafeArea(
+ top: false, bottom: false, child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.lg,
           vertical: AppSpacing.xs,
@@ -599,7 +656,7 @@ class _AwayBanner extends StatelessWidget {
             TextButton(onPressed: onEnd, child: const Text('End game')),
           ],
         ),
-      ),
+      ),),
     );
   }
 }
@@ -681,8 +738,8 @@ class _Final extends ConsumerWidget {
         .where((r) => r.status == DrawRoundStatus.solved)
         .length;
     final best = drawRounds * 10;
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+    return ScreenBody(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
       children: [
         Center(child: Text('$score', style: theme.textTheme.displayMedium)),
         Center(

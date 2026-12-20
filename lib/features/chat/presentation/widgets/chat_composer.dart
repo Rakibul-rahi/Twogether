@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/mood_theme.dart';
 import '../../domain/chat_message.dart';
+import '../../../../core/widgets/adaptive.dart';
 
 /// The box at the bottom of the chat: a photo button, a text field that grows to a few lines, and Send.
 /// Send is off for blank text, and for text over the limit (counted like the server: UTF-16 code units).
@@ -13,6 +14,9 @@ class ChatComposer extends StatefulWidget {
   /// Called with the text to send; the box is cleared at once.
   final void Function(String text) onSend;
   final VoidCallback onAttach;
+
+  /// The conversation never gets wider than this, so tablets stay readable.
+  static const maxWidth = 720.0;
 
   @override
   State<ChatComposer> createState() => _ChatComposerState();
@@ -55,85 +59,90 @@ class _ChatComposerState extends State<ChatComposer> {
       color: Colors.transparent,
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xs,
-            AppSpacing.xs,
-            AppSpacing.sm,
-            AppSpacing.xs,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (nearLimit)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: AppSpacing.sm),
-                    child: Text(
-                      '$length / $chatMaxText',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: length > chatMaxText
-                            ? theme.colorScheme.error
-                            : theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  IconButton(
-                    tooltip: 'Send a photo',
-                    icon: const Icon(Icons.add_photo_alternate_outlined),
-                    onPressed: widget.onAttach,
-                  ),
-                  Expanded(
-                    child: TextField(
-                      controller: _text,
-                      minLines: 1,
-                      maxLines: 5,
-                      textCapitalization: TextCapitalization.sentences,
-                      keyboardType: TextInputType.multiline,
-                      decoration: const InputDecoration(
-                        hintText: 'Message',
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: AppSpacing.md,
-                          vertical: AppSpacing.sm,
+        child: Align(
+          heightFactor: 1,
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: ChatComposer.maxWidth),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.xs,
+              AppSpacing.xs,
+              AppSpacing.sm,
+              AppSpacing.xs,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (nearLimit)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: AppSpacing.sm),
+                      child: Text(
+                        '$length / $chatMaxText',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: length > chatMaxText
+                              ? theme.colorScheme.error
+                              : theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.xs),
-                  AnimatedOpacity(
-                    opacity: _canSend ? 1 : 0.4,
-                    duration: AppMotion.press,
-                    child: Semantics(
-                      button: true,
-                      enabled: _canSend,
-                      label: 'Send',
-                      excludeSemantics: true,
-                      child: GestureDetector(
-                        onTap: _canSend ? _send : null,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: mood.accentGradient(b),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    IconButton(
+                      tooltip: 'Send a photo',
+                      icon: const Icon(Icons.add_photo_alternate_outlined),
+                      onPressed: widget.onAttach,
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: _text,
+                        minLines: 1,
+                        // On its side a phone has little room above the keyboard.
+                        maxLines: isShortLandscape(context) ? 2 : 5,
+                        textCapitalization: TextCapitalization.sentences,
+                        keyboardType: TextInputType.multiline,
+                        decoration: const InputDecoration(
+                          hintText: 'Message',
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                            vertical: AppSpacing.sm,
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(AppSpacing.sm),
-                            child: Icon(
-                              Icons.arrow_upward_rounded,
-                              color: mood.onAccent(b),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    AnimatedOpacity(
+                      opacity: _canSend ? 1 : 0.4,
+                      duration: AppMotion.press,
+                      child: Semantics(
+                        button: true,
+                        enabled: _canSend,
+                        label: 'Send',
+                        excludeSemantics: true,
+                        child: GestureDetector(
+                          onTap: _canSend ? _send : null,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: mood.accentGradient(b),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(AppSpacing.sm),
+                              child: Icon(
+                                Icons.arrow_upward_rounded,
+                                color: mood.onAccent(b),
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

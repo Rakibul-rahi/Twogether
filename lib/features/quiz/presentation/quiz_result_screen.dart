@@ -182,6 +182,7 @@ class _PendingState extends ConsumerState<_Pending> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('Withdraw this invite?'),
         content: const Text('It will disappear for both of you.'),
         actions: [

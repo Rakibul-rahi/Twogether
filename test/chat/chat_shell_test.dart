@@ -28,6 +28,12 @@ void main() {
   setUp(() => chat = FakeChat());
 
   Future<void> pumpShell(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(
+      400,
+      800,
+    ); // a phone: the tabs are at the bottom
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     Widget page(String name) =>
         Scaffold(body: Center(child: Text('PAGE $name')));
     router = GoRouter(

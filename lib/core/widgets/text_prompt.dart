@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'adaptive.dart';
+
 /// Asks for one line of text. Returns it trimmed, or null if cancelled. With [allowEmpty] the
 /// confirm button is always enabled (e.g. to clear a caption); otherwise it needs some text.
 /// The text controller lives in the dialog's own state, so it outlives the closing animation.
@@ -44,13 +46,18 @@ class _TextPromptState extends State<_TextPrompt> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+        scrollable: true,
+      // On a phone on its side the keyboard leaves little height: give it to the field.
+      insetPadding: isShortLandscape(context)
+          ? const EdgeInsets.symmetric(horizontal: 40, vertical: 4)
+          : null,
         title: Text(widget.title),
         content: TextField(
           controller: _controller,
           autofocus: true,
           maxLength: widget.maxLength,
           textCapitalization: TextCapitalization.sentences,
-          decoration: InputDecoration(hintText: widget.hint),
+          decoration: InputDecoration(hintText: widget.hint, hintMaxLines: 2),
           onChanged: (_) => setState(() {}),
           onSubmitted: (v) {
             if (_ok) Navigator.pop(context, v.trim());
