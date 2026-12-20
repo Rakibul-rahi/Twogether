@@ -18,6 +18,7 @@ void main() {
     analytics
       ..signUp()
       ..logIn()
+      ..accountDeleted()
       ..screen('our_day')
       ..pairCodeCreated(hasMessage: true)
       ..pairingCompleted(hadMessage: false)
@@ -56,6 +57,7 @@ void main() {
     expect(events.map((e) => [e.$1, e.$2]).toList(), [
       ev('sign_up', {'method': 'email'}),
       ev('login', {'method': 'email'}),
+      ev('account_deleted'),
       ev('screen_view', {'firebase_screen': 'our_day', 'firebase_screen_class': 'Flutter'}),
       ev('pair_code_created', {'has_message': 1}),
       ev('pairing_completed', {'had_message': 0}),

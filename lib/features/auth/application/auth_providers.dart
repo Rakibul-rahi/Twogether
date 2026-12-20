@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/backend/backend_client.dart';
 import '../../../core/firebase/firebase_providers.dart';
 import '../data/auth_repository.dart';
 
@@ -9,6 +10,7 @@ final authRepositoryProvider = Provider<AuthRepository>(
     ref.watch(firebaseAuthProvider),
     ref.watch(firestoreProvider),
     ref.watch(messagingProvider),
+    ref.watch(backendProvider),
   ),
 );
 

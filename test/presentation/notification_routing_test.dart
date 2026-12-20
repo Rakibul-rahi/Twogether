@@ -46,6 +46,7 @@ void main() {
     test('each kind opens its own screen', () {
       expect(routeForNotification({'type': 'tap'}), Routes.home);
       expect(routeForNotification({'type': 'paired'}), Routes.home);
+      expect(routeForNotification({'type': 'account_closed'}), Routes.home);
       expect(routeForNotification({'type': 'doodle'}), '/memories/doodles');
       expect(routeForNotification({'type': 'message', 'messageId': 'm1'}), Routes.chat); // Chat, whichever message it was
       expect(routeForNotification({'type': 'call', 'callId': 'k1'}), Routes.chat); // a still-ringing call shows by itself

@@ -16,7 +16,7 @@ String? routeForNotification(Map<String, dynamic> data) {
   }
 
   switch (data['type']) {
-    case 'tap' || 'paired':
+    case 'tap' || 'paired' || 'account_closed':
       return Routes.home;
     case 'doodle':
       return Routes.doodles;

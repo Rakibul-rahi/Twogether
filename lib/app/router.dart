@@ -28,6 +28,7 @@ import '../features/letters/presentation/write_letter_screen.dart';
 import '../features/moments/presentation/moments_screen.dart';
 import '../features/pairing/presentation/pairing_screen.dart';
 import '../features/profile/application/profile_providers.dart';
+import '../features/settings/presentation/delete_account_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/timeline/presentation/timeline_screen.dart';
 import '../features/together/presentation/together_screen.dart';
@@ -49,6 +50,7 @@ abstract final class Routes {
   static const letters = '/memories/letters';
   static const writeLetter = '/letters/new';
   static const settings = '/settings';
+  static const deleteAccount = '/delete-account';
   static const albums = '/albums';
   static const timeline = '/timeline';
   static const doodle = '/doodle';
@@ -173,6 +175,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, _) => const OnboardingScreen(),
       ),
       GoRoute(path: Routes.settings, builder: (_, _) => const SettingsScreen()),
+      GoRoute(path: Routes.deleteAccount, builder: (_, _) => const DeleteAccountScreen()),
       GoRoute(
         path: Routes.albums,
         builder: (_, _) => const AlbumsScreen(),

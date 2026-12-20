@@ -29,12 +29,15 @@ interface TokenOptions {
   expiresAt?: number;
   signWith?: "google" | "other";
   emailVerified?: boolean;
+  /** `auth_time` claim (Unix seconds): when the person last typed their password. Default: 10 s ago; null = absent. */
+  authTime?: number | null;
 }
 
 /** A Firebase-style ID token for `uid`, valid unless overridden. */
 export async function idToken(uid: string, o: TokenOptions = {}): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  return new SignJWT({ email_verified: o.emailVerified ?? true })
+  const authTime = o.authTime === null ? {} : { auth_time: o.authTime ?? now - 10 };
+  return new SignJWT({ email_verified: o.emailVerified ?? true, ...authTime })
     .setProtectedHeader({ alg: "RS256", kid: "k1" })
     .setSubject(uid)
     .setIssuer(o.issuer ?? `https://securetoken.google.com/${PROJECT}`)
@@ -74,6 +77,8 @@ export class FakeBackend {
   commitError: number | null = null;
   /** The next N token exchanges fail with a 500. */
   oauthFailures = 0;
+  /** What Identity Toolkit's accounts:delete answers. */
+  authDelete: { status: number; body: string } = { status: 200, body: "{}" };
   /** What Metered's credentials API answers. */
   metered: { status: number; body: unknown } = {
     status: 200,
@@ -168,6 +173,9 @@ export class FakeBackend {
     }
 
     if (url.startsWith("https://api.cloudinary.com/")) return this.json({ result: "ok" });
+    if (url === `https://identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:delete`) {
+      return new Response(this.authDelete.body, { status: this.authDelete.status });
+    }
     if (/^https:\/\/[a-z0-9-]+\.metered\.live\/api\/v1\/turn\/credentials\?/.test(url)) return this.json(this.metered.body, this.metered.status);
     if (url === "https://api.cloudflare.com/client/v4/graphql") return this.json(this.analytics.body, this.analytics.status);
     if (url.startsWith("https://rtc.live.cloudflare.com/")) return this.json(this.turn.body, this.turn.status);

@@ -113,6 +113,22 @@ describe("cron: purge ended couples", () => {
     expect(backend.writes()).toHaveLength(0);
   });
 
-  // Known gap (docs/CLOUDFLARE_ARCHITECTURE.md W5): invite documents and sealed letters are not purged.
-  it.todo("also deletes the couple's invite and its sealed letter");
+  it("also deletes the couple's invites and their sealed letters, before the couple itself", async () => {
+    let inviteQuery: any;
+    backend.queryRows = (_parent, q) => {
+      if (kinds(q) === "couples") return [ended];
+      if (kinds(q) === "invites") {
+        inviteQuery = q;
+        return [{ path: "invites/ABC234", fields: { coupleId: "c9" } }];
+      }
+      return [];
+    };
+    await runCron();
+    expect(inviteQuery.where.fieldFilter).toEqual({ field: { fieldPath: "coupleId" }, op: "EQUAL", value: { stringValue: "c9" } });
+    expect(backend.writes()).toEqual([
+      { delete: `${ROOT}/invites/ABC234/sealed/letter` },
+      { delete: `${ROOT}/invites/ABC234` },
+      { delete: `${ROOT}/couples/c9` },
+    ]);
+  });
 });
