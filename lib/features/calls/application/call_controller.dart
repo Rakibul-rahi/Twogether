@@ -93,6 +93,7 @@ class CallSession {
     this.frontCamera = true,
     this.mediaOpen = false,
     this.connectedAt,
+    this.answeredAt,
     this.endStatus,
     this.endReason,
     this.error,
@@ -114,6 +115,9 @@ class CallSession {
 
   /// When the media first connected (this phone's clock: only for the on-screen timer).
   final DateTime? connectedAt;
+
+  /// When the call was answered, by the server's clock (the same on both phones). Null until it is known.
+  final DateTime? answeredAt;
   final CallStatus? endStatus;
   final CallEndReason? endReason;
 
@@ -136,6 +140,7 @@ class CallSession {
     bool? frontCamera,
     bool? mediaOpen,
     DateTime? connectedAt,
+    DateTime? answeredAt,
     CallStatus? endStatus,
     CallEndReason? endReason,
     Object? error,
@@ -152,6 +157,7 @@ class CallSession {
     frontCamera: frontCamera ?? this.frontCamera,
     mediaOpen: mediaOpen ?? this.mediaOpen,
     connectedAt: connectedAt ?? this.connectedAt,
+    answeredAt: answeredAt ?? this.answeredAt,
     endStatus: endStatus ?? this.endStatus,
     endReason: endReason ?? this.endReason,
     error: error ?? this.error,
@@ -478,6 +484,9 @@ class CallController extends Notifier<CallSession> {
       return;
     }
     if (call.status != CallStatus.accepted) return;
+    if (state.answeredAt == null && call.answeredAt != null) {
+      state = state.copyWith(answeredAt: call.answeredAt);
+    }
     if (state.isCaller && !_answerApplied && call.answer != null) {
       _answerApplied = true;
       _ringTimer?.cancel();

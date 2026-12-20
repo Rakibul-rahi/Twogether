@@ -11,13 +11,16 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/game_theme.dart';
 import '../../../core/widgets/soft_avatar.dart';
+import '../../auth/application/auth_providers.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../play/application/game_providers.dart';
 import '../../play/domain/game_session.dart';
 import '../application/call_controller.dart';
 import '../application/call_games.dart';
 import '../application/call_media.dart';
+import '../../../core/config/app_env.dart';
 import '../../../core/widgets/adaptive.dart';
+import '../domain/call.dart';
 import 'call_format.dart';
 import 'call_games_panel.dart';
 
@@ -32,8 +35,14 @@ final keepScreenOnProvider = Provider<Future<void> Function(bool on)>(
   },
 );
 
-/// Whether the screen stays until closed: an error has to be read.
-bool callEndedStaysOpen(CallSession s) => s.error != null;
+/// Whether the call screen shows connection details, and keeps a dropped call on screen so they can be read.
+/// Dev builds only: for finding out why a call doesn't connect. Never in production.
+final callDiagnosticsVisibleProvider = Provider<bool>((ref) => !appEnv.isProd);
+
+/// Whether the screen stays until closed: an error has to be read, and in dev builds so does the connection
+/// detail of a call that dropped.
+bool callEndedStaysOpen(CallSession s, {required bool diagnostics}) =>
+    s.error != null || (diagnostics && s.endReason == CallEndReason.network);
 
 /// How long "Call ended" stays on screen before it closes itself.
 const callEndedLinger = Duration(seconds: 2);
@@ -69,8 +78,11 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   var _gamesMade = false;
   String? _firstGame;
 
-  /// Invites that were already waiting when the call screen opened, or that I answered or waved away.
-  Set<String>? _oldInvites;
+  /// Call games whose "wants to play" bar I waved away.
+  final _dismissed = <String>{};
+
+  /// My own games withdrawn because my partner started theirs at the same moment.
+  final _withdrawn = <String>{};
 
   @override
   void initState() {
@@ -103,7 +115,10 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     if (_canPlay(next)) _takeRequest(ref.read(callGameRequestProvider));
     if (!next.isActive) ref.read(callGameRequestProvider.notifier).clear();
     if (next.phase == CallPhase.ended &&
-        !callEndedStaysOpen(next) &&
+        !callEndedStaysOpen(
+          next,
+          diagnostics: ref.read(callDiagnosticsVisibleProvider),
+        ) &&
         _close == null) {
       _close = Timer(callEndedLinger, _leave);
     }
@@ -136,15 +151,25 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       s.phase == CallPhase.connected || s.phase == CallPhase.reconnecting;
 
   void _openGames([String? gameId]) {
+    // On a call we play one game at a time: the call's game, if there is one, wins.
+    final games = ref.read(callGamesProvider);
+    if (gameId != null && !_mayOpen(gameId)) gameId = null;
+    if (gameId == null && games.game != null && !_showingCallGame(games)) {
+      gameId = games.game!.id;
+    }
     if (gameId != null) {
-      _oldInvites = {...?_oldInvites, gameId};
       _games.currentState == null
           ? _firstGame = gameId
-          : _games.currentState!.open(gameId);
+          : _games.currentState!.show(gameId);
     }
     setState(() => _gamesOpen = _gamesMade = true);
     unawaited(_keepOn(true));
   }
+
+  /// The games panel moved to another screen: the bar above it may come or go.
+  void _pageChanged() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) setState(() {});
+  });
 
   void _closeGames() {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -162,17 +187,80 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     });
   }
 
-  /// The newest game my partner started during this call, if I haven't opened or waved it away.
-  GameSession? _invite() {
-    final loaded = ref.watch(gameSessionsProvider).hasValue;
-    final open = ref.watch(incomingGameInvitesProvider);
-    if (!loaded) return null;
-    final old = _oldInvites ??= {for (final g in open) g.id};
-    return open.where((g) => !old.contains(g.id)).firstOrNull;
+  List<GameSession> get _sessions =>
+      ref.read(gameSessionsProvider).value ?? const [];
+
+  /// The games panel is open on the call's game (or a game of its date night).
+  bool _showingCallGame(CallGames games) {
+    final current = _games.currentState?.currentGameId;
+    return games.game != null &&
+        current != null &&
+        games.allows(current, _sessions);
   }
 
-  void _dismissInvite(String id) =>
-      setState(() => _oldInvites = {...?_oldInvites, id});
+  /// Whether game [id] (a new game when null) may be opened. On a call only the game being played may, until
+  /// it is finished or ended: then both of us are always in the same game.
+  bool _mayOpen(String? id) {
+    final games = ref.read(callGamesProvider);
+    final game = games.game;
+    if (game == null || (id != null && games.allows(id, _sessions))) {
+      return true;
+    }
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            "You're playing ${game.kind.title} on this call. Finish or end it "
+            'first: you play one game at a time.',
+          ),
+        ),
+      );
+    return false;
+  }
+
+  /// The call's game changed: both of us go to it. My own game that lost to my partner's (we both started
+  /// one at the same moment) is withdrawn.
+  void _onCallGames(CallGames? prev, CallGames next) {
+    final uid = ref.read(currentUidProvider);
+    for (final g in next.extra) {
+      if (g.invitedBy != uid || !_withdrawn.add(g.id)) continue;
+      final actions = ref.read(gameActionsProvider);
+      unawaited(
+        (g.progress.isEmpty ? actions.cancel(g.id) : actions.end(g.id))
+            .catchError(
+              (Object e) => debugPrint('Withdrawing a second game failed: $e'),
+            ),
+      );
+    }
+    final game = next.game;
+    if (game == null || game.id == prev?.game?.id) return;
+    // Not while providers are still telling their listeners.
+    scheduleMicrotask(() {
+      if (!mounted || !_gamesOpen) return;
+      final current = ref.read(callGamesProvider);
+      if (current.game?.id == game.id && !_showingCallGame(current)) {
+        _games.currentState?.show(game.id);
+      }
+    });
+  }
+
+  /// The bar about the call's game: shown until I'm in it, or wave it away.
+  GameSession? _callGameBar(CallGames games) {
+    final game = games.game;
+    if (game == null || _dismissed.contains(game.id)) return null;
+    if (_gamesOpen && _showingCallGame(games)) return null;
+    return game;
+  }
+
+  String _barText(GameSession game, String name) {
+    final uid = ref.read(currentUidProvider);
+    return game.invitedBy == uid || game.doneBy(uid ?? '') > 0
+        ? "You're playing ${game.kind.title}"
+        : '$name wants to play ${game.kind.title}';
+  }
+
+  void _dismissInvite(String id) => setState(() => _dismissed.add(id));
 
   /// The system back button: one screen back in the games, then back to the video. It never leaves a call.
   void _back() {
@@ -238,10 +326,12 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     final controller = ref.read(callControllerProvider.notifier);
     final partner = ref.watch(partnerProfileProvider).value;
     final name = partner?.firstName ?? 'Your partner';
+    final uid = ref.watch(currentUidProvider);
     final elapsed = s.connectedAt == null
         ? Duration.zero
         : ref.read(callNowProvider)().difference(s.connectedAt!);
     final media = s.mediaOpen ? controller.media : null;
+    final showDetails = ref.watch(callDiagnosticsVisibleProvider);
     final showVideo = s.isVideo && media != null && s.phase != CallPhase.ended;
     // Swapping needs my camera on: with it off there is nothing to put on the big screen.
     // The keyboard is read here, above the Scaffold, which hands its body a screen without it.
@@ -250,8 +340,9 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     final canPlay = _canPlay(s);
     if (canPlay) {
       ref.listen(callGameRequestProvider, (_, id) => _takeRequest(id));
+      ref.listen(callGamesProvider, _onCallGames);
     }
-    final invite = canPlay ? _invite() : null;
+    final invite = canPlay ? _callGameBar(ref.watch(callGamesProvider)) : null;
 
     return PopScope(
       // The back button doesn't leave a call: hang up, or wait for the ended screen to close.
@@ -324,6 +415,36 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                                 s.phase == CallPhase.outgoing ||
                                 s.phase == CallPhase.incoming,
                           ),
+                          if (showDetails && s.diagnostics != null)
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                AppSpacing.md,
+                                AppSpacing.md,
+                                // Clear of my own preview in the corner.
+                                showVideo && s.cameraOn ? 134 : AppSpacing.md,
+                                0,
+                              ),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Colors.black45,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.input,
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(AppSpacing.sm),
+                                  child: SelectableText(
+                                    s.diagnostics!.summary,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      height: 1.35,
+                                      fontFamily: 'monospace',
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           const Spacer(),
                           if (invite != null)
                             Padding(
@@ -336,8 +457,8 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                                 side ? 0 : AppSpacing.md,
                               ),
                               child: _GameInvite(
-                                text:
-                                    '$name wants to play ${invite.kind.title}',
+                                text: _barText(invite, name),
+                                join: invite.invitedBy == uid ? 'Open' : 'Join',
                                 onJoin: () => _openGames(invite.id),
                                 onDismiss: () => _dismissInvite(invite.id),
                               ),
@@ -351,6 +472,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                             ),
                             child: _Controls(
                               oneRow: side,
+                              showDetails: showDetails,
                               session: s,
                               controller: controller,
                               onClose: _leave,
@@ -464,11 +586,10 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                         offstage: !_gamesOpen,
                         child: Column(
                           children: [
-                            if (invite != null &&
-                                invite.id != _games.currentState?.currentGameId)
+                            if (invite != null)
                               _GameInvite(
-                                text:
-                                    '$name wants to play ${invite.kind.title}',
+                                text: _barText(invite, name),
+                                join: invite.invitedBy == uid ? 'Open' : 'Join',
                                 onJoin: () => _openGames(invite.id),
                                 onDismiss: () => _dismissInvite(invite.id),
                               ),
@@ -481,6 +602,8 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                                 child: CallGamesPanel(
                                   key: _games,
                                   initialGameId: _firstGame,
+                                  mayOpen: _mayOpen,
+                                  onPageChanged: _pageChanged,
                                 ),
                               ),
                             ),
@@ -504,9 +627,13 @@ class _GameInvite extends StatelessWidget {
     required this.text,
     required this.onJoin,
     required this.onDismiss,
+    this.join = 'Join',
   });
 
   final String text;
+
+  /// The button's label.
+  final String join;
   final VoidCallback onJoin;
   final VoidCallback onDismiss;
 
@@ -531,7 +658,7 @@ class _GameInvite extends StatelessWidget {
                   style: TextStyle(color: scheme.onPrimaryContainer),
                 ),
               ),
-              TextButton(onPressed: onJoin, child: const Text('Join')),
+              TextButton(onPressed: onJoin, child: Text(join)),
               IconButton(
                 tooltip: 'Not now',
                 onPressed: onDismiss,
@@ -847,9 +974,12 @@ class _Controls extends StatelessWidget {
     required this.session,
     required this.controller,
     required this.onClose,
+    required this.showDetails,
     this.onPlay,
     this.oneRow = false,
   });
+
+  final bool showDetails;
 
   final CallSession session;
   final CallController controller;
@@ -869,7 +999,7 @@ class _Controls extends StatelessWidget {
         return const SizedBox.shrink();
       case CallPhase.ended:
         // Errors stay until closed (the message has to be read); a normal end closes itself.
-        return callEndedStaysOpen(s)
+        return callEndedStaysOpen(s, diagnostics: showDetails)
             ? Center(
                 child: FilledButton(
                   onPressed: onClose,

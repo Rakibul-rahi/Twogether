@@ -88,6 +88,39 @@ void main() {
   CallController ctl() => c.read(callControllerProvider.notifier);
   CallSession s() => c.read(callControllerProvider);
 
+  test('a voice call is routed through the phone\'s call: earpiece once connected, then the speaker button', () async {
+    await start();
+    await ctl().startCall(CallType.audio);
+    await settle();
+    final id = s().callId!;
+    repo.partnerAccepts(id);
+    await settle();
+    expect(
+      ui.log.where((e) => e.startsWith('route')),
+      isEmpty,
+    ); // not before the media is up
+    medias.last.emitLink(MediaLink.connected);
+    await settle();
+    expect(ui.log.last, 'route $id phone');
+
+    await ctl().toggleSpeaker();
+    await settle();
+    expect(ui.log.last, 'route $id speaker');
+    expect(medias.last.log, contains('speaker true'));
+
+    // Asked once more a moment after connecting, with the choice made since.
+    await Future<void>.delayed(
+      nativeRouteRetry + const Duration(milliseconds: 100),
+    );
+    expect(ui.log.where((e) => e.startsWith('route')), [
+      'route $id phone',
+      'route $id speaker',
+      'route $id speaker',
+    ]);
+    await ctl().hangUp();
+    await settle();
+  });
+
   group('answering on the phone\'s own call screen', () {
     test(
       'Accept, app already running: the call is loaded, answered and connects',
@@ -255,7 +288,12 @@ void main() {
       await settle();
       medias.last.emitLink(MediaLink.connected);
       await settle();
-      expect(ui.log, ['startOngoing k1 Sam video', 'connected k1']);
+      // A video call is heard on the loudspeaker, asked of the phone's call once it is up.
+      expect(ui.log, [
+        'startOngoing k1 Sam video',
+        'connected k1',
+        'route k1 speaker',
+      ]);
       await ctl().hangUp();
       await settle();
       expect(ui.log.last, 'end k1');

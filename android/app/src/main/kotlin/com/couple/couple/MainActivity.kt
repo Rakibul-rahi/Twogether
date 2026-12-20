@@ -6,6 +6,8 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.telecom.CallAudioState
+import com.hiennv.flutter_callkit_incoming.CallkitConnection
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -29,6 +31,32 @@ class MainActivity : FlutterFragmentActivity() {
                 result.notImplemented()
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "couple/call_audio").setMethodCallHandler { call, result ->
+            if (call.method == "route") {
+                val callId = call.argument<String>("callId")
+                val speaker = call.argument<Boolean>("speaker") == true
+                result.success(callId != null && routeCall(callId, speaker))
+            } else {
+                result.notImplemented()
+            }
+        }
+    }
+
+    // A call is registered with Telecom by flutter_callkit_incoming (a self-managed call), and Telecom then owns
+    // where its audio goes: a voice call stays on the earpiece whatever AudioManager is told. The route has to be
+    // asked of that call. False if the call isn't registered (then WebRTC's own switch is all there is).
+    @Suppress("DEPRECATION") // setAudioRoute / callAudioState: still honoured; their successors need API 34.
+    private fun routeCall(callId: String, speaker: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
+        val connection = CallkitConnection.find(callId) ?: return false
+        val routes = connection.callAudioState?.supportedRouteMask ?: 0
+        val route = when {
+            speaker -> CallAudioState.ROUTE_SPEAKER
+            routes and CallAudioState.ROUTE_BLUETOOTH != 0 -> CallAudioState.ROUTE_BLUETOOTH
+            else -> CallAudioState.ROUTE_WIRED_OR_EARPIECE
+        }
+        connection.setAudioRoute(route)
+        return true
     }
 
     private fun heartbeat() {

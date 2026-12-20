@@ -55,6 +55,11 @@ abstract class NativeCallUi {
   /// The media connected.
   Future<void> markConnected(String callId);
 
+  /// Plays the call on the loudspeaker, or else on the earpiece (or a Bluetooth headset). On Android the call
+  /// UI registers the call with the system's Telecom, which then decides where call audio goes and keeps a
+  /// voice call on the earpiece whatever WebRTC asks: the route has to be asked of that call.
+  Future<void> routeAudio(String callId, {required bool speaker});
+
   /// "Missed call" notification.
   Future<void> showMissed({
     required String callId,

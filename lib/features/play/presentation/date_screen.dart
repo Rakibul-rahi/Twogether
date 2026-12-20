@@ -42,6 +42,7 @@ class _ThemePickerState extends ConsumerState<_ThemePicker> {
   Future<void> _start(DateTheme theme) async {
     final sheet = Navigator.of(context);
     final nav = PlayNav.of(context);
+    if (!nav.mayOpen()) return;
     setState(() => _starting = theme.id);
     String? id;
     final ok = await guarded(context, () async {

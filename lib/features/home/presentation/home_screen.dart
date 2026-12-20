@@ -488,8 +488,9 @@ class _QuickActions extends ConsumerWidget {
           action: 'send your tap',
         );
         if (sent) ref.read(analyticsProvider).tapSent();
-        if (sent && context.mounted)
+        if (sent && context.mounted) {
           showSnack(context, '$partnerName will feel that.');
+        }
       },
     );
     final doodle = GradientButton(
