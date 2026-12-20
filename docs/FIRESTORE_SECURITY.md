@@ -7,13 +7,14 @@ File: `firebase/firestore.rules` (rules_version 2). **Rules are the authorizatio
 > Changing rules requires product-owner approval (CLAUDE.md). Every change must ship with emulator tests.
 
 ## 1. Helper functions
-`signedIn()`, `uid()`, `coupleDoc(cid)`, `isMember(cid)` (any status), `isActiveMember(cid)` (status `active`), `onlyChanges(keys)`, `changed()`, `unpaired(userId)`.
+`signedIn()`, `verified()` (signed in with a confirmed email, from the ID token's `email_verified`), `uid()`, `coupleDoc(cid)`, `isMember(cid)` (any status), `isActiveMember(cid)` (status `active`), `onlyChanges(keys)`, `changed()`, `unpaired(userId)`.
 
 ## 2. Business rules and how they're enforced
 
 ### Two-person pairing
 | Requirement | Enforcement |
 |---|---|
+| Both people have a confirmed email (2026-12-20, deployed to **dev only**) | `verified()` on `invites` get/create/update and `couples` create. The Worker's `/couple/reconnect` bypasses rules, so it checks the same claim (403). Codes made before the rules change stay usable until they expire (48 h). Deploy the app first or together: older app versions can't ask for the confirmation |
 | Codes are one-time, expire, can't be listed | `invites`: `get` only, `list: false`; `update` only when `usedBy == null`, before `expiresAt`, by someone other than inviter |
 | Invite can only be created by an unpaired user for themself | `inviterUid == uid()`, `unpaired(uid())`, `createdAt == request.time`, TTL < 49 h |
 | A couple can only contain the inviter + the code user | `couples.create`: `members.size()==2`, `members[1]==uid()`, `joinedWithInvite()` checks via `getAfter` that the invite is marked used by caller with this `coupleId`, both users were unpaired before and both get this `coupleId` after |

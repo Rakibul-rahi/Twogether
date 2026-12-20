@@ -127,6 +127,7 @@ class _NoBackend extends Fake implements BackendClient {}
 
 /// What the app's own shell and Home would otherwise reach for.
 final _noServices = <Override>[
+  emailVerifiedProvider.overrideWith((ref) async => true),
   firestoreProvider.overrideWithValue(_NoFirestore()),
   firebaseAuthProvider.overrideWithValue(_NoAuth()),
   backendProvider.overrideWithValue(_NoBackend()),
@@ -174,7 +175,7 @@ Future<GoRouter> _pump(
   );
   await tester.pumpWidget(
     ProviderScope(
-      overrides: overrides,
+      overrides: [emailVerifiedProvider.overrideWith((ref) async => true), ...overrides],
       child: MaterialApp.router(routerConfig: router),
     ),
   );
@@ -368,7 +369,7 @@ void main() {
           final fields = find.byType(TextFormField);
           await tester.enterText(fields.at(0), signUp ? 'Alice' : 'a@b.com');
           await tester.enterText(fields.at(1), signUp ? 'a@b.com' : 'secret-1');
-          if (signUp) await tester.enterText(fields.at(2), 'secret-1');
+          if (signUp) await tester.enterText(fields.at(2), 'secret-password');
           await tester.tap(
             find.widgetWithText(
               FilledButton,

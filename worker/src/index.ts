@@ -29,12 +29,14 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
       if (request.method !== "POST") throw new HttpError(405, "POST only");
-      const uid = await verifyIdToken(request, env);
+      const { uid, emailVerified } = await verifyIdToken(request, env);
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       const db = new Firestore(env);
       const route = new URL(request.url).pathname;
 
       // Not about a couple the caller already belongs to, so it comes before the membership check.
+      // It pairs people with admin rights, so it needs the same confirmed email as pairing in the Firestore rules.
+      if (route === "/couple/reconnect" && !emailVerified) throw new HttpError(403, "Email not verified");
       if (route === "/couple/reconnect") return Response.json(await handleReconnect(db, uid, body.code));
       // A profile photo belongs to the person, not the couple: it can be set before pairing and survives an unpair.
       if (body.profilePhotoId !== undefined && (route === "/media/sign" || route === "/media/delete")) {

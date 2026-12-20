@@ -29,10 +29,36 @@ class AuthRepository {
       'lastActiveAt': FieldValue.serverTimestamp(),
     });
     // If the connection drops now the account exists and Firestore sends the profile later: don't wait forever.
-    await Future.wait([authName, profile]).timeout(const Duration(seconds: 15), onTimeout: () => const []);
+    // Best effort too: the pairing screen can send the email again.
+    final verification = user.sendEmailVerification().catchError((_) {});
+    await Future.wait([authName, profile, verification]).timeout(const Duration(seconds: 15), onTimeout: () => const []);
   }
 
-  Future<void> sendPasswordReset(String email) => _auth.sendPasswordResetEmail(email: email);
+  Future<void> sendVerificationEmail() async => _auth.currentUser?.sendEmailVerification();
+
+  /// Whether the email is confirmed, asking Firebase when this phone doesn't know yet. The rules and the Worker
+  /// read it from the ID token, so true is only returned once the token says so as well.
+  Future<bool> refreshEmailVerified() async {
+    var user = _auth.currentUser;
+    if (user == null) return false;
+    if (!user.emailVerified) {
+      await user.reload();
+      user = _auth.currentUser; // reload replaces the user object
+    }
+    if (user == null || !user.emailVerified) return false;
+    final token = await user.getIdTokenResult();
+    if (token.claims?['email_verified'] != true) await user.getIdToken(true);
+    return true;
+  }
+
+  /// An unknown email counts as sent: saying otherwise would tell anyone who has an account here.
+  Future<void> sendPasswordReset(String email) async {
+    try {
+      await _auth.sendPasswordResetEmail(email: email);
+    } on FirebaseAuthException catch (e) {
+      if (e.code != 'user-not-found') rethrow;
+    }
+  }
 
   /// Removes this device's push token first, so a signed-out phone stops receiving
   /// the partner's notifications. Best effort: signing out never fails because of it.

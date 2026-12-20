@@ -33,6 +33,8 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
     function uid() { return request.auth.uid; }
+    // Signed in with a confirmed email address: needed for every step of pairing.
+    function verified() { return signedIn() && request.auth.token.get('email_verified', false) == true; }
     // Builds a document path from a string like 'couples/abc'. (Interpolating such a string
     // with $() would make one path segment containing a slash, and every get()/exists() would error.)
     function docPath(p) { return path('/databases/' + database + '/documents/' + p); }
@@ -137,9 +139,9 @@ service cloud.firestore {
 
     match /invites/{code} {
       // The code itself is the secret: it can be fetched by code but never listed.
-      allow get: if signedIn();
+      allow get: if verified();
       allow list: if false;
-      allow create: if signedIn()
+      allow create: if verified()
         && code.matches('^[A-HJ-NP-Z2-9]{6}$')
         && request.resource.data.keys().hasOnly(['inviterUid', 'createdAt', 'expiresAt', 'hasLetter'])
         && request.resource.data.inviterUid == uid()
@@ -150,7 +152,7 @@ service cloud.firestore {
         && request.resource.data.hasLetter is bool
         && unpaired(uid());
       // Accepting: once, before expiry, by someone else, together with creating the couple.
-      allow update: if signedIn()
+      allow update: if verified()
         && resource.data.get('usedBy', null) == null
         && resource.data.inviterUid != uid()
         && resource.data.expiresAt > request.time
@@ -179,7 +181,7 @@ service cloud.firestore {
       allow read: if signedIn() && uid() in resource.data.members && resource.data.status == 'active';
 
       // Created by the joiner, in the same write that marks the invite used and sets both coupleIds.
-      allow create: if signedIn()
+      allow create: if verified()
         && request.resource.data.keys().hasOnly(['members', 'status', 'createdAt', 'inviteCode'])
         && request.resource.data.status == 'active'
         && request.resource.data.createdAt == request.time

@@ -49,7 +49,7 @@ String _auth(String code) => switch (code) {
       'user-not-found' || 'wrong-password' || 'invalid-credential' || 'invalid-login-credentials' =>
         'Email or password is incorrect.',
       'email-already-in-use' => 'An account with that email already exists. Try signing in instead.',
-      'weak-password' => 'Choose a stronger password (at least 6 characters).',
+      'weak-password' || 'password-does-not-meet-requirements' => 'Choose a longer, stronger password.',
       'too-many-requests' => 'Too many attempts. Please wait a moment and try again.',
       'network-request-failed' => _offline,
       'operation-not-allowed' => "Email sign-in isn't available right now.",

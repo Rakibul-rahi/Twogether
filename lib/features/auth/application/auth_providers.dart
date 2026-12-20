@@ -16,4 +16,11 @@ final authStateProvider = StreamProvider<User?>(
   (ref) => ref.watch(authRepositoryProvider).authStateChanges(),
 );
 
+/// Whether the signed-in person has confirmed their email (needed to pair). Asks Firebase, so it can fail offline;
+/// invalidate it to check again. No automatic retries: the screen offers "Try again".
+final emailVerifiedProvider = FutureProvider.autoDispose<bool>((ref) {
+  ref.watch(currentUidProvider); // another account: ask again
+  return ref.watch(authRepositoryProvider).refreshEmailVerified();
+}, retry: (_, _) => null);
+
 final currentUidProvider = Provider<String?>((ref) => ref.watch(authStateProvider).value?.uid);

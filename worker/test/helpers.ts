@@ -28,12 +28,13 @@ interface TokenOptions {
   issuer?: string;
   expiresAt?: number;
   signWith?: "google" | "other";
+  emailVerified?: boolean;
 }
 
 /** A Firebase-style ID token for `uid`, valid unless overridden. */
 export async function idToken(uid: string, o: TokenOptions = {}): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  return new SignJWT({})
+  return new SignJWT({ email_verified: o.emailVerified ?? true })
     .setProtectedHeader({ alg: "RS256", kid: "k1" })
     .setSubject(uid)
     .setIssuer(o.issuer ?? `https://securetoken.google.com/${PROJECT}`)

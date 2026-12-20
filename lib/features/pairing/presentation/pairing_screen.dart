@@ -9,6 +9,8 @@ import '../../../app/router_hold.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../auth/application/auth_providers.dart';
+import '../../auth/presentation/verify_email_card.dart';
 import '../../profile/application/profile_providers.dart';
 import '../application/pending_invite.dart';
 import '../data/pairing_repository.dart';
@@ -121,9 +123,21 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
       }
     });
 
+    final verified = ref.watch(emailVerifiedProvider);
     return Scaffold(
       appBar: AppBar(title: const FittedBox(fit: BoxFit.scaleDown, child: Text('Connect with your partner'))),
-      body: ScreenBody(
+      body: AsyncValueView(
+        value: verified,
+        onRetry: () => ref.invalidate(emailVerifiedProvider),
+        data: (verified) => verified ? _pairing(context) : const ScreenBody(
+          padding: EdgeInsets.symmetric(vertical: 20),
+          children: [VerifyEmailCard()],
+        ),
+      ),
+    );
+  }
+
+  Widget _pairing(BuildContext context) => ScreenBody(
         padding: const EdgeInsets.symmetric(vertical: 20),
         children: [
           SegmentedButton<_Mode>(
@@ -137,9 +151,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
           const SizedBox(height: 20),
           if (_mode == _Mode.create) _createCard(context) else _enterCard(context),
         ],
-      ),
-    );
-  }
+      );
 
   Widget _createCard(BuildContext context) {
     final theme = Theme.of(context);
