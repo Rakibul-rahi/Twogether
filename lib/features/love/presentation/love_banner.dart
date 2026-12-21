@@ -4,7 +4,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
-import '../../../core/theme/mood_theme.dart';
+import '../../../core/widgets/soft_banner.dart';
 
 const loveBannerDuration = Duration(seconds: 5);
 
@@ -12,7 +12,11 @@ OverlayEntry? _current;
 
 /// Slides a love banner in from the top and removes it after [loveBannerDuration]
 /// (or when tapped / swiped up). A new one replaces any banner still showing.
-void showLoveBanner(BuildContext context, String message, {Duration duration = loveBannerDuration}) {
+void showLoveBanner(
+  BuildContext context,
+  String message, {
+  Duration duration = loveBannerDuration,
+}) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
   _current?.remove();
@@ -32,7 +36,12 @@ void showLoveBanner(BuildContext context, String message, {Duration duration = l
 }
 
 class LoveBanner extends StatefulWidget {
-  const LoveBanner({super.key, required this.message, required this.onRemoved, this.duration = loveBannerDuration});
+  const LoveBanner({
+    super.key,
+    required this.message,
+    required this.onRemoved,
+    this.duration = loveBannerDuration,
+  });
 
   final String message;
   final VoidCallback onRemoved;
@@ -73,9 +82,9 @@ class _LoveBannerState extends State<LoveBanner> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final b = theme.brightness;
-    final mood = MoodTheme.of(context);
-    final (:gradient, text: fg) = mood.textFill(b);
+    // Only the heart beats, and not under reduced motion.
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    const heart = Icon(Icons.favorite_rounded);
 
     return Positioned(
       top: 0,
@@ -83,10 +92,17 @@ class _LoveBannerState extends State<LoveBanner> {
       right: 0,
       child: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.xs, AppSpacing.md, 0),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.xs,
+            AppSpacing.md,
+            0,
+          ),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: AppSpacing.maxContentWidth),
+              constraints: const BoxConstraints(
+                maxWidth: AppSpacing.maxContentWidth,
+              ),
               child: AnimatedSlide(
                 offset: _visible ? Offset.zero : const Offset(0, -1.6),
                 duration: AppMotion.calm,
@@ -102,26 +118,22 @@ class _LoveBannerState extends State<LoveBanner> {
                       onVerticalDragEnd: (d) {
                         if ((d.primaryVelocity ?? 0) < 0) _dismiss();
                       },
-                      child: Material(
-                        color: Colors.transparent,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: gradient,
-                            borderRadius: BorderRadius.circular(AppRadius.card),
-                            boxShadow: [BoxShadow(color: mood.accentFor(b).withValues(alpha: 0.4), blurRadius: 32, offset: const Offset(0, 12))],
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.md),
-                            child: Row(
-                              children: [
-                                Icon(Icons.favorite_rounded, color: fg, size: 26)
-                                    .animate(onPlay: (c) => c.repeat(reverse: true))
-                                    .scale(end: const Offset(1.22, 1.22), duration: const Duration(milliseconds: 650), curve: Curves.easeInOut),
-                                const SizedBox(width: AppSpacing.sm),
-                                Expanded(child: Text(widget.message, style: theme.textTheme.titleLarge?.copyWith(color: fg))),
-                              ],
-                            ),
-                          ),
+                      child: BannerSurface(
+                        leading: reduce
+                            ? heart
+                            : heart
+                                  .animate(
+                                    onPlay: (c) => c.repeat(reverse: true),
+                                  )
+                                  .scale(
+                                    end: const Offset(1.22, 1.22),
+                                    duration: const Duration(milliseconds: 650),
+                                    curve: Curves.easeInOut,
+                                  ),
+                        // The love note carries feeling: the serif.
+                        child: Text(
+                          widget.message,
+                          style: theme.textTheme.headlineSmall,
                         ),
                       ),
                     ),

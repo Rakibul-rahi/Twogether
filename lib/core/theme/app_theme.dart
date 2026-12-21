@@ -153,6 +153,19 @@ abstract final class AppTheme {
       fontFamily: AppTypography.body,
       splashFactory: InkSparkle.splashFactory,
       extensions: [mood, palette],
+      // The floating tab bar (the app shell gives it its inset, corners and hairline): solid, no blur.
+      navigationBarTheme: NavigationBarThemeData(
+        height: 64,
+        elevation: 0,
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: scheme.secondaryContainer,
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (s) => textTheme.labelSmall?.copyWith(
+            color: s.contains(WidgetState.selected) ? text : secondary,
+          ),
+        ),
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,

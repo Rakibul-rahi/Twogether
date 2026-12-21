@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../theme/game_theme.dart';
 import '../theme/mood_theme.dart';
@@ -102,9 +104,6 @@ class _SoftBannerState extends State<SoftBanner> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final b = theme.brightness;
-    final mood = MoodTheme.of(context);
-    final (:gradient, text: fg) = mood.textFill(b);
     final reduce = MediaQuery.disableAnimationsOf(context);
     final duration = reduce ? Duration.zero : AppMotion.calm;
     return Positioned(
@@ -148,53 +147,101 @@ class _SoftBannerState extends State<SoftBanner> {
                       onVerticalDragEnd: (d) {
                         if ((d.primaryVelocity ?? 0) < 0) _dismiss();
                       },
-                      child: Material(
-                        color: Colors.transparent,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: gradient,
-                            borderRadius: BorderRadius.circular(AppRadius.card),
-                            boxShadow: [
-                              BoxShadow(
-                                color: mood.accentFor(b).withValues(alpha: 0.4),
-                                blurRadius: 32,
-                                offset: const Offset(0, 12),
-                              ),
-                            ],
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(AppSpacing.md),
-                            child: Row(
-                              children: [
-                                Icon(widget.icon, color: fg, size: 26),
-                                const SizedBox(width: AppSpacing.sm),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        widget.title,
-                                        style: theme.textTheme.titleMedium
-                                            ?.copyWith(color: fg),
-                                      ),
-                                      Text(
-                                        widget.subtitle,
-                                        style: theme.textTheme.bodyMedium
-                                            ?.copyWith(
-                                              color: fg.withValues(alpha: 0.9),
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
+                      child: BannerSurface(
+                        leading: Icon(widget.icon),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.title,
+                              style: theme.textTheme.titleSmall,
                             ),
-                          ),
+                            Text(
+                              widget.subtitle,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The frosted card both top banners sit on: the raised surface, slightly see-through over a 24 px blur, a
+/// hairline and 18 px corners. [leading] (an icon) sits in a small disc of the accent, the only colour on it.
+class BannerSurface extends StatelessWidget {
+  const BannerSurface({super.key, required this.leading, required this.child});
+
+  final Widget leading;
+  final Widget child;
+
+  static const radius = 18.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final b = theme.brightness;
+    final dark = b == Brightness.dark;
+    final mood = MoodTheme.of(context);
+    final shape = BorderRadius.circular(radius);
+    return Material(
+      color: Colors.transparent,
+      child: DecoratedBox(
+        // Floating over the app: the one place besides sheets that keeps a shadow.
+        decoration: BoxDecoration(
+          borderRadius: shape,
+          boxShadow: AppShadows.soft(b),
+        ),
+        child: ClipRRect(
+          borderRadius: shape,
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHigh.withValues(
+                  alpha: dark ? 0.9 : 0.94,
+                ),
+                borderRadius: shape,
+                border: Border.all(
+                  color: dark ? AppColors.darkLineStrong : AppColors.lightLine,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
+                ),
+                child: Row(
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: mood.accentGradient(b),
+                      ),
+                      child: SizedBox.square(
+                        dimension: 36,
+                        child: IconTheme(
+                          data: IconThemeData(
+                            color: mood.onAccent(b),
+                            size: 20,
+                          ),
+                          child: Center(child: leading),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(child: child),
+                  ],
                 ),
               ),
             ),

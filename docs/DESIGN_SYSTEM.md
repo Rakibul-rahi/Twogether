@@ -47,6 +47,10 @@ app's existing theme code. All tokens live in `lib/core/theme/`; screens never h
    fill (contrast-checked by `chat_theme_test.dart`), theirs the raised surface + hairline. Composer field rounded
    like the bubbles, hint "Message Sara…". `PremiumCard` draws its hairline on top, so edge-to-edge photos in
    Moments cards keep it; the video placeholder is a shade off the card.
-5. Navigation + banners (solid nav bar with a hairline; blur only on banners and sheets).
+5. **Navigation + banners** — done: the tab bar floats (8 px from the sides, 64 high, radius 24, hairline, soft
+   shadow) and is solid, not frosted (a full-width blur over scrolling lists is too costly on low-end phones); the
+   side rail from 600 dp is unchanged. Both top banners share `BannerSurface`: frosted raised surface (24 px blur),
+   radius 18, hairline, the icon in an accent disc; the love note is in the serif and its heart holds still under
+   reduced motion.
 6. Quiz result ring. 7. Fixed game theme. 8. Light-theme and accessibility pass (2× text, reduced motion incl.
    love-tap haptics/sound, Bengali font fallback — new font files need approval).

@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/analytics/analytics.dart';
+import '../core/theme/app_colors.dart';
+import '../core/theme/app_theme.dart';
 import '../core/notifications/love_alert.dart';
 import '../core/utils/clock.dart';
 import '../core/widgets/soft_banner.dart';
@@ -220,14 +222,71 @@ class AppShell extends ConsumerWidget {
       bottomNavigationBar: rail
           ? null
           : MediaQuery.withClampedTextScaling(
-              // A fifth of the screen each: as big as still fits "Memories" on one line.
-              maxScaleFactor: (width / 330).clamp(1, 1.3),
-              child: NavigationBar(
-                selectedIndex: shell.currentIndex,
-                onDestinationSelected: select,
-                destinations: destinations,
+              // A fifth of the bar each: as big as still fits "Memories" on one line.
+              maxScaleFactor: ((width - 2 * _FloatingBar.inset) / 330).clamp(
+                1,
+                1.3,
+              ),
+              child: _FloatingBar(
+                child: NavigationBar(
+                  selectedIndex: shell.currentIndex,
+                  onDestinationSelected: select,
+                  destinations: destinations,
+                ),
               ),
             ),
+    );
+  }
+}
+
+/// The tab bar as a floating card: inset from the edges, rounded, a hairline and a soft shadow. Solid rather than
+/// frosted: a full-width blur over scrolling lists costs too much on low-end phones.
+class _FloatingBar extends StatelessWidget {
+  const _FloatingBar({required this.child});
+
+  final Widget child;
+
+  /// From the screen's sides: small, so five tabs keep their room on a small phone.
+  static const inset = AppSpacing.xs;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = Theme.of(context).brightness;
+    final shape = BorderRadius.circular(AppRadius.card);
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: inset),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: shape,
+            boxShadow: AppShadows.soft(b),
+          ),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: shape,
+              border: Border.all(
+                color: b == Brightness.dark
+                    ? AppColors.darkLineStrong
+                    : AppColors.lightLine,
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: shape,
+              // The SafeArea above already keeps it clear of the system bar.
+              child: MediaQuery.removePadding(
+                context: context,
+                removeBottom: true,
+                removeLeft: true,
+                removeRight: true,
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
