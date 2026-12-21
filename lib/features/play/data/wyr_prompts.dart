@@ -127,4 +127,84 @@ const wyrPrompts = <WyrPrompt>[
     a: 'Meet halfway somewhere new',
     b: 'Take turns visiting each other\'s home',
   ),
+  WyrPrompt(
+    id: 'w31',
+    a: 'Get a love letter in the post',
+    b: 'Get a surprise video message',
+  ),
+  WyrPrompt(id: 'w32', a: 'Have breakfast in bed', b: 'Have a midnight picnic'),
+  WyrPrompt(
+    id: 'w33',
+    a: 'Relive our first date',
+    b: 'Skip ahead to our next one',
+  ),
+  WyrPrompt(
+    id: 'w34',
+    a: 'Share one toothbrush for a week',
+    b: 'Share one pair of socks for a week',
+  ),
+  WyrPrompt(
+    id: 'w35',
+    a: 'Always know what I\'m thinking',
+    b: 'Always know what I\'m feeling',
+  ),
+  WyrPrompt(
+    id: 'w36',
+    a: 'Slow dance in the kitchen',
+    b: 'Sing karaoke together',
+  ),
+  WyrPrompt(id: 'w37', a: 'Have a matching tattoo', b: 'Have matching pajamas'),
+  WyrPrompt(
+    id: 'w38',
+    a: 'Watch the sunrise together',
+    b: 'Watch the sunset together',
+  ),
+  WyrPrompt(
+    id: 'w39',
+    a: 'Have a house full of plants',
+    b: 'Have a house full of pets',
+  ),
+  WyrPrompt(id: 'w40', a: 'Win the lottery', b: 'Live twice as long together'),
+  WyrPrompt(
+    id: 'w41',
+    a: 'Go camping under the stars',
+    b: 'Stay in a fancy hotel',
+  ),
+  WyrPrompt(
+    id: 'w42',
+    a: 'Only communicate in emojis for a day',
+    b: 'Only communicate in voice notes for a day',
+  ),
+  WyrPrompt(
+    id: 'w43',
+    a: 'Have a chef cook for us',
+    b: 'Take a cooking class together',
+  ),
+  WyrPrompt(
+    id: 'w44',
+    a: 'Get lost in a new city together',
+    b: 'Know our own city inside out',
+  ),
+  WyrPrompt(
+    id: 'w45',
+    a: 'Be the big spoon forever',
+    b: 'Be the little spoon forever',
+  ),
+  WyrPrompt(
+    id: 'w46',
+    a: 'Read each other\'s old diaries',
+    b: 'Read each other\'s future diaries',
+  ),
+  WyrPrompt(
+    id: 'w47',
+    a: 'Have a snowball fight',
+    b: 'Have a water balloon fight',
+  ),
+  WyrPrompt(id: 'w48', a: 'Plan every date', b: 'Be surprised by every date'),
+  WyrPrompt(id: 'w49', a: 'Share every dessert', b: 'Always order our own'),
+  WyrPrompt(
+    id: 'w50',
+    a: 'Go back to the day we met',
+    b: 'See the day we\'re finally together for good',
+  ),
 ];
