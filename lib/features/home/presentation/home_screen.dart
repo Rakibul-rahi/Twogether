@@ -41,7 +41,6 @@ import '../../mood/application/mood_providers.dart';
 import '../../mood/presentation/my_mood_card.dart';
 import '../../profile/application/profile_providers.dart';
 import '../../profile/domain/app_user.dart';
-import '../../together/application/together_providers.dart';
 import '../../../core/widgets/adaptive.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -163,7 +162,7 @@ class _Eyebrow extends StatelessWidget {
 }
 
 /// The connection card: the partner with their mood ring, their time and mood, the next visit as a pill, and
-/// three numbers (days together, days to the anniversary, the daily-question streak).
+/// two numbers (days together, days to the anniversary).
 class _PartnerHero extends ConsumerWidget {
   const _PartnerHero({required this.partner, this.couple});
 
@@ -199,7 +198,6 @@ class _PartnerHero extends ConsumerWidget {
         ? null
         : now.difference(c!.relationshipStart!).inDays;
     final anniversary = nextAnniversary(c?.relationshipStart, now);
-    final streak = ref.watch(questionStreakProvider).value;
     final big = isBigText(context);
     final avatar = MoodAvatar(
       name: partner.displayName,
@@ -251,7 +249,6 @@ class _PartnerHero extends ConsumerWidget {
             : 'to anniversary',
         onTap: () => context.push(Routes.settings),
       ),
-      _Stat(value: streak?.toString(), label: 'day streak'),
     ];
 
     return PremiumCard(
@@ -279,7 +276,7 @@ class _PartnerHero extends ConsumerWidget {
             padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
             child: _Hairline(),
           ),
-          // Three across; under each other when the text is big.
+          // Side by side; under each other when the text is big.
           if (big)
             Wrap(
               spacing: AppSpacing.lg,
