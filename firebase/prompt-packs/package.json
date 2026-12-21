@@ -1,0 +1,12 @@
+{
+  "name": "couple-prompt-packs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node publish.mjs --check",
+    "test": "node --test validate.test.mjs"
+  },
+  "devDependencies": {
+    "firebase-admin": "^14.7.0"
+  }
+}

@@ -833,5 +833,12 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if false;
     }
+
+    // Game prompts and Draw & Guess words published for every couple (firebase/prompt-packs writes them
+    // with admin credentials). Content only: no user data, so any signed-in user reads.
+    match /gamePacks/{packId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
   }
 }

@@ -82,6 +82,8 @@ Features: `auth`, `profile`, `couple`, `pairing`, `home`, `moments`, `together`,
 
 **Navigation after sign-in / pairing**: the sign-in and pairing screens are opened with `push`; go_router's redirect does not move pushed screens (reproduced in `test/app/router_push_redirect_test.dart`), so the screens call `context.go(Routes.home)` themselves, and the pairing screen also leaves when a partner uses our code.
 
+**Published content** (no app update needed): quizzes (`quizzes/{id}`, written in the console) and game prompts / Draw & Guess words (`gamePacks/{packId}`, written by `firebase/prompt-packs/publish.mjs` from JSON in the repo). The app reads both read-only and merges them into the bundled content (`quizCatalogProvider`; `wyrCatalogProvider` and the other prompt catalogs, `drawWordsProvider`). Published items only add or retire, never change what a stored id means, so games and quizzes already played keep reading the same text.
+
 **Unpair**: batch sets couple `status: ended, purgeAfter: +30d` and removes `coupleId` from both users; Worker cron purges after 30 days.
 
 ## 4. Environments

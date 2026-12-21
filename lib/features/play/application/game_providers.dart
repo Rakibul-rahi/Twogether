@@ -7,13 +7,16 @@ import '../../../core/firebase/firebase_providers.dart';
 import '../../../core/utils/clock.dart';
 import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
+import '../data/draw_words.dart';
 import '../data/game_repository.dart';
 import '../data/likely_prompts.dart';
 import '../data/sentence_prompts.dart';
 import '../data/trivia_prompts.dart';
 import '../data/wyr_prompts.dart';
+import '../domain/draw_level.dart';
 import '../domain/draw_logic.dart';
 import '../domain/game_logic.dart';
+import '../domain/game_packs.dart';
 import '../domain/game_session.dart';
 import '../domain/game_round.dart';
 import '../domain/likely_prompt.dart';
@@ -21,8 +24,8 @@ import '../domain/sentence_prompt.dart';
 import '../domain/trivia_prompt.dart';
 import '../domain/wyr_prompt.dart';
 
-/// The pack id stored with a Draw & Guess game (it has no prompt packs: the words are secret).
-const drawPackId = 'draw_v1';
+/// The level a Draw & Guess game starts at when none is chosen (date nights, games in a call).
+const drawDefaultLevel = DrawLevel.medium;
 
 /// Rounds in one game.
 const gameRounds = 10;
@@ -32,24 +35,76 @@ final gameRepositoryProvider = Provider<GameRepository>(
       GameRepository(ref.watch(firestoreProvider), ref.watch(backendProvider)),
 );
 
-/// The prompts the app knows, by id (seams so tests can use their own).
+/// The prompt packs published in Firestore (nothing when signed out).
+final gamePacksStreamProvider = StreamProvider<GamePacks>((ref) {
+  if (ref.watch(currentUidProvider) == null) {
+    return Stream.value(GamePacks.empty);
+  }
+  return ref.watch(gameRepositoryProvider).watchPacks().map(parseGamePacks);
+});
+
+/// The published packs; empty until they load, offline with nothing cached, or on error: the bundled
+/// prompts always work.
+final publishedPacksProvider = Provider<GamePacks>(
+  (ref) => ref.watch(gamePacksStreamProvider).value ?? GamePacks.empty,
+);
+
+/// Whether the published packs have loaded (or failed to). Until then a game with a prompt this phone
+/// doesn't know yet waits instead of saying it can't be shown.
+final gamePacksSettledProvider = Provider<bool>((ref) {
+  final packs = ref.watch(gamePacksStreamProvider);
+  return packs.hasValue || packs.hasError;
+});
+
+/// The prompts the app knows, by id: bundled plus published (seams so tests can use their own).
 final wyrCatalogProvider = Provider<Map<String, WyrPrompt>>(
-  (ref) => {for (final p in wyrPrompts) p.id: p},
+  (ref) => mergePrompts(
+    wyrPrompts,
+    ref.watch(publishedPacksProvider).wyr,
+    id: (p) => p.id,
+    key: (p) => '${p.a}|${p.b}',
+  ),
 );
 
 final likelyCatalogProvider = Provider<Map<String, LikelyPrompt>>(
-  (ref) => {for (final p in likelyPrompts) p.id: p},
+  (ref) => mergePrompts(
+    likelyPrompts,
+    ref.watch(publishedPacksProvider).likely,
+    id: (p) => p.id,
+    key: (p) => p.text,
+  ),
 );
 
 final triviaCatalogProvider = Provider<Map<String, TriviaPrompt>>(
-  (ref) => {for (final p in triviaPrompts) p.id: p},
+  (ref) => mergePrompts(
+    triviaPrompts,
+    ref.watch(publishedPacksProvider).trivia,
+    id: (p) => p.id,
+    key: (p) => p.topic,
+  ),
 );
 
 final sentenceCatalogProvider = Provider<Map<String, SentencePrompt>>(
-  (ref) => {
-    for (final p in [...sentencePrompts, ...sentenceExtraPrompts]) p.id: p,
-  },
+  (ref) => mergePrompts(
+    [...sentencePrompts, ...sentenceExtraPrompts],
+    ref.watch(publishedPacksProvider).sentence,
+    id: (p) => p.id,
+    key: (p) => p.text,
+  ),
 );
+
+/// The words a Draw & Guess game of [level] offers (bonus words aside): bundled plus published.
+final drawWordsProvider = Provider.family<List<String>, DrawLevel>((
+  ref,
+  level,
+) {
+  final packs = ref.watch(publishedPacksProvider);
+  return mergeDrawWords(
+    drawWordsFor(level),
+    packs.drawWords[level] ?? const [],
+    packs.retiredWords,
+  );
+});
 
 /// The rounds of [session] as the screens show them, or null when this version of the app can't show it
 /// (a kind or prompt it doesn't know). For Who Is More Likely To, option 0 is whoever started the game and
@@ -346,7 +401,11 @@ class GameActions {
   }
 
   /// Starts a game of [kind]: [gameRounds] prompts, avoiding ones from the couple's recent games of it.
-  Future<String> start(GameKind kind) {
+  /// Draw & Guess has no prompts (the words are secret): its [drawLevel] is stored as the pack id.
+  Future<String> start(
+    GameKind kind, {
+    DrawLevel drawLevel = drawDefaultLevel,
+  }) {
     final (coupleId, uid) = _who();
     final recent = {
       for (final s
@@ -354,25 +413,27 @@ class GameActions {
               .take(8))
         if (s.kind == kind) ...s.promptIds,
     };
-    final (packId, allIds) = switch (kind) {
-      GameKind.wyr => (wyrPackId, _ref.read(wyrCatalogProvider).keys.toList()),
-      GameKind.likely => (
-        likelyPackId,
-        _ref.read(likelyCatalogProvider).keys.toList(),
-      ),
+    final (packId, catalogIds) = switch (kind) {
+      GameKind.wyr => (wyrPackId, _ref.read(wyrCatalogProvider).keys),
+      GameKind.likely => (likelyPackId, _ref.read(likelyCatalogProvider).keys),
       GameKind.sentence => (
         sentencePackId,
-        // the regular pack only: the date-night closers are never picked at random
-        [for (final p in sentencePrompts) p.id],
+        // the date-night closers are never picked at random
+        _ref
+            .read(sentenceCatalogProvider)
+            .keys
+            .where((id) => !sentenceExtraPrompts.any((p) => p.id == id)),
       ),
-      GameKind.trivia => (
-        triviaPackId,
-        _ref.read(triviaCatalogProvider).keys.toList(),
-      ),
-      GameKind.draw => (drawPackId, const <String>[]),
+      GameKind.trivia => (triviaPackId, _ref.read(triviaCatalogProvider).keys),
+      GameKind.draw => (drawLevel.packId, const <String>[]),
       GameKind.date => throw StateError('A date night starts from its theme'),
       GameKind.unknown => throw StateError('Unknown game'),
     };
+    final allIds = pickableIds(
+      catalogIds,
+      _ref.read(publishedPacksProvider).retired,
+      atLeast: gameRounds,
+    );
     return _ref
         .read(gameRepositoryProvider)
         .createSession(

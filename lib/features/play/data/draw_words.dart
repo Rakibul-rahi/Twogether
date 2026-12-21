@@ -1,6 +1,171 @@
-/// Bundled Draw & Guess words (the drawer's phone picks one at random for each round and stores it as the
-/// round's secret). Funny and easy to sketch, since the clock is running.
-const drawWords = <String>[
+import '../domain/draw_level.dart';
+
+/// Bundled Draw & Guess words. For each round the drawer's phone offers three: two of the game's level and
+/// one romantic bonus word, and stores the chosen one as the round's secret. Never rename a word that may
+/// be in a saved game: the bonus is recognised by the word itself.
+
+/// Easy: everyday objects, and silly food and animals.
+const drawEasyWords = <String>[
+  'Apple',
+  'Banana',
+  'Pizza',
+  'Phone',
+  'Clock',
+  'Chair',
+  'Table',
+  'Bottle',
+  'Umbrella',
+  'Guitar',
+  'Camera',
+  'Bicycle',
+  'Balloon',
+  'Candle',
+  'Key',
+  'Mirror',
+  'Glass',
+  'Spoon',
+  'Pillow',
+  'Toothbrush',
+  'Shoe',
+  'Hat',
+  'Book',
+  'Scissors',
+  'Backpack',
+  'Laptop',
+  'Cupcake',
+  'Donut',
+  'Ice cream',
+  'Sunglasses',
+  // funny and chaotic
+  'Chicken',
+  'Pickle',
+  'Sausage',
+  'Mustache',
+  'Slipper',
+  'Potato',
+  'Broccoli',
+  'Sneeze',
+  'Clown',
+  'Hamster',
+  'Jelly bean',
+  'Waffle',
+  'Spaghetti',
+  'Meatball',
+  'Marshmallow',
+  'Cucumber',
+  'Coconut',
+  'Bubble gum', 'Donkey', 'Sloth', 'Monkey', 'Lollipop', 'Mummy', 'Lobster',
+];
+
+/// Medium: animals, places and fantasy, fun to draw.
+const drawMediumWords = <String>[
+  'Dinosaur',
+  'Octopus',
+  'Penguin',
+  'Kangaroo',
+  'Flamingo',
+  'Unicorn',
+  'Mermaid',
+  'Robot',
+  'Astronaut',
+  'Pirate',
+  'Vampire',
+  'Zombie',
+  'Dragon',
+  'Cactus',
+  'Watermelon',
+  'Pineapple',
+  'Popcorn',
+  'Snowman',
+  'Volcano',
+  'Lighthouse',
+  'Castle',
+  'Rocket',
+  'Helicopter',
+  'Submarine',
+  'Crown',
+  'Treasure',
+  'Parachute',
+  'Roller coaster',
+  'Jellyfish',
+  'Peacock',
+];
+
+/// Hard: unusual objects and big ideas.
+const drawHardWords = <String>[
+  'Telescope',
+  'Microscope',
+  'Chandelier',
+  'Hourglass',
+  'Typewriter',
+  'Accordion',
+  'Windmill',
+  'Ferris wheel',
+  'Spaceship',
+  'Scarecrow',
+  'Dreamcatcher',
+  'Kaleidoscope',
+  'Stethoscope',
+  'Thermometer',
+  'Compass',
+  'Hammock',
+  'Origami',
+  'Pyramid',
+  'Labyrinth',
+  'Quicksand',
+  'Tornado',
+  'Tsunami',
+  'Eclipse',
+  'Aurora',
+  'Black hole',
+  'Anemone',
+  'Chameleon',
+  'Porcupine',
+  'Seahorse',
+];
+
+/// The couple's bonus words: one is offered each round at every level, and guessing it earns
+/// [drawBonusPoints] more.
+const drawBonusWords = <String>[
+  'Heart',
+  'Rose',
+  'Cupid',
+  'Ring',
+  'Teddy',
+  'Chocolate',
+  'Bouquet',
+  'Wedding',
+  'Kiss',
+  'Hug',
+  'Love letter',
+  'Candlelight',
+  'Sunset',
+  'Moonlight',
+  'Diamond',
+  'Heartbeat',
+  'Forever',
+  'Proposal',
+  'Valentine',
+  'Fireworks',
+];
+
+/// Extra points for a solved bonus word.
+const drawBonusPoints = 3;
+
+/// Whether [word] (a round's stored secret) is a bonus word.
+bool isDrawBonusWord(String? word) =>
+    word != null && drawBonusWords.contains(word);
+
+/// The words a game of [level] picks from (bonus words aside).
+List<String> drawWordsFor(DrawLevel level) => switch (level) {
+  DrawLevel.easy => drawEasyWords,
+  DrawLevel.medium => drawMediumWords,
+  DrawLevel.hard => drawHardWords,
+  DrawLevel.classic => drawClassicWords,
+};
+
+/// The funny phrases of the first version (games started as [DrawLevel.classic]).
+const drawClassicWords = <String>[
   'a penguin on a bike',
   'a cat doing yoga',
   'a sleepy pizza',

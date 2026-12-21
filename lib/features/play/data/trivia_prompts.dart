@@ -181,4 +181,134 @@ const triviaPrompts = <TriviaPrompt>[
     topic: 'kind of surprise',
     options: ['A gift', 'A trip', 'A note', 'A visit'],
   ),
+  TriviaPrompt(
+    id: 't31',
+    topic: 'favorite breakfast',
+    options: ['Eggs', 'Pancakes', 'Cereal', 'Just coffee'],
+  ),
+  TriviaPrompt(
+    id: 't32',
+    topic: 'go-to karaoke song style',
+    options: [
+      'A power ballad',
+      'A cheesy pop hit',
+      'A rap verse',
+      'Never singing',
+    ],
+  ),
+  TriviaPrompt(
+    id: 't33',
+    topic: 'way to cheer up',
+    options: ['A good cry', 'Comfort food', 'A long talk', 'Some alone time'],
+  ),
+  TriviaPrompt(
+    id: 't34',
+    topic: 'favorite animal',
+    options: ['Dog', 'Cat', 'Penguin', 'Otter'],
+  ),
+  TriviaPrompt(
+    id: 't35',
+    topic: 'cooking skill level',
+    options: ['Master chef', 'Decent', 'Toast at best', 'Takeaway expert'],
+  ),
+  TriviaPrompt(
+    id: 't36',
+    topic: 'favorite board or card game vibe',
+    options: ['Strategy', 'Party games', 'Classic cards', 'I just like snacks'],
+  ),
+  TriviaPrompt(
+    id: 't37',
+    topic: 'ideal birthday',
+    options: ['Big celebration', 'Small dinner', 'A day away', 'Ignore it'],
+  ),
+  TriviaPrompt(
+    id: 't38',
+    topic: 'shopping style',
+    options: ['Quick and done', 'Browse for hours', 'Online only', 'Avoid it'],
+  ),
+  TriviaPrompt(
+    id: 't39',
+    topic: 'phone ringtone mode',
+    options: ['Loud', 'Vibrate', 'Silent', 'Depends on the day'],
+  ),
+  TriviaPrompt(
+    id: 't40',
+    topic: 'favorite type of book or show',
+    options: ['Mystery', 'Romance', 'Sci-fi', 'True stories'],
+  ),
+  TriviaPrompt(
+    id: 't41',
+    topic: 'love of spicy food',
+    options: [
+      'The hotter the better',
+      'A little kick',
+      'Mild please',
+      'No spice ever',
+    ],
+  ),
+  TriviaPrompt(
+    id: 't42',
+    topic: 'way to handle an argument',
+    options: [
+      'Talk it out now',
+      'Cool off first',
+      'Write it down',
+      'Make a joke',
+    ],
+  ),
+  TriviaPrompt(
+    id: 't43',
+    topic: 'dream job as a kid',
+    options: ['Doctor', 'Astronaut', 'Artist', 'Teacher'],
+  ),
+  TriviaPrompt(
+    id: 't44',
+    topic: 'favorite fruit',
+    options: ['Mango', 'Strawberry', 'Apple', 'Watermelon'],
+  ),
+  TriviaPrompt(
+    id: 't45',
+    topic: 'sleeping position',
+    options: ['On my back', 'On my side', 'On my stomach', 'Starfish'],
+  ),
+  TriviaPrompt(
+    id: 't46',
+    topic: 'favorite kind of gift to receive',
+    options: [
+      'Something handmade',
+      'Something useful',
+      'An experience',
+      'Flowers',
+    ],
+  ),
+  TriviaPrompt(
+    id: 't47',
+    topic: 'idea of a lazy Sunday',
+    options: [
+      'Pajamas all day',
+      'Brunch out',
+      'Long walk',
+      'Catching up on chores',
+    ],
+  ),
+  TriviaPrompt(
+    id: 't48',
+    topic: 'favorite sound',
+    options: ['Rain', 'Ocean waves', 'Laughter', 'Birdsong'],
+  ),
+  TriviaPrompt(
+    id: 't49',
+    topic: 'way to start a trip',
+    options: [
+      'Airport snacks',
+      'A playlist',
+      'A nap',
+      'Checking the plan again',
+    ],
+  ),
+  TriviaPrompt(
+    id: 't50',
+    topic: 'favorite thing about weekends',
+    options: ['Sleeping in', 'Seeing people', 'No alarms', 'More time to talk'],
+  ),
 ];

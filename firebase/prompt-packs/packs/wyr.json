@@ -1,0 +1,8 @@
+{
+  "prompts": {
+    "wr001": { "a": "Write each other a letter every week", "b": "Send each other a song every day" },
+    "wr002": { "a": "Have a picnic in the park", "b": "Have a picnic on the living room floor" },
+    "wr003": { "a": "Plan our next visit down to the hour", "b": "Leave our next visit completely unplanned" }
+  },
+  "retired": []
+}

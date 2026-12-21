@@ -1,0 +1,7 @@
+{
+  "prompts": {
+    "tr001": { "topic": "favorite tree", "options": ["Oak", "Pine", "Palm", "Cherry blossom"] },
+    "tr002": { "topic": "favorite kind of call", "options": ["Video", "Voice", "Falling asleep on call", "Quick check-ins"] }
+  },
+  "retired": []
+}

@@ -79,6 +79,9 @@ abstract final class FirestorePaths {
   /// Quizzes published for every couple (read-only for the app; written from the console).
   static const quizzes = 'quizzes';
 
+  /// Game prompts and Draw & Guess words published for every couple (read-only for the app).
+  static const gamePacks = 'gamePacks';
+
   static String invite(String code) => 'invites/$code';
   static String inviteLetter(String code) => 'invites/$code/sealed/letter';
 

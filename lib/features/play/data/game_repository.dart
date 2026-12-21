@@ -190,4 +190,11 @@ class GameRepository {
   /// Withdraws a game nobody has played yet.
   Future<void> cancel({required String coupleId, required String sessionId}) =>
       _db.doc(FirestorePaths.gameSession(coupleId, sessionId)).delete();
+
+  /// The published prompt packs (`gamePacks`), as document id → data. Read-only for the app; written with
+  /// `firebase/prompt-packs`. Errors (offline with nothing cached, no access) come through as stream errors.
+  Stream<Map<String, Map<String, Object?>>> watchPacks() => _db
+      .collection(FirestorePaths.gamePacks)
+      .snapshots()
+      .map((s) => {for (final d in s.docs) d.id: d.data()});
 }

@@ -21,6 +21,7 @@ import '../application/play_sync.dart';
 import '../../../core/widgets/adaptive.dart';
 import 'draw_screen.dart';
 import 'play_nav.dart';
+import 'widgets/draw_level_sheet.dart';
 import 'widgets/game_notice.dart';
 import 'widgets/offline_banner.dart';
 
@@ -103,9 +104,13 @@ class _GameState extends ConsumerState<_Game> {
   Future<void> _again(GameKind kind) async {
     final nav = PlayNav.of(context);
     if (!nav.mayOpen()) return;
+    final level = kind == GameKind.draw ? await pickDrawLevel(context) : null;
+    if (kind == GameKind.draw && (level == null || !mounted)) return;
     String? id;
     final ok = await guarded(context, () async {
-      id = await ref.read(gameActionsProvider).start(kind);
+      id = await ref
+          .read(gameActionsProvider)
+          .start(kind, drawLevel: level ?? drawDefaultLevel);
     }, action: 'start the game');
     if (!ok || id == null || !mounted) return;
     ref.read(analyticsProvider).gameStarted(kind: kind.analyticsLabel);
@@ -185,6 +190,10 @@ class _GameState extends ConsumerState<_Game> {
           );
         }
         final prompts = ref.watch(gameContentProvider(s));
+        if (prompts == null && !ref.watch(gamePacksSettledProvider)) {
+          // a prompt published since the app started: wait for the packs before giving up on it
+          return titled(const Center(child: CircularProgressIndicator()));
+        }
         if (prompts == null) {
           return titled(
             GameNotice(

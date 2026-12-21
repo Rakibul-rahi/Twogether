@@ -8,6 +8,12 @@ import '../quiz/quiz_fakes.dart' show Live;
 class FakeGames implements GameRepository {
   final sessions = Live<List<GameSession>>();
 
+  /// The published prompt packs (document id → data); none until a test publishes some.
+  final packs = Live<Map<String, Map<String, Object?>>>()..add(const {});
+
+  @override
+  Stream<Map<String, Map<String, Object?>>> watchPacks() => packs.stream;
+
   /// Whether the server is out of reach.
   final fromCache = Live<bool>()..add(false);
   final _picks = <String, Live<GamePick?>>{};
@@ -26,6 +32,9 @@ class FakeGames implements GameRepository {
 
   /// The prompts of the last game created.
   List<String> lastPromptIds = const [];
+
+  /// The pack id of the last game created (a Draw & Guess game's level).
+  String? lastPackId;
   final submitted = <({int round, int value, bool finishing})>[];
 
   /// The written answers sent for free-text games, in order.
@@ -86,6 +95,7 @@ class FakeGames implements GameRepository {
     int? roundCount,
   }) async {
     lastPromptIds = promptIds;
+    lastPackId = packId;
     events.add('create ${kind.name} ${roundCount ?? promptIds.length}');
     return 'new1';
   }

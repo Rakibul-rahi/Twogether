@@ -57,7 +57,11 @@ Would You Rather · Who Is More Likely To · Finish My Sentence · Couple Trivia
 3. [ ] The final lines ("You knew 3 of 5" / "B knew 2 of 5") are mirrored on the other phone.
 
 ## F. Draw & Guess (live, riskiest game)
-1. [ ] A starts it: A waits in the lobby. B opens it: round 1 starts within a few seconds.
+1. [ ] A starts it and picks a level (Easy / Medium / Hard): A waits in the lobby. B opens it: the first drawer gets three words to choose from (one marked with a heart, +3 bonus) and B sees "… is choosing a word". Choosing one starts round 1.
+1a. [ ] "New words" swaps the three words once. Not choosing for 20 seconds takes the first word.
+1b. [ ] Easy rounds last 45 s, Medium 60 s, Hard 75 s, on both phones; the header shows the level.
+1c. [ ] A solved heart word shows "+N ♥" and counts 3 more in the team score on both phones and in Weekly Wrapped.
+1d. [ ] A game started before this update (Classic) still plays to the end with its phrases and 75 s rounds.
 2. [ ] Only the person drawing sees the word.
 3. [ ] Each stroke appears on the other phone shortly after the finger lifts, in the right place, colour and thickness.
 4. [ ] **Fixed, check:** rest a palm or second finger on the page while drawing: the line isn't broken or joined to the other finger.
