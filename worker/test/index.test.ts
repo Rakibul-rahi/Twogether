@@ -108,7 +108,7 @@ describe("POST /notify", () => {
         data: {
           type: "doodle",
           // Signed and widget-sized by the Worker: the phone downloads it natively, without asking.
-          imageUrl: expect.stringMatching(/^https:\/\/res\.cloudinary\.com\/demo-cloud\/image\/authenticated\/s--[A-Za-z0-9_-]{32}--\/c_limit,w_960,q_auto,f_auto\/v1\/couples\/c1\/doodles\/alice\/d1$/),
+          imageUrl: expect.stringMatching(/^https:\/\/res\.cloudinary\.com\/demo-cloud\/image\/authenticated\/s--[A-Za-z0-9_-]{8}--\/c_limit,w_960,q_auto,f_auto\/couples\/c1\/doodles\/alice\/d1$/),
           caption: "miss u",
           fromName: "Alice",
           title: "Alice sent you a doodle",
@@ -367,7 +367,7 @@ describe("POST /notify", () => {
 describe("POST /media/urls", () => {
   const cld = (path: string, kind = "image", delivery = "authenticated") => `https://res.cloudinary.com/demo-cloud/${kind}/${delivery}/v17/${path}.jpg`;
   const urls = async (body: object, uid = "alice") => call(await post("/media/urls", body, { uid }));
-  const signed = /^https:\/\/res\.cloudinary\.com\/demo-cloud\/image\/authenticated\/s--[A-Za-z0-9_-]{32}--\//;
+  const signed = /^https:\/\/res\.cloudinary\.com\/demo-cloud\/image\/authenticated\/s--[A-Za-z0-9_-]{8}--\//;
 
   it("signs the couple's media and both partners' profile photos, in the order asked", async () => {
     const res = await urls({
@@ -382,9 +382,9 @@ describe("POST /media/urls", () => {
     const out = (await json(res)).urls as string[];
     expect(out).toHaveLength(3);
     out.forEach((u) => expect(u).toMatch(signed));
-    expect(out[0]).toMatch(/\/c_fill,w_480,h_480,q_auto,f_auto\/v1\/couples\/c1\/moments\/m1\/media$/);
-    expect(out[1]).toMatch(/\/c_fill,g_face,w_480,h_480,q_auto,f_auto\/v1\/users\/bob\/profile\/p1$/);
-    expect(out[2]).toMatch(/\/c_limit,w_1600,q_auto,f_auto\/v1\/users\/alice\/profile\/p2$/);
+    expect(out[0]).toMatch(/\/c_fill,w_480,h_480,q_auto,f_auto\/couples\/c1\/moments\/m1\/media$/);
+    expect(out[1]).toMatch(/\/c_fill,g_face,w_480,h_480,q_auto,f_auto\/users\/bob\/profile\/p1$/);
+    expect(out[2]).toMatch(/\/c_limit,w_1600,q_auto,f_auto\/users\/alice\/profile\/p2$/);
     expect(JSON.stringify(out)).not.toContain("super-secret");
   });
 

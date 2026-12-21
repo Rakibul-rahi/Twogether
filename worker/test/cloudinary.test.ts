@@ -1,17 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { imageTransformation, parseMediaUrl, signedDeliveryUrl } from "../src/cloudinary";
+import { imageTransformation, parseMediaUrl, signedDeliveryUrl, urlSignature } from "../src/cloudinary";
 import { env } from "./helpers";
 
 describe("signed delivery URLs", () => {
-  // Reference values produced by Cloudinary's official Node SDK (cloudinary@2, `sign_url` + `long_url_signature`,
-  // type "authenticated") for cloud "demo-cloud" and secret "super-secret". Changing the algorithm breaks these.
-  it("match Cloudinary's own SDK, byte for byte", async () => {
+  // The worked example in Cloudinary's documentation (delivery_url_signatures): secret "abcd".
+  it("match the worked example in Cloudinary's documentation", async () => {
+    expect(await urlSignature("c_fill,w_300,h_250/e_grayscale/sample-authenticated.png", "abcd")).toBe("iDy_JeBq");
+  });
+
+  it("sign exactly the path that follows the signature: transformation, then public_id", async () => {
     const ref = { cloud: "demo-cloud", resourceType: "image" as const, publicId: "couples/c1/moments/m1/media" };
+    const path = "c_limit,w_960,q_auto,f_auto/couples/c1/moments/m1/media";
     expect(await signedDeliveryUrl(env, ref, { width: 960 })).toBe(
-      "https://res.cloudinary.com/demo-cloud/image/authenticated/s--fz_Gjcf1xUoo0pdf0tJFRTROPJCtcjhC--/c_limit,w_960,q_auto,f_auto/v1/couples/c1/moments/m1/media",
+      `https://res.cloudinary.com/demo-cloud/image/authenticated/s--${await urlSignature(path, "super-secret")}--/${path}`,
     );
-    expect(await signedDeliveryUrl(env, { ...ref, resourceType: "video" })).toBe(
-      "https://res.cloudinary.com/demo-cloud/video/authenticated/s--j462XLoDrJBho1Czdp5w94YsLJ1ILqBM--/v1/couples/c1/moments/m1/media",
+    const video = await signedDeliveryUrl(env, { ...ref, resourceType: "video" });
+    expect(video).toBe(
+      `https://res.cloudinary.com/demo-cloud/video/authenticated/s--${await urlSignature("couples/c1/moments/m1/media", "super-secret")}--/couples/c1/moments/m1/media`,
     );
   });
 
