@@ -14,17 +14,25 @@ class CalmPageTransitionsBuilder extends PageTransitionsBuilder {
     Widget child,
   ) {
     return FadeTransition(
-      opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic),
+      opacity: CurvedAnimation(
+        parent: animation,
+        curve: _curve,
+        reverseCurve: Curves.easeInCubic,
+      ),
       child: FadeTransition(
-        opacity: ReverseAnimation(CurvedAnimation(parent: secondaryAnimation, curve: Curves.easeOutCubic)),
+        opacity: ReverseAnimation(
+          CurvedAnimation(parent: secondaryAnimation, curve: _curve),
+        ),
         child: child,
       ),
     );
   }
 
-  @override
-  Duration get transitionDuration => const Duration(milliseconds: 400);
+  static const _curve = Cubic(0.2, 0, 0, 1);
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 300);
+  Duration get transitionDuration => const Duration(milliseconds: 260);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 220);
 }

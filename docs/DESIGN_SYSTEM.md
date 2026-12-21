@@ -1,0 +1,42 @@
+# Design system — "Afterglow"
+
+Source: the Afterglow UI & Theme Proposal (21 Dec 2026, external design document, not in the repo), adapted to the
+app's existing theme code. All tokens live in `lib/core/theme/`; screens never hard-code colours, radii or durations.
+
+## Principles
+1. **One accent voice.** Heart pink is the only saturated colour of the neutral look; everything else is plum-tinted neutral.
+2. **Warmth over gloss.** No pure black/white in dark mode. Depth from tone and a 1 px hairline, not shadows.
+3. **Serif for feeling, sans for action.** Fraunces: display + headline styles (greetings, questions, letters, results).
+   Inter: titles, body, buttons, labels, navigation.
+4. **Calm density.** 4-pt grid, 20 px gutters, one primary action per screen.
+5. **Personal light.** Mood colour as halo, ring, dot or tint. _Open decision:_ today the partner's mood still tints
+   the whole app (backgrounds, cards, buttons); limiting it to halos/rings is waiting for the product owner.
+6. **Quiet motion.** 120 / 200 / 320 ms, curve `Cubic(0.2, 0, 0, 1)`; mood changes blend over 350 ms.
+
+## Tokens (where they live)
+| What | File | Notes |
+|---|---|---|
+| Base colours | `app_colors.dart` | Dark: bg `#0C0718`, surface `#1A1030`, raised `#231640`, high `#2E1E52`, text `#F7F3FF` / `#B7ABC9` / `#857A9B` (meta only). Light: `#FBF8F4`, `#FFFFFF`, `#F4EFF6`, text `#1A1226` / `#5E5470`. Heart `#FF5FA0` (dark fills), `#E8478A` (light fills). |
+| Mood colours | `mood_palette.dart` | Keys unchanged (`happy, loved, calm, tired, sad, excited, missing, angry`; allow-listed in the rules). Light swatches are the product palette (pinned in `mood_test.dart`). Dark swatches: the mood accent over the plum layers (5–7 % mixed in). |
+| Type | `app_typography.dart` | Display 40/32/26, headline 30/26/21 (Fraunces); title 20/17/14, body 16/14/12, label 14/13/12 (Inter). `overline()` and `tabular` helpers. |
+| Radius, motion, spacing | `app_theme.dart` | Radius: badge 10, input/button 16, bubble 20, card 24, hero/sheet 28. |
+
+## Rules
+- **Text on the heart is dark plum (`#1A1226`, ~6:1), never white.** White on `#FF5FA0` is 2.8:1 and on `#E8478A` 3.7:1:
+  both fail 4.5:1 for 14–15 px labels. `MoodPalette.onAccent` picks the readable one automatically.
+- **Loved ≠ brand.** The Loved mood is a rosier `#FF7591` in dark mode so a Loved halo is not mistaken for the accent.
+- **Corners stay between 10 and 28.** Exception: the 6 px tail corner of a chat bubble (`AppRadius.bubbleTail`).
+- **Cards: hairline, no shadow.** Dark cards use the stronger 14 % line so they still separate on OLED in daylight.
+- **Button labels are 14 px**, not the spec's 15: two buttons side by side must fit a small phone with large text.
+- **Games never take a mood**: they use the neutral look (`GameTheme`); `game_theme_test.dart` pins its colours.
+- Contrast is checked by rendering every screen in light/dark under every mood (`app_contrast_test.dart`,
+  `game_contrast_test.dart`, `chat_theme_test.dart`).
+
+## Rollout
+1. **Theme foundation** (colours, type, radius, motion, component themes) — done on `feature/afterglow-theme`.
+2. Primitives: drop card/button shadows in `PremiumCard`, `GradientButton`; button radius 16; serif questions.
+3. Mood system: halo/ring-only application (needs the product owner's decision above).
+4. Chat & Moments: bubbles (my bubble: heart, or surface + mood ring), composer, feed cards.
+5. Navigation + banners (solid nav bar with a hairline; blur only on banners and sheets).
+6. Quiz result ring. 7. Fixed game theme. 8. Light-theme and accessibility pass (2× text, reduced motion incl.
+   love-tap haptics/sound, Bengali font fallback — new font files need approval).

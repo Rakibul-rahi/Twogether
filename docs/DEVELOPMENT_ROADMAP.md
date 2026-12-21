@@ -86,5 +86,8 @@ _Progress 2026-12-14:_ all six layers built on branch `feature/chat` (rules + te
 ## Calls (approved 2026-12-14, in progress on `feature/calls`)
 - 1:1 voice and video calls: P2P WebRTC with Firestore signalling and Cloudflare TURN fallback; ringing via CallKit / full-screen intent. Android first, iOS when a Mac is available. Plan, layers and status: `docs/VIDEO_CALLS_PLAN.md` section 10. Layer 1 (rules + tests) done, not deployed.
 
+## Afterglow redesign (started 2026-12-22, branch `feature/afterglow-theme`, from `feature/prompt-packs`)
+- New visual language, rolled out in 8 steps: `docs/DESIGN_SYSTEM.md`. Step 1 (theme foundation: plum-ink dark / warm-paper light base, heart accent with dark label text, new dark mood colours, type scale, radius and motion tokens, hairline cards) done; analyze + all tests pass, not yet seen on a device. Open PO decision: should mood stop tinting the whole app (halo/ring only)?
+
 ## Suggested order
 M0 → M1 → M2 → M3 → M6 (account deletion can't wait for the end if we ship early) → M4 → M5 → M7.

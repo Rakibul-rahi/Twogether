@@ -1,25 +1,50 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Base palette: the neutral, warm surfaces the whole app sits on. Mood colours are in mood_palette.dart.
+/// Base palette ("Afterglow"): a deep plum-ink canvas, cream-violet text, one heart-pink accent. Never pure black
+/// or pure white in the dark theme. Mood colours are in mood_palette.dart.
 abstract final class AppColors {
-  // Light: warm ivory
-  static const lightBackground = Color(0xFFFBF7F4);
+  // Light ("Daylight"): warm paper with a violet-tinted ink.
+  static const lightBackground = Color(0xFFFBF8F4);
   static const lightSurface = Color(0xFFFFFFFF);
-  static const lightText = Color(0xFF2A2220);
-  static const lightTextSecondary = Color(0xFF7A6C68);
+  static const lightSurfaceRaised = Color(0xFFF4EFF6);
+  static const lightText = Color(0xFF1A1226);
+  static const lightTextSecondary = Color(0xFF5E5470);
 
-  // Dark: a candle-lit room. Warm charcoal, never pure black.
-  static const darkBackground = Color(0xFF141210);
-  static const darkSurface = Color(0xFF1D1A17);
-  static const darkSurfaceRaised = Color(0xFF262220);
-  static const darkText = Color(0xFFF3EBE6);
-  static const darkTextSecondary = Color(0xFFA89B95);
+  /// The hairline around cards and fields on light surfaces.
+  static const lightLine = Color(0x1F1A1226);
+
+  // Dark: plum-ink, layered by tone rather than shadow.
+  static const darkBackground = Color(0xFF0C0718);
+  static const darkBackgroundElevated = Color(0xFF130B24);
+  static const darkSurface = Color(0xFF1A1030);
+  static const darkSurfaceRaised = Color(0xFF231640);
+  static const darkSurfaceHigh = Color(0xFF2E1E52);
+  static const darkText = Color(0xFFF7F3FF);
+  static const darkTextSecondary = Color(0xFFB7ABC9);
+
+  /// Meta text only (timestamps, counters): 4.9:1 on [darkBackground].
+  static const darkTextTertiary = Color(0xFF857A9B);
+
+  /// Hairlines on dark surfaces. Cards use [darkLineStrong] so they still separate on an OLED screen in daylight.
+  static const darkLine = Color(0x14FFFFFF);
+  static const darkLineStrong = Color(0x24FFFFFF);
 
   /// Brand: the night violet behind the logo (also the native launch screen colour) and its heart.
   static const brandNight = Color(0xFF1B0A4B);
   static const brandHeart = Color(0xFFFF5FA0);
 
+  /// The heart accent: the only saturated colour of the neutral look. [heart] fills in dark mode, [heartDeep] in
+  /// light mode, [heartSoft] is the light end of the dark gradient.
+  static const heart = brandHeart;
+  static const heartDeep = Color(0xFFE8478A);
+  static const heartLight = Color(0xFFFF8CBB);
+  static const heartSoft = Color(0xFFFFB1CE);
+
+  /// Text on a heart fill. White on heart pink is only 2.8:1 (3.7:1 on [heartDeep]); this plum is ~6:1.
+  static const onHeart = lightText;
+
   /// Used when no mood is active.
-  static const neutralAccent = Color(0xFFD9647E);
-  static const error = Color(0xFFBA3B3B);
+  static const neutralAccent = heart;
+  static const error = Color(0xFFBA3B4A);
+  static const errorDark = Color(0xFFFF6B7A);
 }

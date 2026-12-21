@@ -101,71 +101,72 @@ const _light = <Mood, _Swatch>{
   ),
 };
 
-/// Dark: the same hues as lamplight in a dark room. Deep tinted surfaces and softened (never neon) accents.
+/// Dark: each mood as coloured light on the plum-ink base. Accent is the mood itself; the surfaces are the plum
+/// layers with 5–7 % of the mood mixed in; secondary is the accent sunk 45 % into the background.
 const _dark = <Mood, _Swatch>{
   Mood.happy: _Swatch(
-    accent: Color(0xFFE3B45F),
-    secondary: Color(0xFF9A7230),
-    background: Color(0xFF17130B),
-    surface: Color(0xFF211B10),
-    raised: Color(0xFF2C2517),
-    ink: Color(0xFFEBC47E),
+    accent: Color(0xFFFFC46B),
+    secondary: Color(0xFF926F46),
+    background: Color(0xFF18101C),
+    surface: Color(0xFF281B34),
+    raised: Color(0xFF322243),
+    ink: Color(0xFFFFD18C),
   ),
   Mood.loved: _Swatch(
-    accent: Color(0xFFDD86A2),
-    secondary: Color(0xFF94475F),
-    background: Color(0xFF1A0F14),
-    surface: Color(0xFF25161D),
-    raised: Color(0xFF311E27),
-    ink: Color(0xFFEBA3B9),
+    accent: Color(0xFFFF7591),
+    secondary: Color(0xFF92445B),
+    background: Color(0xFF180C1E),
+    surface: Color(0xFF281636),
+    raised: Color(0xFF321D46),
+    ink: Color(0xFFFF93A9),
   ),
   Mood.calm: _Swatch(
-    accent: Color(0xFF84BFB1),
-    secondary: Color(0xFF44796D),
-    background: Color(0xFF0D1614),
-    surface: Color(0xFF14211E),
-    raised: Color(0xFF1D2D29),
-    ink: Color(0xFF9DD1C4),
+    accent: Color(0xFF7FD6C2),
+    secondary: Color(0xFF4B7976),
+    background: Color(0xFF121120),
+    surface: Color(0xFF201C39),
+    raised: Color(0xFF292349),
+    ink: Color(0xFF9BDFCF),
   ),
   Mood.tired: _Swatch(
-    accent: Color(0xFF9FB0C6),
-    secondary: Color(0xFF56677E),
-    background: Color(0xFF101419),
-    surface: Color(0xFF191F26),
-    raised: Color(0xFF232B34),
-    ink: Color(0xFFB4C3D6),
+    accent: Color(0xFF9FAED0),
+    secondary: Color(0xFF5D637D),
+    background: Color(0xFF130F21),
+    surface: Color(0xFF22193A),
+    raised: Color(0xFF2C214A),
+    ink: Color(0xFFB4C0DA),
   ),
   Mood.sad: _Swatch(
-    accent: Color(0xFF97A9DC),
-    secondary: Color(0xFF4C609B),
-    background: Color(0xFF0F121D),
-    surface: Color(0xFF181C2B),
-    raised: Color(0xFF222838),
-    ink: Color(0xFFAFBEE9),
+    accent: Color(0xFF6FA8FF),
+    secondary: Color(0xFF426097),
+    background: Color(0xFF110F24),
+    surface: Color(0xFF1F193C),
+    raised: Color(0xFF28204D),
+    ink: Color(0xFF8FBBFF),
   ),
   Mood.excited: _Swatch(
-    accent: Color(0xFFEC9A72),
-    secondary: Color(0xFFA05531),
-    background: Color(0xFF1A110C),
-    surface: Color(0xFF261912),
-    raised: Color(0xFF32231A),
-    ink: Color(0xFFF3B191),
+    accent: Color(0xFFFF9A6B),
+    secondary: Color(0xFF925846),
+    background: Color(0xFF180E1C),
+    surface: Color(0xFF281834),
+    raised: Color(0xFF321F43),
+    ink: Color(0xFFFFB08C),
   ),
   Mood.missing: _Swatch(
-    accent: Color(0xFFB39DDB),
-    secondary: Color(0xFF675091),
-    background: Color(0xFF15101D),
-    surface: Color(0xFF1F1829),
-    raised: Color(0xFF2A2236),
-    ink: Color(0xFFC7B5E8),
+    accent: Color(0xFFC08CFF),
+    secondary: Color(0xFF6F5097),
+    background: Color(0xFF150E24),
+    surface: Color(0xFF24173C),
+    raised: Color(0xFF2E1E4D),
+    ink: Color(0xFFCEA5FF),
   ),
   Mood.angry: _Swatch(
-    accent: Color(0xFFD6837A),
-    secondary: Color(0xFF8C4039),
-    background: Color(0xFF1A0E0D),
-    surface: Color(0xFF261615),
-    raised: Color(0xFF331F1D),
-    ink: Color(0xFFE9A59D),
+    accent: Color(0xFFE8806F),
+    secondary: Color(0xFF854A48),
+    background: Color(0xFF170D1C),
+    surface: Color(0xFF261734),
+    raised: Color(0xFF311D43),
+    ink: Color(0xFFED9C8F),
   ),
 };
 
@@ -263,25 +264,24 @@ class MoodPalette extends ThemeExtension<MoodPalette> {
     );
   }
 
-  /// No mood: warm ivory or charcoal with the brand rose. Games always use this one (see GameTheme), so
-  /// changing it changes how every game looks; `test/play/game_theme_test.dart` pins its values.
+  /// No mood: plum-ink (dark) or warm paper (light) with the heart accent, and a hairline around cards. Games
+  /// always use this one (see GameTheme), so changing it changes how every game looks;
+  /// `test/play/game_theme_test.dart` pins its values.
   static MoodPalette _neutral(Brightness b) {
-    const start = AppColors.lightBackground, end = Color(0xFFF3E9E6);
+    const start = AppColors.lightBackground, end = AppColors.lightSurfaceRaised;
     final dark = b == Brightness.dark;
-    final accent = dark
-        ? Color.lerp(AppColors.neutralAccent, Colors.white, 0.28)!
-        : AppColors.neutralAccent;
+    final accent = dark ? AppColors.heart : AppColors.heartDeep;
     return _resolve(
       b,
       accent: accent,
-      accentLight: Color.lerp(accent, Colors.white, 0.12)!,
-      darkOnAccent: AppColors.lightText,
+      accentLight: dark ? AppColors.heartLight : AppColors.heart,
+      darkOnAccent: AppColors.onHeart,
       ink: accent,
-      wash: start,
+      wash: dark ? AppColors.heart : AppColors.heartSoft,
       base: dark ? AppColors.darkBackground : start,
       surface: dark ? AppColors.darkSurface : AppColors.lightSurface,
       raised: dark ? AppColors.darkSurfaceRaised : AppColors.lightSurface,
-      border: accent.withValues(alpha: 0),
+      border: dark ? AppColors.darkLineStrong : AppColors.lightLine,
       halo: accent.withValues(alpha: 0),
       backdrop: dark
           ? const [
@@ -343,7 +343,7 @@ class MoodPalette extends ThemeExtension<MoodPalette> {
           : Colors.white,
       ink: fit(ink),
       quiet: fit(secondaryText),
-      danger: fit(AppColors.error),
+      danger: fit(dark ? AppColors.errorDark : AppColors.error),
       wash: wash,
       base: base,
       surface: surface,
