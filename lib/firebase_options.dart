@@ -51,7 +51,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyCBbxe3xoTUcMvIOOxE1yxS99gfIWS1FM4',
-    appId: '1:204269028180:android:a3ada0b03e97026d557ec1',
+    appId: '1:204269028180:android:9fa4e28baa715912557ec1',
     messagingSenderId: '204269028180',
     projectId: 'couple-a988a',
     storageBucket: 'couple-a988a.firebasestorage.app',
@@ -59,10 +59,10 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyAobEe1W9htHj6uRUD9ic87DwlTZ-pPmug',
-    appId: '1:204269028180:ios:7b8aad789dd1f266557ec1',
+    appId: '1:204269028180:ios:9dc78fc18fbe841c557ec1',
     messagingSenderId: '204269028180',
     projectId: 'couple-a988a',
     storageBucket: 'couple-a988a.firebasestorage.app',
-    iosBundleId: 'com.couple.couple',
+    iosBundleId: 'com.twogether.app',
   );
 }
