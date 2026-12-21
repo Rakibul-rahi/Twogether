@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // START: FlutterFire Configuration
@@ -6,6 +8,17 @@ plugins {
     // END: FlutterFire Configuration
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Release signing key (upload key for Play App Signing). android/key.properties is git-ignored and holds
+// storeFile, storePassword, keyAlias, keyPassword; the keystore itself lives outside the repo.
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) keystorePropertiesFile.inputStream().use { load(it) }
+}
+// A release build without the key fails here instead of quietly falling back to the debug key.
+if (!keystorePropertiesFile.exists() && gradle.startParameter.taskNames.any { it.contains("Release") }) {
+    throw GradleException("android/key.properties is missing: release builds need the upload key (docs/ENVIRONMENTS.md).")
 }
 
 android {
@@ -52,11 +65,20 @@ android {
         }
     }
 
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
             // Keep rules for plugins that need them (flutter_callkit_incoming).
             proguardFiles("proguard-rules.pro")
         }

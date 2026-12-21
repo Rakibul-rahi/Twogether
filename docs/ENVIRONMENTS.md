@@ -82,6 +82,9 @@ Done by Claude, all on `couple-dev-j9ul6` only (production untouched):
 - Guards in the app: the flavor decides the environment (`resolveAppEnv`; a contradicting `--dart-define=APP_ENV` is refused), and at startup `checkFirebaseProject` stops the app if the initialised Firebase project is not the expected one. Unit tested.
 - Android Studio: pick the `dev` or `prod` build variant, or add `--flavor dev` to the run configuration's build flags. A run configuration without a flavor now uses `prod` (via `default-flavor`).
 
+## Android release signing (2026-12-21)
+Release builds (both flavors) are signed with the PO's **upload key** (Play App Signing re-signs with Google's key). The keystore lives outside the repo on the PO's machine and must be backed up off it; `android/key.properties` (git-ignored) holds `storeFile`, `storePassword`, `keyAlias`, `keyPassword`. A release build without `key.properties` fails on purpose instead of using the debug key; debug builds don't need it. Build for Play with `flutter build appbundle --flavor prod`. After Play App Signing is set up, add the SHA-1/SHA-256 of both the upload key and Google's app-signing key to the prod Firebase Android app (Play Console → App integrity) before Google sign-in or App Check.
+
 ## iOS flavors (TODO, needs a Mac with Xcode)
 Not done: it means editing the Xcode project and I can't build or test it here. Until it is done, do **not** run iOS builds as dev. Steps:
 1. Xcode → Runner target → Info → Configurations: duplicate Debug/Release/Profile into `Debug-dev`, `Release-dev`, `Profile-dev` (and `-prod`, or keep the originals as prod).
