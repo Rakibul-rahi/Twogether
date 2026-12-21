@@ -78,6 +78,11 @@ _Progress 2026-12-14:_ all six layers built on branch `feature/chat` (rules + te
 - Account deletion (store requirement; built 2026-12-21 on `feature/account-deletion`, Worker on dev only, web page still to publish), email verification (built 2026-12-20, backend on dev only), Google/Apple sign-in (D9), profile photo (built 2026-12-20, backend on dev only), notification preferences, data export, App Check.
 
 ## Milestone 7 — Release readiness
+- Home-screen widget shows the newest of: the partner's latest doodle, the partner's latest **photo** moment
+  (videos can't be drawn), or a photo you pinned (2026-12-22, app only, no extra reads: reuses Home's
+  latest-moment listener). Open: a moment sent while the app is closed reaches the widget only when the app is
+  next opened (doodles get there by a native data push from the Worker; doing the same for moments needs a Worker
+  change and deploy, PO approval).
 - Release signing, iOS setup (Push, Associated Domains, widget extension), store listings, privacy labels, accessibility & performance pass, production deploy plan.
 
 ## Together Mode (approved 2026-12-18, branch `feature/together-mode`, from `feature/calls`)
