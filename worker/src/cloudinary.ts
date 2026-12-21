@@ -131,16 +131,22 @@ export function imageTransformation(v: Variant): string {
 }
 
 /**
- * A delivery URL for an authenticated asset, signed with the API secret (SHA-256, 32 characters: Cloudinary's
- * long URL signature). It covers the transformation and the public_id, so changing either breaks it.
- * Videos are delivered as stored (no transformation).
+ * Cloudinary's delivery URL signature, exactly as its documentation describes it: the part of the URL that follows
+ * the signature (transformation and public_id), with the API secret appended, SHA-1, URL-safe base64, first 8
+ * characters. (URLs in the Node SDK's 32-character SHA-256 style, with a `v1/` segment, were refused with 401 on our cloud.)
+ */
+export async function urlSignature(toSign: string, secret: string): Promise<string> {
+  const hash = await digest("SHA-1", toSign + secret);
+  return btoa(String.fromCharCode(...hash)).replace(/\//g, "_").replace(/\+/g, "-").slice(0, 8);
+}
+
+/**
+ * A delivery URL for an authenticated asset, signed with the API secret. It covers the transformation and the
+ * public_id, so changing either breaks it. Videos are delivered as stored (no transformation).
  */
 export async function signedDeliveryUrl(env: Env, ref: MediaRef, variant: Variant = {}): Promise<string> {
   const transformation = ref.resourceType === "image" ? imageTransformation(variant) : "";
-  const source = transformation ? `${transformation}/${ref.publicId}` : ref.publicId;
-  const hash = await digest("SHA-256", source + env.CLOUDINARY_API_SECRET);
-  const signature = btoa(String.fromCharCode(...hash)).replace(/\//g, "_").replace(/\+/g, "-").slice(0, 32);
-  // `v1/` before a public_id with folders, as Cloudinary's own SDKs do; the version is not part of the signature.
-  const path = transformation ? `${transformation}/v1/${ref.publicId}` : `v1/${ref.publicId}`;
+  const path = transformation ? `${transformation}/${ref.publicId}` : ref.publicId;
+  const signature = await urlSignature(path, env.CLOUDINARY_API_SECRET);
   return `https://res.cloudinary.com/${env.CLOUDINARY_CLOUD_NAME}/${ref.resourceType}/${DELIVERY_TYPE}/s--${signature}--/${path}`;
 }
