@@ -109,7 +109,7 @@ Before each round the drawer's phone offers three words: two of the level's and 
 Points are not stored: a solved round is worth 10 minus one per 8 seconds taken of a 75-second round, scaled to the level's length (never below 2), plus 3 if the word was a bonus word (known from the word once the round is over), the same for both of us; the team score is the sum (`drawTeamScore`, `drawScoreProvider`).
 Rounds last as long as the level says (at most 75 seconds). Clocks: the countdown compares the phone's clock with the server's `startedAt`, so a wrong phone clock shifts the display by the difference; the rules use server time for what is allowed. "Away" is judged from the two phones' own stamps, so it does not depend on the phone clock.
 
-## Published game prompts (branch `feature/prompt-packs`)
+## Published game prompts (branch `feature/prompt-packs`; rule on dev only)
 
 `gamePacks/{packId}` (top level): prompts and Draw & Guess words published for every couple, added to the bundled ones. Read-only for the app; written only by `firebase/prompt-packs/publish.mjs` (admin credentials) from the JSON files in `firebase/prompt-packs/packs/`. One document per pack, so the app reads 7 small documents however many prompts there are:
 - `wyr`, `likely`, `trivia`, `sentence`: `prompts` (map id -> `{a, b}` | `{text}` | `{topic, options[4]}` | `{text}`; ids `wr001`, `lr001`, `tr001`, `sr001`, …, never the bundled `w01` style) and `retired` (prompt ids, bundled or published, that new games no longer pick).
