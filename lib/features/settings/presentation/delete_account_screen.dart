@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/router.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/theme/app_theme.dart';
@@ -59,8 +63,9 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     );
     if (sure != true || !mounted) return;
 
-    // Read now: once the account is gone this screen is closed by the sign-out.
+    // Read now: once the account is gone this screen closes.
     final auth = ref.read(authRepositoryProvider);
+    final router = GoRouter.of(context);
     final analytics = ref.read(analyticsProvider);
     final clearThisDevice = ref.read(clearThisDeviceProvider);
     final messenger = ScaffoldMessenger.of(context);
@@ -81,10 +86,13 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       return;
     }
     analytics.accountDeleted();
-    await clearThisDevice();
+    // Leave by ourselves: the router's sign-out redirect doesn't remove a pushed screen, so this one would stay
+    // up with its spinner. `go` replaces the whole stack.
+    router.go(Routes.home);
     messenger.showSnackBar(
       const SnackBar(content: Text('Your account was deleted.')),
     );
+    unawaited(clearThisDevice());
   }
 
   @override

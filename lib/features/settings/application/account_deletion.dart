@@ -26,7 +26,7 @@ final clearThisDeviceProvider = Provider<Future<void> Function()>((ref) {
     };
     for (final MapEntry(key: name, value: step) in steps.entries) {
       try {
-        await step();
+        await step().timeout(const Duration(seconds: 5));
       } catch (e) {
         debugPrint('Clearing $name after account deletion failed: $e');
       }

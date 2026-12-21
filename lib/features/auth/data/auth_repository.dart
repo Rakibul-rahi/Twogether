@@ -83,8 +83,10 @@ class AuthRepository {
     await _backend.post('/account/delete', const {});
     try {
       // ignore: deprecated_member_use
-      await _messaging.deleteToken(); // the device document is already gone with the account
-    } catch (_) {}
+      await _messaging.deleteToken().timeout(const Duration(seconds: 5)); // the device document is already gone
+    } catch (_) {
+      // Offline, or slow: the account is gone either way, so carry on and sign out.
+    }
     await _auth.signOut();
   }
 

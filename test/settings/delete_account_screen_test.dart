@@ -1,3 +1,4 @@
+import 'package:couple/app/router.dart';
 import 'package:couple/core/analytics/analytics.dart';
 import 'package:couple/core/errors/friendly_error.dart';
 import 'package:couple/core/widgets/access_gate.dart';
@@ -9,6 +10,7 @@ import 'package:couple/features/settings/application/account_deletion.dart';
 import 'package:couple/features/settings/presentation/delete_account_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _Auth extends Fake implements AuthRepository {
@@ -50,9 +52,32 @@ void main() {
             () async => log.add('cleared'),
           ),
         ],
-        child: const MaterialApp(home: DeleteAccountScreen()),
+        // Opened with push from another screen, as from Settings: a pushed screen must leave by itself.
+        child: MaterialApp.router(
+          routerConfig: GoRouter(
+            initialLocation: Routes.settings,
+            routes: [
+              GoRoute(
+                path: Routes.home,
+                builder: (_, _) => const Scaffold(body: Text('HOME')),
+              ),
+              GoRoute(
+                path: Routes.settings,
+                builder: (context, _) => TextButton(
+                  onPressed: () => context.push(Routes.deleteAccount),
+                  child: const Text('open'),
+                ),
+              ),
+              GoRoute(
+                path: Routes.deleteAccount,
+                builder: (_, _) => const DeleteAccountScreen(),
+              ),
+            ],
+          ),
+        ),
       ),
     );
+    await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     addTearDown(() => log.addAll(events.map((e) => 'event $e')));
     return log;
@@ -96,10 +121,11 @@ void main() {
       await tester.tap(deleteButton());
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-      // The spinner keeps going: in the app the sign-out closes this screen.
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
       expect(log, ['delete secret', 'cleared']);
+      // Not left on a spinner: the screen leaves for Home by itself and says what happened.
+      expect(find.byType(DeleteAccountScreen), findsNothing);
+      expect(find.text('HOME'), findsOneWidget);
       expect(find.text('Your account was deleted.'), findsOneWidget);
     },
   );
