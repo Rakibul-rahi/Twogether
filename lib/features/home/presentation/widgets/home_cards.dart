@@ -6,6 +6,8 @@ import '../../../../app/router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/game_theme.dart';
 import '../../../../core/utils/clock.dart';
+import '../../../../core/theme/mood_theme.dart';
+import '../../../../core/widgets/pressable.dart';
 import '../../../../core/widgets/premium_card.dart';
 import '../../../couple/application/couple_providers.dart';
 import '../../../letters/application/letters_providers.dart';
@@ -34,7 +36,7 @@ class HomeGreeting extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(greetingFor(now, name), style: theme.textTheme.headlineSmall),
+          Text(greetingFor(now, name), style: theme.textTheme.headlineMedium),
           Text(
             dateLine(now),
             style: theme.textTheme.bodyMedium?.copyWith(
@@ -112,25 +114,30 @@ class HomeQuestionCard extends ConsumerWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(text, style: theme.textTheme.headlineSmall),
           const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: AppSpacing.xs),
           // The button goes under a status that needs the whole line.
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: AppSpacing.xs,
-            children: [
-              Text(
-                status,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: state == HomeQuestionState.partnerAnswered
-                      ? theme.colorScheme.primary
-                      : theme.colorScheme.onSurfaceVariant,
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                Text(
+                  status,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: state == HomeQuestionState.partnerAnswered
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
-              TextButton(
-                onPressed: () => showQuestionSheet(context),
-                child: Text(action),
-              ),
-            ],
+                _PillButton(
+                  label: action,
+                  onTap: () => showQuestionSheet(context),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -245,6 +252,42 @@ class _ActivityCard extends StatelessWidget {
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A small filled pill in the accent gradient ("Answer"), for a card's one action.
+class _PillButton extends StatelessWidget {
+  const _PillButton({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final b = theme.brightness;
+    final m = MoodTheme.of(context);
+    return Pressable(
+      onTap: onTap,
+      semanticLabel: label,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: 10,
+        ),
+        decoration: BoxDecoration(
+          gradient: m.palette(b).accentGradient,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+        ),
+        child: Text(
+          label,
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: m.onAccent(b),
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
     );
   }

@@ -5,6 +5,7 @@ import 'package:couple/core/utils/clock.dart';
 import 'package:couple/core/widgets/access_gate.dart';
 import 'package:couple/core/widgets/mood_avatar.dart';
 import 'package:couple/core/widgets/network_photo.dart';
+import 'package:couple/core/widgets/pressable.dart';
 import 'package:couple/features/couple/application/couple_providers.dart';
 import 'package:couple/features/couple/domain/couple.dart';
 import 'package:couple/features/home/presentation/home_screen.dart';
@@ -148,7 +149,7 @@ void main() {
       await pump(tester, question: _q());
       final order = [
         y(tester, find.text('Good evening, Rakib')),
-        y(tester, find.text('SAM')),
+        y(tester, find.text('Sam')),
         y(tester, find.text('Send love')),
         y(tester, find.text("TODAY'S QUESTION")),
         y(tester, find.text('Set your mood')),
@@ -163,10 +164,10 @@ void main() {
         expect(find.text(a), findsOneWidget, reason: a);
       }
       expect(find.text('Play together'), findsNothing);
-      // One connection card: their time and the countdown sit above the quick actions.
+      // One connection card: their time, the next visit and the numbers sit above the quick actions.
       expect(find.textContaining('there ·'), findsOneWidget);
       expect(
-        y(tester, find.text('NEXT TIME TOGETHER')),
+        y(tester, find.text('days together')),
         lessThan(y(tester, find.text('Send love'))),
       );
       await tester.pump(const Duration(seconds: 2));
@@ -219,7 +220,16 @@ void main() {
         await pump(tester, question: q, iAnswered: mine);
         expect(find.text('What made you smile today?'), findsOneWidget);
         expect(find.text(text), findsOneWidget);
-        expect(find.widgetWithText(TextButton, button), findsOneWidget);
+        // The card's one action: a tappable pill with this label.
+        expect(
+          find.ancestor(
+            of: find.text(button),
+            matching: find.byWidgetPredicate(
+              (w) => w is Pressable && w.semanticLabel == button,
+            ),
+          ),
+          findsOneWidget,
+        );
         await tester.pump(const Duration(seconds: 2));
       });
     }

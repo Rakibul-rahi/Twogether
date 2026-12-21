@@ -34,8 +34,16 @@ class _FakeUsers implements UserRepository {
 
 void main() {
   final now = DateTime(2026, 12, 12, 12);
-  AppUser user(String id, {String? mood, Duration ago = const Duration(hours: 1)}) =>
-      AppUser(id: id, displayName: id, mood: mood, moodUpdatedAt: mood == null ? null : now.subtract(ago));
+  AppUser user(
+    String id, {
+    String? mood,
+    Duration ago = const Duration(hours: 1),
+  }) => AppUser(
+    id: id,
+    displayName: id,
+    mood: mood,
+    moodUpdatedAt: mood == null ? null : now.subtract(ago),
+  );
 
   group('mood logic', () {
     test('keys are unique and round-trip', () {
@@ -49,25 +57,51 @@ void main() {
 
     test('a mood counts for 24 hours, then fades', () {
       expect(currentMood(user('a', mood: 'sad'), now), Mood.sad);
-      expect(currentMood(user('a', mood: 'sad', ago: const Duration(hours: 23)), now), Mood.sad);
-      expect(currentMood(user('a', mood: 'sad', ago: const Duration(hours: 25)), now), isNull);
+      expect(
+        currentMood(
+          user('a', mood: 'sad', ago: const Duration(hours: 23)),
+          now,
+        ),
+        Mood.sad,
+      );
+      expect(
+        currentMood(
+          user('a', mood: 'sad', ago: const Duration(hours: 25)),
+          now,
+        ),
+        isNull,
+      );
       expect(currentMood(user('a'), now), isNull);
       expect(currentMood(null, now), isNull);
       // An unknown stored value (e.g. from a newer app version) is ignored, not a crash.
-      expect(currentMood(AppUser(id: 'a', mood: 'new-mood', moodUpdatedAt: now), now), isNull);
+      expect(
+        currentMood(
+          AppUser(id: 'a', mood: 'new-mood', moodUpdatedAt: now),
+          now,
+        ),
+        isNull,
+      );
     });
 
     test('every mood has its own look, and the app theme carries it', () {
-      final accents = {for (final m in Mood.values) MoodTheme.forMood(m).light.accent};
+      final accents = {
+        for (final m in Mood.values) MoodTheme.forMood(m).light.accent,
+      };
       expect(accents.length, Mood.values.length);
       expect(MoodTheme.forMood(null).mood, isNull);
       for (final m in Mood.values) {
         final theme = AppTheme.light(MoodTheme.forMood(m));
         expect(theme.extension<MoodTheme>()!.mood, m);
-        expect(theme.colorScheme.primary, MoodTheme.forMood(m).ink(Brightness.light));
+        expect(
+          theme.colorScheme.primary,
+          MoodTheme.forMood(m).ink(Brightness.light),
+        );
       }
       // Dark mode lifts the accent so it stays readable on charcoal.
-      expect(MoodTheme.forMood(Mood.angry).accentFor(Brightness.dark), isNot(MoodTheme.forMood(Mood.angry).light.accent));
+      expect(
+        MoodTheme.forMood(Mood.angry).accentFor(Brightness.dark),
+        isNot(MoodTheme.forMood(Mood.angry).light.accent),
+      );
     });
 
     test('the mood theme blends smoothly between two moods', () {
@@ -94,16 +128,35 @@ void main() {
       };
       for (final m in Mood.values) {
         final t = MoodTheme.forMood(m);
-        expect((t.light.accent.toARGB32(), t.light.base.toARGB32()), spec[m], reason: m.label);
-        expect(t.light.base.computeLuminance(), greaterThan(0.85), reason: m.label);
+        expect(
+          (t.light.accent.toARGB32(), t.light.base.toARGB32()),
+          spec[m],
+          reason: m.label,
+        );
+        expect(
+          t.light.base.computeLuminance(),
+          greaterThan(0.85),
+          reason: m.label,
+        );
         expect(t.dark.base.computeLuminance(), lessThan(0.01), reason: m.label);
         // The same mood in both: the hue barely moves.
-        final turn = (HSLColor.fromColor(t.light.accent).hue - HSLColor.fromColor(t.dark.accent).hue).abs();
+        final turn =
+            (HSLColor.fromColor(t.light.accent).hue -
+                    HSLColor.fromColor(t.dark.accent).hue)
+                .abs();
         expect(turn > 180 ? 360 - turn : turn, lessThan(15), reason: m.label);
       }
       for (final b in Brightness.values) {
-        expect({for (final m in Mood.values) MoodTheme.forMood(m).palette(b).base}.length, Mood.values.length);
-        expect({for (final m in Mood.values) MoodTheme.forMood(m).palette(b).accent}.length, Mood.values.length);
+        expect(
+          {for (final m in Mood.values) MoodTheme.forMood(m).palette(b).base}
+              .length,
+          Mood.values.length,
+        );
+        expect(
+          {for (final m in Mood.values) MoodTheme.forMood(m).palette(b).accent}
+              .length,
+          Mood.values.length,
+        );
       }
     });
 
@@ -111,53 +164,83 @@ void main() {
       for (final b in Brightness.values) {
         for (final m in <Mood?>[null, ...Mood.values]) {
           final p = MoodPalette.forMood(m, b);
-          for (final back in [...p.backdrop, Color.alphaBlend(p.halo, p.backdrop.first), p.surface, p.raised]) {
+          for (final back in [
+            ...p.backdrop,
+            Color.alphaBlend(p.halo, p.backdrop.first),
+            p.surface,
+            p.raised,
+          ]) {
             for (final text in [p.ink, p.quiet, p.danger]) {
-              expect(contrastRatio(text, back), greaterThanOrEqualTo(4.5), reason: '$m $b');
+              expect(
+                contrastRatio(text, back),
+                greaterThanOrEqualTo(4.5),
+                reason: '$m $b',
+              );
             }
           }
           for (final fill in p.accentGradient.colors) {
-            expect(contrastRatio(p.onAccent, fill), greaterThanOrEqualTo(4), reason: '$m $b button');
+            expect(
+              contrastRatio(p.onAccent, fill),
+              greaterThanOrEqualTo(4),
+              reason: '$m $b button',
+            );
           }
         }
       }
     });
 
-    testWidgets('a new mood blends in over 350 ms, and so does switching light and dark', (tester) async {
-      Widget app(Mood m, Brightness b) => MaterialApp(
-            theme: AppTheme.forMood(m, b),
-            themeAnimationDuration: AppMotion.mood,
-            home: const Placeholder(),
-          );
-      Color base() => MoodPalette.of(tester.element(find.byType(Placeholder))).base;
-      await tester.pumpWidget(app(Mood.happy, Brightness.light));
-      for (final (mood, b) in [(Mood.sad, Brightness.light), (Mood.sad, Brightness.dark)]) {
-        final from = base(), to = MoodTheme.forMood(mood).palette(b).base;
-        await tester.pumpWidget(app(mood, b));
-        await tester.pump(const Duration(milliseconds: 170));
-        expect(base(), isNot(from));
-        expect(base(), isNot(to));
-        await tester.pump(const Duration(milliseconds: 200));
-        expect(base(), to);
-      }
-    });
+    testWidgets(
+      'a new mood blends in over 350 ms, and so does switching light and dark',
+      (tester) async {
+        Widget app(Mood m, Brightness b) => MaterialApp(
+          theme: AppTheme.forMood(m, b),
+          themeAnimationDuration: AppMotion.mood,
+          home: const Placeholder(),
+        );
+        Color base() =>
+            MoodPalette.of(tester.element(find.byType(Placeholder))).base;
+        await tester.pumpWidget(app(Mood.happy, Brightness.light));
+        for (final (mood, b) in [
+          (Mood.sad, Brightness.light),
+          (Mood.sad, Brightness.dark),
+        ]) {
+          final from = base(), to = MoodTheme.forMood(mood).palette(b).base;
+          await tester.pumpWidget(app(mood, b));
+          await tester.pump(const Duration(milliseconds: 170));
+          expect(base(), isNot(from));
+          expect(base(), isNot(to));
+          await tester.pump(const Duration(milliseconds: 200));
+          expect(base(), to);
+        }
+      },
+    );
   });
 
   group('providers', () {
-    ProviderContainer make({String? coupleId = 'c1', required AppUser me, required AppUser partner}) {
-      final c = ProviderContainer(overrides: [
-        currentUidProvider.overrideWithValue('me'),
-        currentCoupleIdProvider.overrideWithValue(coupleId),
-        currentUserProfileProvider.overrideWith((ref) => Stream.value(me)),
-        partnerProfileProvider.overrideWith((ref) => Stream.value(partner)),
-      ]);
+    ProviderContainer make({
+      String? coupleId = 'c1',
+      required AppUser me,
+      required AppUser partner,
+    }) {
+      final c = ProviderContainer(
+        overrides: [
+          currentUidProvider.overrideWithValue('me'),
+          currentCoupleIdProvider.overrideWithValue(coupleId),
+          currentUserProfileProvider.overrideWith((ref) => Stream.value(me)),
+          partnerProfileProvider.overrideWith((ref) => Stream.value(partner)),
+        ],
+      );
       addTearDown(c.dispose);
       return c;
     }
 
     test('only the partner mood colours the app; yours does not; unpaired stays neutral', () async {
       final fresh = DateTime.now();
-      AppUser u(String id, String? mood) => AppUser(id: id, mood: mood, moodUpdatedAt: mood == null ? null : fresh);
+      AppUser u(String id, String? mood) => AppUser(
+        id: id,
+        mood: mood,
+        moodUpdatedAt: mood == null ? null : fresh,
+      );
       final paired = make(me: u('me', null), partner: u('you', 'calm'));
       paired.listen(appMoodProvider, (_, _) {});
       await pumpEventQueue();
@@ -172,7 +255,11 @@ void main() {
       expect(mineOnly.read(myMoodProvider), Mood.happy);
       expect(mineOnly.read(appMoodProvider), isNull);
 
-      final alone = make(coupleId: null, me: u('me', 'happy'), partner: u('you', 'calm'));
+      final alone = make(
+        coupleId: null,
+        me: u('me', 'happy'),
+        partner: u('you', 'calm'),
+      );
       alone.listen(appMoodProvider, (_, _) {});
       await pumpEventQueue();
       expect(alone.read(appMoodProvider), isNull);
@@ -183,42 +270,70 @@ void main() {
     late _FakeUsers users;
     late List<String> events;
 
-    Future<void> pump(WidgetTester tester, {String? partnerMood, String? myMood}) async {
-      tester.view.physicalSize = const Size(780, 3200); // tall: your mood is below the quick actions and today's question
+    Future<void> pump(
+      WidgetTester tester, {
+      String? partnerMood,
+      String? myMood,
+    }) async {
+      tester.view.physicalSize = const Size(
+        780,
+        3200,
+      ); // tall: your mood is below the quick actions and today's question
       tester.view.devicePixelRatio = 2;
       addTearDown(tester.view.reset);
       users = _FakeUsers();
       events = [];
       final fresh = DateTime.now();
-      AppUser u(String id, String? mood) =>
-          AppUser(id: id, displayName: id == 'me' ? 'Me' : 'Sam Lee', coupleId: 'c1', mood: mood, moodUpdatedAt: mood == null ? null : fresh);
-      await tester.pumpWidget(ProviderScope(
-        overrides: [
-          currentUidProvider.overrideWithValue('me'),
-          currentCoupleIdProvider.overrideWithValue('c1'),
-          userRepositoryProvider.overrideWithValue(users),
-          analyticsProvider.overrideWithValue(AppAnalytics((name, _) async => events.add(name))),
-          currentUserProfileProvider.overrideWith((ref) => Stream.value(u('me', myMood))),
-          partnerProfileProvider.overrideWith((ref) => Stream.value(u('you', partnerMood))),
-          currentCoupleProvider.overrideWith((ref) => Stream.value(const Couple(id: 'c1', members: ['me', 'you']))),
-          latestPartnerMomentProvider.overrideWith((ref) => Stream.value(null)),
-          inviteLetterProvider.overrideWithValue(null),
-        ],
-        child: MaterialApp(theme: AppTheme.light(), home: const HomeScreen()),
-      ));
+      AppUser u(String id, String? mood) => AppUser(
+        id: id,
+        displayName: id == 'me' ? 'Me' : 'Sam Lee',
+        coupleId: 'c1',
+        mood: mood,
+        moodUpdatedAt: mood == null ? null : fresh,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            currentUidProvider.overrideWithValue('me'),
+            currentCoupleIdProvider.overrideWithValue('c1'),
+            userRepositoryProvider.overrideWithValue(users),
+            analyticsProvider.overrideWithValue(
+              AppAnalytics((name, _) async => events.add(name)),
+            ),
+            currentUserProfileProvider.overrideWith(
+              (ref) => Stream.value(u('me', myMood)),
+            ),
+            partnerProfileProvider.overrideWith(
+              (ref) => Stream.value(u('you', partnerMood)),
+            ),
+            currentCoupleProvider.overrideWith(
+              (ref) =>
+                  Stream.value(const Couple(id: 'c1', members: ['me', 'you'])),
+            ),
+            latestPartnerMomentProvider.overrideWith(
+              (ref) => Stream.value(null),
+            ),
+            inviteLetterProvider.overrideWithValue(null),
+          ],
+          child: MaterialApp(theme: AppTheme.light(), home: const HomeScreen()),
+        ),
+      );
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
     }
 
     testWidgets('the hero shows what the partner feels', (tester) async {
       await pump(tester, partnerMood: 'sad');
-      expect(find.text('Feeling sad'), findsOneWidget);
-      expect(find.text('Quiet for now'), findsNothing);
+      // The partner card's line: "<time> there · feeling sad · …".
+      expect(find.textContaining('feeling sad'), findsOneWidget);
     });
 
-    testWidgets('says so when the partner has not shared a mood', (tester) async {
+    testWidgets('says so when the partner has not shared a mood', (
+      tester,
+    ) async {
       await pump(tester);
-      expect(find.text('Quiet for now'), findsOneWidget);
+      expect(find.textContaining('feeling '), findsNothing);
+      expect(find.textContaining('probably'), findsOneWidget);
       expect(find.text('Set your mood'), findsOneWidget);
     });
 
@@ -234,10 +349,12 @@ void main() {
       expect(find.text('How are you feeling?'), findsNothing);
     });
 
-    testWidgets('your own mood is a chip; clearing it removes it', (tester) async {
+    testWidgets('your own mood is a chip; clearing it removes it', (
+      tester,
+    ) async {
       await pump(tester, myMood: 'happy');
-      expect(find.text('You · Happy'), findsOneWidget);
-      await tester.tap(find.text('You · Happy'));
+      expect(find.text('Feeling happy'), findsOneWidget);
+      await tester.tap(find.text('Feeling happy'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Clear my mood'));
       await tester.pumpAndSettle();
@@ -245,17 +362,28 @@ void main() {
       expect(events, isEmpty); // clearing isn't counted
     });
 
-    testWidgets('both moods show at once, each in its own colour', (tester) async {
+    testWidgets('both moods show at once, each in its own colour', (
+      tester,
+    ) async {
       await pump(tester, partnerMood: 'loved', myMood: 'sad');
-      expect(find.text('Feeling loved'), findsOneWidget);
-      expect(find.text('You · Sad'), findsOneWidget);
-      MoodPalette around(String text) => MoodPalette.of(tester.element(find.text(text)));
-      expect(around('You · Sad').accent, MoodTheme.forMood(Mood.sad).light.accent);
-      final moods = tester.widgetList<MoodAvatar>(find.byType(MoodAvatar)).map((a) => (a.name, a.mood)).toSet();
+      expect(find.textContaining('feeling loved'), findsOneWidget);
+      expect(find.text('Feeling sad'), findsOneWidget);
+      MoodPalette around(String text) =>
+          MoodPalette.of(tester.element(find.text(text)));
+      expect(
+        around('Feeling sad').accent,
+        MoodTheme.forMood(Mood.sad).light.accent,
+      );
+      final moods = tester
+          .widgetList<MoodAvatar>(find.byType(MoodAvatar))
+          .map((a) => (a.name, a.mood))
+          .toSet();
       expect(moods, {('Me', Mood.sad), ('Sam Lee', Mood.loved)});
     });
 
-    testWidgets('a failed save shows a friendly message, not the exception', (tester) async {
+    testWidgets('a failed save shows a friendly message, not the exception', (
+      tester,
+    ) async {
       await pump(tester);
       users.fail = true;
       await tester.tap(find.text('Set your mood'));

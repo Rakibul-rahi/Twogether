@@ -41,6 +41,7 @@ import '../../mood/application/mood_providers.dart';
 import '../../mood/presentation/my_mood_card.dart';
 import '../../profile/application/profile_providers.dart';
 import '../../profile/domain/app_user.dart';
+import '../../together/application/together_providers.dart';
 import '../../../core/widgets/adaptive.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -57,7 +58,25 @@ class HomeScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(partner == null ? 'Home' : 'You & ${partner.firstName}'),
+        // Small "You & Sara" over a plain "Home", as in the design.
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (partner != null)
+              Text(
+                'You & ${partner.firstName}',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            Text(
+              'Home',
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
         actions: [
           if (access == Access.guest)
             TextButton(
@@ -129,22 +148,22 @@ class HomeScreen extends ConsumerWidget {
 
 /// Small uppercase label above a title. The only "chrome" text on a card.
 class _Eyebrow extends StatelessWidget {
-  const _Eyebrow(this.text, {this.color});
+  const _Eyebrow(this.text);
 
   final String text;
-  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     return Text(
       text.toUpperCase(),
       style: Theme.of(context).textTheme.labelSmall
-          ?.copyWith(letterSpacing: 1.4, color: color),
+          ?.copyWith(letterSpacing: 1.4),
     );
   }
 }
 
-/// The connection card: the partner in a halo of their mood, their local time, and the countdown to the next visit.
+/// The connection card: the partner with their mood ring, their time and mood, the next visit as a pill, and
+/// three numbers (days together, days to the anniversary, the daily-question streak).
 class _PartnerHero extends ConsumerWidget {
   const _PartnerHero({required this.partner, this.couple});
 
@@ -157,6 +176,7 @@ class _PartnerHero extends ConsumerWidget {
     final now = ref.watch(clockProvider).value ?? DateTime.now();
     final mood = ref.watch(partnerMoodProvider);
     final m = MoodTheme.forMood(mood);
+    final c = couple;
 
     final theirTime = partnerLocalTime(partner.utcOffsetMinutes, now);
     final start = partner.sleepStartMinutes, end = partner.sleepEndMinutes;
@@ -164,107 +184,202 @@ class _PartnerHero extends ConsumerWidget {
         start != null &&
         end != null &&
         isWithinWindow(minutesSinceMidnight(theirTime), start, end);
-    final when = mood == null || partner.moodUpdatedAt == null
-        ? null
-        : _ago(now.difference(partner.moodUpdatedAt!));
     final muted = theme.colorScheme.onSurfaceVariant;
-    final stacked = isBigText(context);
-    final hasPhoto = partner.photoUrl?.isNotEmpty ?? false;
+    final line = [
+      '${DateFormat.jm().format(theirTime)} there',
+      if (mood != null)
+        'feeling ${mood.label.toLowerCase()}'
+      else
+        asleep ? 'probably asleep' : 'probably awake',
+      if (partner.lastActiveAt != null)
+        'active ${_ago(now.difference(partner.lastActiveAt!))}',
+    ].join(' · ');
+
+    final together = c?.relationshipStart == null
+        ? null
+        : now.difference(c!.relationshipStart!).inDays;
+    final anniversary = nextAnniversary(c?.relationshipStart, now);
+    final streak = ref.watch(questionStreakProvider).value;
+    final big = isBigText(context);
+    final avatar = MoodAvatar(
+      name: partner.displayName,
+      imageUrl: partner.photoUrl,
+      size: 52,
+      mood: mood,
+      showGlow: true,
+      breathing: mood != null,
+    );
+    // The name and the visit pill share a line while they fit; the pill goes under a long name.
+    final who = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xxs,
+            children: [
+              Text(partner.firstName, style: theme.textTheme.headlineSmall),
+              if (c != null) _VisitPill(couple: c, now: now),
+            ],
+          ),
+        ),
+        const SizedBox(height: 2),
+        AnimatedSwitcher(
+          duration: AppMotion.calm,
+          switchInCurve: AppMotion.curve,
+          child: Text(
+            line,
+            key: ValueKey(mood),
+            style: theme.textTheme.bodySmall?.copyWith(color: muted),
+          ),
+        ),
+      ],
+    );
+    final stats = [
+      _Stat(
+        value: together?.toString(),
+        label: 'days together',
+        onTap: () => context.push(Routes.settings),
+      ),
+      _Stat(
+        value: anniversary?.daysAway.toString(),
+        label: anniversary?.daysAway == 0
+            ? 'anniversary today!'
+            : 'to anniversary',
+        onTap: () => context.push(Routes.settings),
+      ),
+      _Stat(value: streak?.toString(), label: 'day streak'),
+    ];
 
     return PremiumCard(
       hero: true,
       tint: mood == null ? null : m.wash(theme.brightness),
       cornerWash: true,
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.all(AppSpacing.md + 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Flex(
-            direction: stacked ? Axis.vertical : Axis.horizontal,
-            mainAxisSize: stacked ? MainAxisSize.min : MainAxisSize.max,
-            crossAxisAlignment: stacked
-                ? CrossAxisAlignment.start
-                : CrossAxisAlignment.center,
-            children: [
-              MoodAvatar(
-                name: partner.displayName,
-                imageUrl: partner.photoUrl,
-                size: hasPhoto
-                    ? 84
-                    : 68, // a face deserves more room than an initial
-                mood: mood,
-                showGlow: true,
-                breathing: mood != null,
-              ),
-              const SizedBox.square(dimension: AppSpacing.md),
-              Flexible(
-                fit: stacked ? FlexFit.loose : FlexFit.tight,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _Eyebrow(
-                      partner.firstName,
-                      color: theme.colorScheme.primary,
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    AnimatedSwitcher(
-                      duration: AppMotion.calm,
-                      switchInCurve: AppMotion.curve,
-                      child: Text(
-                        mood == null
-                            ? 'Quiet for now'
-                            : 'Feeling ${mood.label.toLowerCase()}',
-                        key: ValueKey(mood),
-                        style: theme.textTheme.headlineMedium,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      mood == null
-                          ? 'Their mood appears here the moment they share it.'
-                          : 'Shared $when',
-                      style: theme.textTheme.bodyMedium?.copyWith(color: muted),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          // Big text: the avatar above, so the name keeps the whole width.
+          if (big) ...[
+            avatar,
+            const SizedBox(height: AppSpacing.sm),
+            who,
+          ] else
+            Row(
+              children: [
+                avatar,
+                const SizedBox(width: AppSpacing.md),
+                Expanded(child: who),
+              ],
+            ),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
             child: _Hairline(),
           ),
-          Row(
-            children: [
-              Icon(
-                asleep ? Icons.bedtime_rounded : Icons.wb_sunny_rounded,
-                size: 16,
-                color: muted,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Flexible(
-                child: Text(
-                  '${DateFormat.jm().format(theirTime)} there · ${asleep ? 'probably asleep' : 'probably awake'}'
-                  '${partner.lastActiveAt == null ? '' : ' · Active ${_ago(now.difference(partner.lastActiveAt!))}'}',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ),
-            ],
-          ),
-          // TODO: weather in their city (needs a weather API + their location).
-          if (couple != null) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
-              child: _Hairline(),
+          // Three across; under each other when the text is big.
+          if (big)
+            Wrap(
+              spacing: AppSpacing.lg,
+              runSpacing: AppSpacing.sm,
+              children: stats,
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [for (final st in stats) Expanded(child: st)],
             ),
-            Pressable(
-              onTap: () => pickNextVisit(context, ref, couple!),
-              semanticLabel: 'Next time together',
-              child: _CountdownBody(couple: couple!),
-            ),
-          ],
         ],
       ),
+    );
+  }
+}
+
+/// The next visit, as a small pill: "12 days", "5 hours", or "Set visit". Tap to pick the date.
+class _VisitPill extends ConsumerWidget {
+  const _VisitPill({required this.couple, required this.now});
+
+  final Couple couple;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final accent = theme.colorScheme.primary;
+    final visit = couple.nextVisitAt;
+    final left = visit == null || visit.isBefore(now)
+        ? null
+        : visit.difference(now);
+    final text = left == null
+        ? 'Set visit'
+        : left.inDays >= 1
+        ? '${left.inDays} ${left.inDays == 1 ? 'day' : 'days'}'
+        : '${left.inHours} ${left.inHours == 1 ? 'hour' : 'hours'}';
+    return Pressable(
+      onTap: () => pickNextVisit(context, ref, couple),
+      semanticLabel: left == null
+          ? 'Set the date of your next visit'
+          : 'Next time together in $text, ${DateFormat.yMMMMEEEEd().format(visit!)}',
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: 6,
+        ),
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          border: Border.all(color: accent.withValues(alpha: 0.35)),
+        ),
+        child: Text(
+          text,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: accent,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One number of the connection card: big serif figure, small label under it ("–" while unknown).
+class _Stat extends StatelessWidget {
+  const _Stat({required this.value, required this.label, this.onTap});
+
+  final String? value;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(value ?? '–', style: theme.textTheme.headlineSmall),
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+    // Without a start date the first two are blank: tapping them leads to where it is set.
+    final tap = onTap;
+    if (value != null || tap == null) {
+      return Semantics(
+        label: '${value ?? 'No'} $label',
+        excludeSemantics: true,
+        child: body,
+      );
+    }
+    return Pressable(
+      onTap: tap,
+      semanticLabel: '$label: set your together-since date in Settings',
+      child: body,
     );
   }
 }
@@ -498,79 +613,121 @@ class _QuickActions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final love = GradientButton(
-      label: 'Send love',
-      icon: Icons.favorite_rounded,
-      onPressed: () async {
-        if (!ensurePaired(context, ref)) return;
-        final coupleId = ref.read(currentCoupleIdProvider);
-        final uid = ref.read(currentUidProvider);
-        if (coupleId == null || uid == null) return;
-        HapticFeedback.mediumImpact();
-        final sent = await guarded(
-          context,
-          () => ref.read(coupleRepositoryProvider).sendTap(coupleId, uid),
-          action: 'send your tap',
+    Future<void> sendLove() async {
+      if (!ensurePaired(context, ref)) return;
+      final coupleId = ref.read(currentCoupleIdProvider);
+      final uid = ref.read(currentUidProvider);
+      if (coupleId == null || uid == null) return;
+      HapticFeedback.mediumImpact();
+      final sent = await guarded(
+        context,
+        () => ref.read(coupleRepositoryProvider).sendTap(coupleId, uid),
+        action: 'send your tap',
+      );
+      if (sent) ref.read(analyticsProvider).tapSent();
+      if (sent && context.mounted) {
+        showSnack(context, '$partnerName will feel that.');
+      }
+    }
+
+    final actions = [
+      _RoundAction(
+        icon: Icons.favorite_border_rounded,
+        label: 'Send love',
+        primary: true,
+        onTap: sendLove,
+      ),
+      _RoundAction(
+        icon: Icons.brush_outlined,
+        label: 'Doodle',
+        onTap: () {
+          if (ensurePaired(context, ref)) context.push(Routes.doodle);
+        },
+      ),
+      _RoundAction(
+        icon: Icons.photo_camera_outlined,
+        label: 'Moment',
+        onTap: () {
+          if (ensurePaired(context, ref)) addMoment(context, ref);
+        },
+      ),
+      _RoundAction(
+        icon: Icons.call_outlined,
+        label: 'Call',
+        onTap: () => startCallFromUi(context, ref, CallType.audio),
+      ),
+      _RoundAction(
+        icon: Icons.videocam_outlined,
+        label: 'Video',
+        onTap: () => startCallFromUi(context, ref, CallType.video),
+      ),
+    ];
+    // Five across; three per row when the text is big, so no label breaks inside a word.
+    return LayoutBuilder(
+      builder: (context, box) {
+        final perRow = isBigText(context) && box.maxWidth < 600 ? 3 : 5;
+        final width = box.maxWidth / perRow;
+        return Wrap(
+          runSpacing: AppSpacing.sm,
+          children: [for (final a in actions) SizedBox(width: width, child: a)],
         );
-        if (sent) ref.read(analyticsProvider).tapSent();
-        if (sent && context.mounted) {
-          showSnack(context, '$partnerName will feel that.');
-        }
       },
     );
-    final doodle = GradientButton(
-      label: 'Doodle',
-      icon: Icons.brush_rounded,
-      tonal: true,
-      onPressed: () {
-        if (ensurePaired(context, ref)) context.push(Routes.doodle);
-      },
-    );
-    final moment = GradientButton(
-      label: 'Moment',
-      icon: Icons.add_a_photo_rounded,
-      tonal: true,
-      onPressed: () {
-        if (ensurePaired(context, ref)) addMoment(context, ref);
-      },
-    );
-    final voiceCall = GradientButton(
-      label: 'Call',
-      icon: Icons.call_rounded,
-      tonal: true,
-      onPressed: () => startCallFromUi(context, ref, CallType.audio),
-    );
-    final videoCall = GradientButton(
-      label: 'Video',
-      icon: Icons.videocam_rounded,
-      tonal: true,
-      onPressed: () => startCallFromUi(context, ref, CallType.video),
-    );
-    // Two in a row, unless the text is too big for that.
-    final single = isBigText(context) && MediaQuery.sizeOf(context).width < 600;
-    Widget pair(Widget a, Widget b) => single
-        ? Column(
-            children: [
-              a,
-              const SizedBox(height: AppSpacing.sm),
-              b,
-            ],
-          )
-        : Row(
-            children: [
-              Expanded(child: a),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(child: b),
-            ],
-          );
-    return Column(
-      children: [
-        love,
-        const SizedBox(height: AppSpacing.sm),
-        pair(voiceCall, videoCall),
-        const SizedBox(height: AppSpacing.sm),
-        pair(doodle, moment),
-      ],
+  }
+}
+
+/// A round icon button with its label under it. The primary one (Send love) is tinted with the accent.
+class _RoundAction extends StatelessWidget {
+  const _RoundAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.primary = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accent = theme.colorScheme.primary;
+    final line = MoodPalette.of(context).border;
+    return Pressable(
+      onTap: onTap,
+      semanticLabel: label,
+      child: Column(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: primary
+                  ? accent.withValues(alpha: 0.14)
+                  : theme.colorScheme.surfaceContainerHigh,
+              border: Border.all(
+                color: primary ? accent.withValues(alpha: 0.45) : line,
+              ),
+            ),
+            child: Icon(
+              icon,
+              size: 22,
+              color: primary ? accent : theme.colorScheme.onSurface,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

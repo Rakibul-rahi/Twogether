@@ -73,3 +73,10 @@ app's existing theme code. All tokens live in `lib/core/theme/`; screens never h
    cards get pill tags and a round play button and keep the fixed pink on the Together tab (still mood-free,
    violet once inside a game); hairlines in the Home card and around Chat's day label, under Chat's header.
    The PO re-confirmed **full mood tint**: with a mood set, these layouts take the mood's colours.
+10. **Home layout** (PO's second Home mockup, structure only, colours unchanged) — done: small "You & Sara" over a
+   plain "Home"; a bigger serif greeting; the partner card is avatar + name + one line (their time, mood or
+   awake/asleep, last active) with the next visit as a pill ("23 days" / "Set visit"), then three numbers: days
+   together, days to the anniversary, and the **day streak** (days in a row you both answered the daily question,
+   `questionStreakProvider`, one query of up to 60 question docs, the same as Wrapped's); five round quick actions
+   (Send love tinted), three per row at big text; the question card's action is a small accent pill; my mood is a
+   compact row (orb, "Feeling calm", "Tap to change"). The big countdown number moved into the pill.
