@@ -9,8 +9,9 @@ app's existing theme code. All tokens live in `lib/core/theme/`; screens never h
 3. **Serif for feeling, sans for action.** Fraunces: display + headline styles (greetings, questions, letters, results).
    Inter: titles, body, buttons, labels, navigation.
 4. **Calm density.** 4-pt grid, 20 px gutters, one primary action per screen.
-5. **Personal light.** Mood colour as halo, ring, dot or tint. _Open decision:_ today the partner's mood still tints
-   the whole app (backgrounds, cards, buttons); limiting it to halos/rings is waiting for the product owner.
+5. **The partner's mood tints the whole app** (backgrounds, cards, buttons, my chat bubbles). This departs from the
+   Afterglow spec's "halo/ring only" rule: decided by the product owner 2026-12-22. The neutral look (no mood, and
+   every game) follows the one-accent rule.
 6. **Quiet motion.** 120 / 200 / 320 ms, curve `Cubic(0.2, 0, 0, 1)`; mood changes blend over 350 ms.
 
 ## Tokens (where they live)
@@ -35,8 +36,9 @@ app's existing theme code. All tokens live in `lib/core/theme/`; screens never h
 ## Rollout
 1. **Theme foundation** (colours, type, radius, motion, component themes) — done on `feature/afterglow-theme`.
 2. Primitives: drop card/button shadows in `PremiumCard`, `GradientButton`; button radius 16; serif questions.
-3. Mood system: halo/ring-only application (needs the product owner's decision above).
-4. Chat & Moments: bubbles (my bubble: heart, or surface + mood ring), composer, feed cards.
+3. Mood system: keep the full tint; refine halos/rings on avatars and the Home hero on top of it.
+4. Chat & Moments: bubbles (my bubble keeps the mood fill, contrast-checked by `chat_theme_test.dart`), composer,
+   feed cards.
 5. Navigation + banners (solid nav bar with a hairline; blur only on banners and sheets).
 6. Quiz result ring. 7. Fixed game theme. 8. Light-theme and accessibility pass (2× text, reduced motion incl.
    love-tap haptics/sound, Bengali font fallback — new font files need approval).
