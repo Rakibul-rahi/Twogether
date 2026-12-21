@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/mood_palette.dart';
 import '../../../../core/theme/mood_theme.dart';
 import '../../../../core/widgets/network_photo.dart';
 import '../../domain/chat_item.dart';
@@ -59,12 +60,19 @@ class ChatBubble extends StatelessWidget {
     final surface = b == Brightness.dark
         ? theme.colorScheme.surfaceContainerHigh
         : theme.colorScheme.surfaceContainerLowest;
+    // 20 all round, with the small tail corner on the sender's side.
     final radius = BorderRadius.only(
-      topLeft: const Radius.circular(AppRadius.card),
-      topRight: const Radius.circular(AppRadius.card),
-      bottomLeft: Radius.circular(mine ? AppRadius.card : AppSpacing.xxs),
-      bottomRight: Radius.circular(mine ? AppSpacing.xxs : AppRadius.card),
+      topLeft: const Radius.circular(AppRadius.bubble),
+      topRight: const Radius.circular(AppRadius.bubble),
+      bottomLeft: Radius.circular(
+        mine ? AppRadius.bubble : AppRadius.bubbleTail,
+      ),
+      bottomRight: Radius.circular(
+        mine ? AppRadius.bubbleTail : AppRadius.bubble,
+      ),
     );
+    // Theirs: the raised surface with a hairline. Mine: the mood fill, no line. Flat either way.
+    final line = MoodPalette.of(context).border;
     final time = item.createdAt;
 
     final footer = Row(
@@ -133,7 +141,7 @@ class ChatBubble extends StatelessWidget {
         gradient: mine && !isPhoto ? mineStyle.gradient : null,
         color: mine && !isPhoto ? null : surface,
         borderRadius: radius,
-        boxShadow: isPhoto ? null : AppShadows.soft(b),
+        border: mine || isPhoto || line.a == 0 ? null : Border.all(color: line),
       ),
       child: ClipRRect(borderRadius: radius, child: content),
     );
@@ -180,7 +188,7 @@ class ChatBubble extends StatelessWidget {
       ),
       child: FractionallySizedBox(
         widthFactor:
-            0.82, // of the conversation, not of the screen: a tablet's is wider
+            0.78, // of the conversation, not of the screen: a tablet's is wider
         alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
         child: Align(
           alignment: mine ? Alignment.centerRight : Alignment.centerLeft,

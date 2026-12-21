@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/mood_theme.dart';
 import '../../domain/chat_message.dart';
@@ -9,7 +10,15 @@ import '../../../../core/widgets/adaptive.dart';
 /// The box at the bottom of the chat: a photo button, a text field that grows to a few lines, and Send.
 /// Send is off for blank text, and for text over the limit (counted like the server: UTF-16 code units).
 class ChatComposer extends StatefulWidget {
-  const ChatComposer({super.key, required this.onSend, required this.onAttach});
+  const ChatComposer({
+    super.key,
+    required this.onSend,
+    required this.onAttach,
+    this.partner,
+  });
+
+  /// The partner's first name, for the hint ("Message Sara…").
+  final String? partner;
 
   /// Called with the text to send; the box is cleared at once.
   final void Function(String text) onSend;
@@ -55,6 +64,12 @@ class _ChatComposerState extends State<ChatComposer> {
     final mood = MoodTheme.of(context);
     final length = _text.text.length;
     final nearLimit = length > chatMaxText - 200;
+    final field = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.bubble),
+      borderSide: BorderSide(
+        color: b == Brightness.dark ? AppColors.darkLine : AppColors.lightLine,
+      ),
+    );
     return Material(
       color: Colors.transparent,
       child: SafeArea(
@@ -103,11 +118,22 @@ class _ChatComposerState extends State<ChatComposer> {
                         maxLines: isShortLandscape(context) ? 2 : 5,
                         textCapitalization: TextCapitalization.sentences,
                         keyboardType: TextInputType.multiline,
-                        decoration: const InputDecoration(
-                          hintText: 'Message',
-                          contentPadding: EdgeInsets.symmetric(
+                        decoration: InputDecoration(
+                          hintText: widget.partner == null
+                              ? 'Message'
+                              : 'Message ${widget.partner}…',
+                          contentPadding: const EdgeInsets.symmetric(
                             horizontal: AppSpacing.md,
                             vertical: AppSpacing.sm,
+                          ),
+                          // Rounded like the bubbles above it.
+                          border: field,
+                          enabledBorder: field,
+                          focusedBorder: field.copyWith(
+                            borderSide: BorderSide(
+                              color: mood.accentFor(b),
+                              width: 1.5,
+                            ),
                           ),
                         ),
                       ),

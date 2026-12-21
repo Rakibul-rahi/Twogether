@@ -68,13 +68,20 @@ class PremiumCard extends StatelessWidget {
       onTap: onTap,
       semanticLabel: semanticLabel,
       child: DecoratedBox(
+        // The hairline on top: a photo running to the card's edge must not hide it.
+        position: DecorationPosition.foreground,
         decoration: BoxDecoration(
-          color: wash == null ? fill : null,
-          gradient: wash,
           borderRadius: radius,
           border: border.a == 0 ? null : Border.all(color: border),
         ),
-        child: Padding(padding: padding, child: child),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: wash == null ? fill : null,
+            gradient: wash,
+            borderRadius: radius,
+          ),
+          child: Padding(padding: padding, child: child),
+        ),
       ),
     );
 

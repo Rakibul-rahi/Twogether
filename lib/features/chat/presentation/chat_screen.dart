@@ -317,6 +317,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             ),
           ),
           ChatComposer(
+            partner: ref.watch(partnerProfileProvider).value?.firstName,
             onAttach: _attach,
             onSend: (text) =>
                 unawaited(ref.read(chatSendProvider.notifier).sendText(text)),

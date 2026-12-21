@@ -1,4 +1,5 @@
 import '../../../core/widgets/network_photo.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -193,7 +194,11 @@ class _MomentCard extends ConsumerWidget {
                   ? NetworkPhoto(url: moment.mediaUrl, fitWidth: 1280)
                   // TODO: add video_player for in-app playback.
                   : ColoredBox(
-                      color: theme.colorScheme.surfaceContainerHighest,
+                      // A shade off the card, so the frame shows on a white card too.
+                      color: Color.alphaBlend(
+                        theme.colorScheme.onSurface.withValues(alpha: 0.06),
+                        theme.colorScheme.surfaceContainerHighest,
+                      ),
                       child: const Center(
                         child: Icon(Icons.play_circle_outline, size: 48),
                       ),

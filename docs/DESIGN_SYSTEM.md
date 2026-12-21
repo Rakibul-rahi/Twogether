@@ -43,8 +43,10 @@ app's existing theme code. All tokens live in `lib/core/theme/`; screens never h
    sealed-message card) get a wash from the top-right corner (`PremiumCard(cornerWash: true)`) instead of an even
    tint; an avatar glows only when its person has shared a mood; the breathing avatar holds still under reduced
    motion. Ring + icon badge in the person's own mood colour are unchanged.
-4. Chat & Moments: bubbles (my bubble keeps the mood fill, contrast-checked by `chat_theme_test.dart`), composer,
-   feed cards.
+4. **Chat & Moments** — done: bubbles 20 px with a 6 px tail corner, max 78 % wide, no shadow; mine keep the mood
+   fill (contrast-checked by `chat_theme_test.dart`), theirs the raised surface + hairline. Composer field rounded
+   like the bubbles, hint "Message Sara…". `PremiumCard` draws its hairline on top, so edge-to-edge photos in
+   Moments cards keep it; the video placeholder is a shade off the card.
 5. Navigation + banners (solid nav bar with a hairline; blur only on banners and sheets).
 6. Quiz result ring. 7. Fixed game theme. 8. Light-theme and accessibility pass (2× text, reduced motion incl.
    love-tap haptics/sound, Bengali font fallback — new font files need approval).
