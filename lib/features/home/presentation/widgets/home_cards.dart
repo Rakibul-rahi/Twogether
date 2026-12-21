@@ -110,7 +110,7 @@ class HomeQuestionCard extends ConsumerWidget {
             style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 1.4),
           ),
           const SizedBox(height: AppSpacing.xs),
-          Text(text, style: theme.textTheme.titleLarge),
+          Text(text, style: theme.textTheme.headlineSmall),
           const SizedBox(height: AppSpacing.xs),
           // The button goes under a status that needs the whole line.
           Wrap(

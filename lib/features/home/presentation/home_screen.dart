@@ -1,4 +1,5 @@
 import '../../../core/widgets/network_photo.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -184,7 +185,9 @@ class _PartnerHero extends ConsumerWidget {
               MoodAvatar(
                 name: partner.displayName,
                 imageUrl: partner.photoUrl,
-                size: hasPhoto ? 84 : 68, // a face deserves more room than an initial
+                size: hasPhoto
+                    ? 84
+                    : 68, // a face deserves more room than an initial
                 mood: mood,
                 showGlow: true,
                 breathing: mood != null,
@@ -331,8 +334,15 @@ class _CountdownBody extends ConsumerWidget {
             spacing: AppSpacing.xs,
             runSpacing: AppSpacing.xs,
             children: [
-              _Pill(icon: Icons.favorite_rounded, text: '$together days together'),
-              if (anniversary != null) _Pill(icon: Icons.cake_rounded, text: anniversaryLine(anniversary)),
+              _Pill(
+                icon: Icons.favorite_rounded,
+                text: '$together days together',
+              ),
+              if (anniversary != null)
+                _Pill(
+                  icon: Icons.cake_rounded,
+                  text: anniversaryLine(anniversary),
+                ),
             ],
           ),
         ],
@@ -521,7 +531,13 @@ class _QuickActions extends ConsumerWidget {
     // Two in a row, unless the text is too big for that.
     final single = isBigText(context) && MediaQuery.sizeOf(context).width < 600;
     Widget pair(Widget a, Widget b) => single
-        ? Column(children: [a, const SizedBox(height: AppSpacing.sm), b])
+        ? Column(
+            children: [
+              a,
+              const SizedBox(height: AppSpacing.sm),
+              b,
+            ],
+          )
         : Row(
             children: [
               Expanded(child: a),
@@ -665,7 +681,7 @@ class _InviteLetterCard extends ConsumerWidget {
           const SizedBox(height: AppSpacing.sm),
           Text(
             '$from left you a sealed message',
-            style: theme.textTheme.titleLarge,
+            style: theme.textTheme.headlineSmall,
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(

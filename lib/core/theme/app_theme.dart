@@ -59,7 +59,8 @@ abstract final class AppMotion {
 }
 
 abstract final class AppShadows {
-  /// Low-opacity, large-blur: depth without edges. In dark mode a faint glow of [tint] instead.
+  /// Low-opacity, large-blur: depth without edges. In dark mode a faint glow of [tint] instead. Not for cards,
+  /// lists or fields (they are flat with a hairline): only for what floats (sheets) and the quiz result's glow.
   static List<BoxShadow> soft(Brightness b, {Color? tint}) =>
       b == Brightness.dark
       ? [

@@ -71,7 +71,7 @@ void main() {
       expect(tester.widget<AnimatedScale>(scale).scale, 1);
       final g = await tester.startGesture(tester.getCenter(find.text('Hello')));
       await tester.pump();
-      expect(tester.widget<AnimatedScale>(scale).scale, 0.97);
+      expect(tester.widget<AnimatedScale>(scale).scale, 0.98);
       await g.up();
       await tester.pumpAndSettle();
       expect(taps, 1);

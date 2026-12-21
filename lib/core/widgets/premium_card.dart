@@ -3,12 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/mood_palette.dart';
-import '../theme/mood_theme.dart';
 import 'pressable.dart';
 
-/// The one surface of the app: rounded, lifted by a large soft shadow, with a hairline in the mood's colour.
-/// Pass [onTap] to make it a button (it shrinks slightly under the finger), [hero] for the
-/// larger radius and mood-tinted glow, and [delay] to fade it in as a screen appears.
+/// The one surface of the app: rounded and flat, separated from the background by tone and a hairline in the
+/// mood's colour (no shadow). Pass [onTap] to make it a button (it shrinks slightly under the finger), [hero] for
+/// the larger radius, and [delay] to fade it in as a screen appears.
 class PremiumCard extends StatelessWidget {
   const PremiumCard({
     super.key,
@@ -38,11 +37,19 @@ class PremiumCard extends StatelessWidget {
     final theme = Theme.of(context);
     final brightness = theme.brightness;
     final dark = brightness == Brightness.dark;
-    final mood = MoodTheme.of(context);
     final border = MoodPalette.of(context).border;
-    final radius = BorderRadius.circular(hero ? AppRadius.hero : AppRadius.card);
-    final surface = dark ? theme.colorScheme.surfaceContainerHigh : theme.colorScheme.surfaceContainerLowest;
-    final fill = tint == null ? surface : Color.alphaBlend(tint!.withValues(alpha: dark ? 0.16 : 0.34), surface);
+    final radius = BorderRadius.circular(
+      hero ? AppRadius.hero : AppRadius.card,
+    );
+    final surface = dark
+        ? theme.colorScheme.surfaceContainerHigh
+        : theme.colorScheme.surfaceContainerLowest;
+    final fill = tint == null
+        ? surface
+        : Color.alphaBlend(
+            tint!.withValues(alpha: dark ? 0.16 : 0.34),
+            surface,
+          );
 
     Widget card = Pressable(
       onTap: onTap,
@@ -52,7 +59,6 @@ class PremiumCard extends StatelessWidget {
           color: fill,
           borderRadius: radius,
           border: border.a == 0 ? null : Border.all(color: border),
-          boxShadow: AppShadows.soft(brightness, tint: hero ? mood.light.accent : null),
         ),
         child: Padding(padding: padding, child: child),
       ),
@@ -60,8 +66,11 @@ class PremiumCard extends StatelessWidget {
 
     final d = delay;
     if (d != null) {
-      card = card.animate(delay: d).fadeIn(duration: AppMotion.calm, curve: AppMotion.curve).slideY(
-            begin: 0.04,
+      card = card
+          .animate(delay: d)
+          .fadeIn(duration: AppMotion.calm, curve: AppMotion.curve)
+          .slideY(
+            begin: 0.02,
             end: 0,
             duration: AppMotion.calm,
             curve: AppMotion.curve,

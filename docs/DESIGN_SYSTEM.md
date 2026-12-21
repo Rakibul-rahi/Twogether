@@ -27,7 +27,9 @@ app's existing theme code. All tokens live in `lib/core/theme/`; screens never h
   both fail 4.5:1 for 14–15 px labels. `MoodPalette.onAccent` picks the readable one automatically.
 - **Loved ≠ brand.** The Loved mood is a rosier `#FF7591` in dark mode so a Loved halo is not mistaken for the accent.
 - **Corners stay between 10 and 28.** Exception: the 6 px tail corner of a chat bubble (`AppRadius.bubbleTail`).
-- **Cards: hairline, no shadow.** Dark cards use the stronger 14 % line so they still separate on OLED in daylight.
+- **Cards: hairline, no shadow** (`PremiumCard`, mood picker, album tiles, drawing boards). Dark cards use the
+  stronger 14 % line so they still separate on OLED in daylight. Only two glows remain: the primary button's
+  accent glow (28 %, blur 24) and the quiz result card. Press: scale 0.98.
 - **Button labels are 14 px**, not the spec's 15: two buttons side by side must fit a small phone with large text.
 - **Games never take a mood**: they use the neutral look (`GameTheme`); `game_theme_test.dart` pins its colours.
 - Contrast is checked by rendering every screen in light/dark under every mood (`app_contrast_test.dart`,
@@ -35,7 +37,8 @@ app's existing theme code. All tokens live in `lib/core/theme/`; screens never h
 
 ## Rollout
 1. **Theme foundation** (colours, type, radius, motion, component themes) — done on `feature/afterglow-theme`.
-2. Primitives: drop card/button shadows in `PremiumCard`, `GradientButton`; button radius 16; serif questions.
+2. **Primitives** — done: flat cards with hairlines, `GradientButton` radius 16 (tonal: hairline, no shadow),
+   press scale 0.98, the Home daily question and sealed-message notice in the serif headline.
 3. Mood system: keep the full tint; refine halos/rings on avatars and the Home hero on top of it.
 4. Chat & Moments: bubbles (my bubble keeps the mood fill, contrast-checked by `chat_theme_test.dart`), composer,
    feed cards.
