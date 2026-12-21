@@ -167,29 +167,31 @@ class AppShell extends ConsumerWidget {
     }
 
     final destinations = [
-      const NavigationDestination(
-        icon: Icon(Icons.favorite_border),
-        selectedIcon: Icon(Icons.favorite),
+      NavigationDestination(
+        icon: const Icon(Icons.favorite_border),
+        selectedIcon: const _Picked(Icon(Icons.favorite)),
         label: 'Home',
       ),
-      const NavigationDestination(
-        icon: Icon(Icons.photo_library_outlined),
-        selectedIcon: Icon(Icons.photo_library),
+      NavigationDestination(
+        icon: const Icon(Icons.photo_library_outlined),
+        selectedIcon: const _Picked(Icon(Icons.photo_library)),
         label: 'Moments',
       ),
       NavigationDestination(
         icon: _ChatTabIcon(Icons.chat_bubble_outline, unread: unreadOnTab),
-        selectedIcon: _ChatTabIcon(Icons.chat_bubble, unread: unreadOnTab),
+        selectedIcon: _Picked(
+          _ChatTabIcon(Icons.chat_bubble, unread: unreadOnTab),
+        ),
         label: 'Chat',
       ),
-      const NavigationDestination(
-        icon: Icon(Icons.auto_stories_outlined),
-        selectedIcon: Icon(Icons.auto_stories),
+      NavigationDestination(
+        icon: const Icon(Icons.auto_stories_outlined),
+        selectedIcon: const _Picked(Icon(Icons.auto_stories)),
         label: 'Memories',
       ),
-      const NavigationDestination(
-        icon: Icon(Icons.people_outline),
-        selectedIcon: Icon(Icons.people),
+      NavigationDestination(
+        icon: const Icon(Icons.people_outline),
+        selectedIcon: const _Picked(Icon(Icons.people)),
         label: 'Together',
       ),
     ];
@@ -345,5 +347,32 @@ class _ChatTabIcon extends StatelessWidget {
       label: Text(unread.label),
       child: Icon(icon),
     ),
+  );
+}
+
+/// The picked tab's icon, with the small accent dot above it.
+class _Picked extends StatelessWidget {
+  const _Picked(this.icon);
+
+  final Widget icon;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    alignment: Alignment.center,
+    children: [
+      icon,
+      Positioned(
+        top: -6,
+        child: Container(
+          width: 4,
+          height: 4,
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.primary,
+            shape: BoxShape.circle,
+          ),
+        ),
+      ),
+    ],
   );
 }

@@ -292,23 +292,24 @@ class MoodPalette extends ThemeExtension<MoodPalette> {
     );
   });
 
-  /// No mood: plum-ink (dark) or warm paper (light) with the heart accent, and a hairline around cards.
+  /// No mood: plum-ink (dark) or warm paper (light) with the heart accent, a soft pink glow at the top of every
+  /// screen, and a hairline around cards. Fills are a deep heart pink with white text in both modes.
   static MoodPalette _neutral(Brightness b) {
     const start = AppColors.lightBackground, end = AppColors.lightSurfaceRaised;
     final dark = b == Brightness.dark;
-    final accent = dark ? AppColors.heart : AppColors.heartDeep;
     return _resolve(
       b,
-      accent: accent,
-      accentLight: dark ? AppColors.heartLight : AppColors.heart,
+      accent: AppColors.heartFillDeep,
+      accentLight: AppColors.heartFill,
       darkOnAccent: AppColors.onHeart,
-      ink: accent,
+      onAccent: Colors.white,
+      ink: dark ? AppColors.heart : AppColors.heartDeep,
       wash: dark ? AppColors.heart : AppColors.heartSoft,
       base: dark ? AppColors.darkBackground : start,
       surface: dark ? AppColors.darkSurface : AppColors.lightSurface,
       raised: dark ? AppColors.darkSurfaceRaised : AppColors.lightSurface,
       border: dark ? AppColors.darkLineStrong : AppColors.lightLine,
-      halo: accent.withValues(alpha: 0),
+      halo: dark ? const Color(0x47E8478A) : const Color(0x33FF5FA0),
       backdrop: dark
           ? const [
               AppColors.darkBackground,
@@ -330,6 +331,7 @@ class MoodPalette extends ThemeExtension<MoodPalette> {
     required Color accent,
     required Color accentLight,
     required Color darkOnAccent,
+    Color? onAccent,
     required Color ink,
     required Color wash,
     required Color base,
@@ -363,10 +365,11 @@ class MoodPalette extends ThemeExtension<MoodPalette> {
       accent: accent,
       accentLight: accentLight,
       onAccent:
-          contrastRatio(darkOnAccent, accent) >
-              contrastRatio(Colors.white, accent)
-          ? darkOnAccent
-          : Colors.white,
+          onAccent ??
+          (contrastRatio(darkOnAccent, accent) >
+                  contrastRatio(Colors.white, accent)
+              ? darkOnAccent
+              : Colors.white),
       ink: fit(ink),
       quiet: fit(secondaryText),
       danger: fit(dark ? AppColors.errorDark : AppColors.error),

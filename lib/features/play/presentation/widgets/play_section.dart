@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/router.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/theme/game_theme.dart';
 import '../../../../core/utils/clock.dart';
 import '../../../../core/widgets/access_gate.dart';
 import '../../application/game_providers.dart';
@@ -79,8 +78,10 @@ class _PlaySectionState extends ConsumerState<PlaySection> {
         for (final (i, info) in featuredGames(now).indexed)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            // The heading above is part of the tab; the games themselves never take the mood's colours.
-            child: GameTheme(
+            // The heading above is part of the tab. The cards never take the mood's colours: they keep the
+            // app's own heart pink here (as in the design), and the games' violet once inside.
+            child: Theme(
+              data: AppTheme.neutral(Theme.of(context).brightness),
               child: GameCard(
                 info: info,
                 partner: partner,

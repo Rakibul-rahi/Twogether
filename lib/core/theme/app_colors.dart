@@ -40,6 +40,10 @@ abstract final class AppColors {
   static const heartLight = Color(0xFFFF8CBB);
   static const heartSoft = Color(0xFFFFB1CE);
 
+  /// The no-mood button fill (light end → deep end), deep enough for white text (≥ 4:1 at both ends).
+  static const heartFill = Color(0xFFDB3D84);
+  static const heartFillDeep = Color(0xFFC93374);
+
   /// Text on a heart fill. White on heart pink is only 2.8:1 (3.7:1 on [heartDeep]); this plum is ~6:1.
   static const onHeart = lightText;
 

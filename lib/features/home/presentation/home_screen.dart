@@ -12,11 +12,13 @@ import '../../../app/router.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/mood_palette.dart';
 import '../../../core/theme/mood_theme.dart';
 import '../../../core/utils/clock.dart';
 import '../../../core/utils/dates.dart';
 import '../../../core/widgets/access_gate.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/icon_tile.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../../../core/widgets/mood_avatar.dart';
 import '../../../core/widgets/premium_card.dart';
@@ -127,16 +129,17 @@ class HomeScreen extends ConsumerWidget {
 
 /// Small uppercase label above a title. The only "chrome" text on a card.
 class _Eyebrow extends StatelessWidget {
-  const _Eyebrow(this.text);
+  const _Eyebrow(this.text, {this.color});
 
   final String text;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     return Text(
       text.toUpperCase(),
       style: Theme.of(context).textTheme.labelSmall
-          ?.copyWith(letterSpacing: 1.4),
+          ?.copyWith(letterSpacing: 1.4, color: color),
     );
   }
 }
@@ -199,7 +202,10 @@ class _PartnerHero extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _Eyebrow(partner.firstName),
+                    _Eyebrow(
+                      partner.firstName,
+                      color: theme.colorScheme.primary,
+                    ),
                     const SizedBox(height: AppSpacing.xxs),
                     AnimatedSwitcher(
                       duration: AppMotion.calm,
@@ -224,7 +230,10 @@ class _PartnerHero extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+            child: _Hairline(),
+          ),
           Row(
             children: [
               Icon(
@@ -246,7 +255,7 @@ class _PartnerHero extends ConsumerWidget {
           if (couple != null) ...[
             const Padding(
               padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
-              child: Divider(height: 1),
+              child: _Hairline(),
             ),
             Pressable(
               onTap: () => pickNextVisit(context, ref, couple!),
@@ -258,6 +267,15 @@ class _PartnerHero extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The fine line between the parts of the connection card.
+class _Hairline extends StatelessWidget {
+  const _Hairline();
+
+  @override
+  Widget build(BuildContext context) =>
+      Container(height: 1, color: MoodPalette.of(context).border);
 }
 
 String _ago(Duration d) => d.inMinutes < 2
@@ -308,15 +326,14 @@ class _CountdownBody extends ConsumerWidget {
         if (!upcoming)
           Row(
             children: [
-              Icon(
-                Icons.calendar_month_rounded,
-                color: theme.colorScheme.primary,
-              ),
+              const IconTile(Icons.calendar_today_rounded, size: 36),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
                   'Tap to set the date of your next visit',
-                  style: theme.textTheme.bodyLarge,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ],

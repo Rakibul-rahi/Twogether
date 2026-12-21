@@ -65,3 +65,11 @@ app's existing theme code. All tokens live in `lib/core/theme/`; screens never h
    checked on Home, Chat, Moments, Albums, Settings, Sign in, quiz result and games.
    Bangla: Noto Serif Bengali and Noto Sans Bengali are bundled (approved by the product owner, ~1.45 MB, SIL OFL)
    as the fallbacks of Fraunces and Inter, so Bengali text keeps the serif/sans pairing; `bengali_font_test.dart`.
+9. **Screen mockups** (PO's 4-screen mockup, 2026-12-22) — done: no-mood look has a soft pink glow at the top of
+   every screen and white text on a deep heart-pink fill (`heartFill` → `heartFillDeep`, ≥ 4:1; the mockup's
+   lighter pink with white text would fail it); tab bar without a pill, the picked tab in the accent with a dot
+   above; serif page titles (26 px on the main tabs, 21 px elsewhere so headers with buttons fit at 2× text);
+   `IconTile` (tinted rounded square) on Home's next-visit row, Memories' letters/doodles and game cards; game
+   cards get pill tags and a round play button and keep the fixed pink on the Together tab (still mood-free,
+   violet once inside a game); hairlines in the Home card and around Chat's day label, under Chat's header.
+   The PO re-confirmed **full mood tint**: with a mood set, these layouts take the mood's colours.

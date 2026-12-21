@@ -91,6 +91,10 @@ abstract final class AppTheme {
   static ThemeData game(Brightness b) =>
       _games.putIfAbsent(b, () => build(b, MoodTheme.games));
 
+  /// The app's own look with no mood (heart pink): for things that must not change with anyone's mood but are
+  /// not inside a game, like the game cards on the Together tab.
+  static ThemeData neutral(Brightness b) => forMood(null, b);
+
   static ThemeData forMood(Mood? mood, Brightness b) =>
       _cache.putIfAbsent((mood, b), () => build(b, MoodTheme.forMood(mood)));
 
@@ -166,11 +170,23 @@ abstract final class AppTheme {
         elevation: 0,
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: scheme.secondaryContainer,
-        labelTextStyle: WidgetStateProperty.resolveWith(
-          (s) => textTheme.labelSmall?.copyWith(
-            color: s.contains(WidgetState.selected) ? text : secondary,
+        // No pill: the picked tab is the accent colour, with a dot above it (app shell).
+        indicatorColor: Colors.transparent,
+        iconTheme: WidgetStateProperty.resolveWith(
+          (s) => IconThemeData(
+            size: 24,
+            color: s.contains(WidgetState.selected)
+                ? scheme.primary
+                : secondary,
           ),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected)
+              ? textTheme.labelSmall?.copyWith(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.w600,
+                )
+              : textTheme.labelSmall?.copyWith(color: secondary),
         ),
       ),
       appBarTheme: AppBarTheme(
@@ -179,7 +195,8 @@ abstract final class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: textTheme.titleLarge,
+        // Page titles are the serif, as in the design. The main tabs make theirs bigger (TabTitle).
+        titleTextStyle: textTheme.headlineSmall,
         systemOverlayStyle: dark
             ? SystemUiOverlayStyle.light
             : SystemUiOverlayStyle.dark,
