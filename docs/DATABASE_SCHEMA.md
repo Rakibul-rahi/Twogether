@@ -7,7 +7,7 @@ Source of truth for paths: `lib/core/firebase/firestore_paths.dart`. Rules: `fir
 | Field | Type | Writer | Notes |
 |---|---|---|---|
 | displayName | string | C | set at sign-up, editable |
-| photoUrl | string? | C | Profile photo: Cloudinary `secure_url` of `users/{uid}/profile/{photoId}`, a new id per photo. Partner-readable; absent = show the initial |
+| photoUrl | string? | C | Profile photo: unsigned Cloudinary locator (see "Media locators" below) of `users/{uid}/profile/{photoId}`, a new id per photo. Partner-readable; absent = show the initial |
 | utcOffsetMinutes | int | C | refreshed by presence heartbeat |
 | sleepStartMinutes / sleepEndMinutes | int? | C | minutes since local midnight |
 | createdAt / lastActiveAt | timestamp | C | server timestamps |
@@ -47,7 +47,7 @@ No Freezed model (raw maps in `PairingRepository`; `Invite` is a plain class).
 Model: `Couple`.
 
 ### `couples/{cid}/moments/{momentId}`
-`authorId`, `type` (`photo`|`video`), `storagePath` (= Cloudinary public_id `couples/{cid}/moments/{id}/media`), `mediaUrl` (Cloudinary `secure_url`), `caption?`, `localDateKey` (author-local `yyyy-MM-dd`), `localMinutes` (0–1439), `reactions` (map uid → emoji), `createdAt`. Model: `Moment`.
+`authorId`, `type` (`photo`|`video`), `storagePath` (= Cloudinary public_id `couples/{cid}/moments/{id}/media`), `mediaUrl` (unsigned Cloudinary locator, see "Media locators"), `caption?`, `localDateKey` (author-local `yyyy-MM-dd`), `localMinutes` (0–1439), `reactions` (map uid → emoji), `createdAt`. Model: `Moment`.
 
 ### `couples/{cid}/letters/{letterId}` (envelope)
 `authorId`, `recipientId`, `title`, `unlockType` (`date`|`mood`), `unlockAt?`, `status` (`sealed`→`unlocked`→`opened`), `fromInvite` (bool; id = invite code when true), `createdAt`, `openedAt?`, `unlockedAt?` (W). Model: `Letter`.
@@ -120,3 +120,7 @@ Unread badge: computed on the phone from the live latest-30 messages (`orderBy c
 
 ## Calls (branch `feature/calls`; rules not deployed yet)
 `couples/{cid}/calls/{callId}` (id: 1–40 letters/digits): `callerId`, `calleeId` (the two members), `type` (`audio`|`video`), `status` (`ringing` → `accepted` → `ended`, or `declined`|`busy`|`cancelled`|`missed`), `offer`/`answer` (SDP text), `callerCandidates`/`calleeCandidates` (lists of ICE candidate maps, ≤ 60), `createdAt`, `answeredAt`, `endedAt`, `endedBy`, `endReason` (`hangup`|`network`|`error`, only on `ended`). Never deleted by clients: it doubles as the call log. One new index: collection group `calls` (`status`, `createdAt`), for the Worker's sweep of abandoned calls. The app's own queries need none (incoming calls: `calleeId ==` + `status ==`; history: `orderBy createdAt`). `busy` and `missed` may also be written by the Worker, without `endedBy`. Details: `docs/VIDEO_CALLS_PLAN.md`.
+
+## Media locators (private media, D6; branch `feature/private-media`, not deployed)
+Every media URL field (`mediaUrl`, `photoUrl`, `photoUrls`) holds an **unsigned locator**: `https://res.cloudinary.com/<cloud>/<image|video>/<authenticated|upload>/v<version>/<public_id>.<ext>`. New uploads are `authenticated`; `upload` marks one from before media became private (still accepted, and the migration script moves the asset itself, so no document changes). A locator shows nothing by itself: the app turns it into a viewable URL through the Worker's `POST /media/urls`. The rules refuse a signed URL (`/s--…--/`), so none is ever stored.
+

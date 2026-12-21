@@ -1,6 +1,6 @@
 import { deleteAccount } from "./account";
 import { callCancelled, iceServers, ringCall, sweepAbandonedCalls } from "./calls";
-import { deletePrefix, destroy, ResourceType, signUpload } from "./cloudinary";
+import { deletePrefix, destroy, parseMediaUrl, ResourceType, signedDeliveryUrl, signUpload } from "./cloudinary";
 import { and, Doc, encode, Firestore, where } from "./firestore";
 import { Env, HttpError, verifyIdToken } from "./google";
 import { firstName, notifyUser } from "./push";
@@ -20,6 +20,7 @@ import { firstName, notifyUser } from "./push";
  *   POST /media/delete  { coupleId, albumId, photoId }   delete an album photo's media (either partner)
  *   POST /media/sign    { profilePhotoId }               sign an upload into the caller's own profile folder (image; no couple needed)
  *   POST /media/delete  { profilePhotoId }               delete one of the caller's own profile photos
+ *   POST /media/urls    { coupleId?, items: [{ url, width?, square?, face? }] }  signed delivery URLs for stored media
  *   POST /couple/reconnect { code }                   re-open the space of two people who unpaired < 30 days ago
  *   POST /account/delete {}                          delete the caller's account and data (password typed < 5 min ago)
  *   POST /calls/ice-servers { coupleId }              STUN + short-lived TURN credentials for one call
@@ -42,6 +43,8 @@ export default {
       // It pairs people with admin rights, so it needs the same confirmed email as pairing in the Firestore rules.
       if (route === "/couple/reconnect" && !emailVerified) throw new HttpError(403, "Email not verified");
       if (route === "/couple/reconnect") return Response.json(await handleReconnect(db, uid, body.code));
+      // Viewing media works unpaired too (your own profile photo), so it checks the couple itself.
+      if (route === "/media/urls") return Response.json(await handleMediaUrls(env, db, uid, body));
       // A profile photo belongs to the person, not the couple: it can be set before pairing and survives an unpair.
       if (body.profilePhotoId !== undefined && (route === "/media/sign" || route === "/media/delete")) {
         return Response.json(await handleProfilePhoto(env, uid, route, body.profilePhotoId));
@@ -190,7 +193,8 @@ async function handleNotify(env: Env, db: Firestore, couple: Doc, uid: string, e
         body: (doodle.caption as string | null) ?? "It's on your home screen",
       }, {
         type: "doodle",
-        imageUrl: String(doodle.mediaUrl ?? ""),
+        // Signed and already widget-sized: the phone downloads it natively, without asking the Worker.
+        imageUrl: await doodleImageUrl(env, doodle.mediaUrl),
         caption: (doodle.caption as string | null) ?? "",
         fromName: name, // not "from": FCM reserves it and refuses the whole message
       }, { dataOnlyOnAndroid: true });
@@ -306,6 +310,44 @@ async function handleNotify(env: Env, db: Firestore, couple: Doc, uid: string, e
     default:
       throw new HttpError(400, "Unknown event");
   }
+}
+
+const MAX_URLS = 60;
+
+/**
+ * Signed delivery URLs for media the caller may see, in the order asked (null for any they may not, or that
+ * isn't one of ours). Media is private (Cloudinary `authenticated` delivery): documents only hold an unsigned
+ * locator, and this is the one way to turn it into something a phone can load. Allowed: anything in the
+ * caller's active couple, and the caller's or their partner's profile photos.
+ */
+async function handleMediaUrls(env: Env, db: Firestore, uid: string, body: Record<string, unknown>) {
+  const items = body.items;
+  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_URLS) throw new HttpError(400, "Bad items");
+  let couple: Doc | null = null;
+  if (body.coupleId !== undefined && body.coupleId !== null) {
+    couple = await requireMember(db, str(body.coupleId, "coupleId"), uid);
+    if (couple.status !== "active") throw new HttpError(403, "Couple is not active");
+  }
+  const partner = couple ? partnerOf(couple, uid) : "";
+  const urls = await Promise.all(items.map(async (raw: unknown) => {
+    const item = (raw ?? {}) as Record<string, unknown>;
+    const ref = parseMediaUrl(item.url);
+    if (!ref || ref.cloud !== env.CLOUDINARY_CLOUD_NAME || !mayView(ref.publicId, uid, couple, partner)) return null;
+    return signedDeliveryUrl(env, ref, { width: Number(item.width), square: item.square === true, face: item.face === true });
+  }));
+  return { urls };
+}
+
+function mayView(publicId: string, uid: string, couple: Doc | null, partner: string): boolean {
+  if (couple && publicId.startsWith(`couples/${couple._id}/`)) return true;
+  const owner = /^users\/([A-Za-z0-9_-]+)\/profile\//.exec(publicId)?.[1];
+  return owner !== undefined && (owner === uid || (partner !== "" && owner === partner));
+}
+
+/** The partner's doodle for the widget, signed (900 px wide, like the app's own widget sync). */
+async function doodleImageUrl(env: Env, stored: unknown): Promise<string> {
+  const ref = parseMediaUrl(stored);
+  return ref && ref.cloud === env.CLOUDINARY_CLOUD_NAME ? signedDeliveryUrl(env, ref, { width: 900 }) : "";
 }
 
 /** Signs or deletes a profile photo. The path is built from the caller's own uid, so nobody can touch anyone else's. */

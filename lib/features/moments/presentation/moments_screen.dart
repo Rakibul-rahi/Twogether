@@ -1,4 +1,4 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import '../../../core/widgets/network_photo.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -190,10 +190,7 @@ class _MomentCard extends ConsumerWidget {
               // A phone on its side is lower than the tall picture would be.
               aspectRatio: isShortLandscape(context) ? 16 / 9 : 4 / 5,
               child: moment.type == MomentType.photo
-                  ? CachedNetworkImage(
-                      imageUrl: moment.mediaUrl,
-                      fit: BoxFit.cover,
-                    )
+                  ? NetworkPhoto(url: moment.mediaUrl, fitWidth: 1280)
                   // TODO: add video_player for in-app playback.
                   : ColoredBox(
                       color: theme.colorScheme.surfaceContainerHighest,

@@ -6,7 +6,6 @@ import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:couple/core/analytics/analytics.dart';
 import 'package:couple/core/backend/backend_client.dart';
-import 'package:couple/core/utils/cloudinary_url.dart';
 import 'package:couple/core/widgets/network_photo.dart';
 import 'package:couple/features/profile/application/profile_providers.dart';
 import 'package:couple/features/profile/data/user_repository.dart';
@@ -143,14 +142,6 @@ void main() {
       expect(id('https://example.com/a.jpg'), isNull);
       expect(id(null), isNull);
     });
-  });
-
-  test('a profile photo is cropped around the face', () {
-    expect(
-      cloudinarySquare(_url('a'), 320, face: true),
-      contains('/upload/c_fill,g_face,w_320,h_320,q_auto,f_auto/v1/users/'),
-    );
-    expect(cloudinarySquare(_url('a'), 320), isNot(contains('g_face')));
   });
 
   group('ProfilePhotoEditor', () {

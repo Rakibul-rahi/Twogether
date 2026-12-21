@@ -106,22 +106,6 @@ void main() {
       expect(bridge.refreshes, 1);
     });
 
-    test('falls back to the original image when the resized copy fails', () async {
-      final bridge = _FakeBridge();
-      final tried = <String>[];
-      await syncWidget(
-        bridge: bridge,
-        fetchImage: (u) async {
-          tried.add(u);
-          return u == 'https://img/original' ? '/cache/o.png' : null;
-        },
-        content: WidgetContent(kind: WidgetContentKind.doodle, imageUrl: 'https://img/resized', fallbackUrl: 'https://img/original', at: DateTime(2026)),
-        partnerName: 'Sara',
-        countdown: 'x',
-      );
-      expect(tried, ['https://img/resized', 'https://img/original']);
-      expect(bridge.saved.single['widget_image_path'], '/cache/o.png');
-    });
 
     test('a newer sync supersedes one still downloading', () async {
       final bridge = _FakeBridge();
@@ -167,7 +151,7 @@ void main() {
       expect(w.kind, WidgetContentKind.doodle);
       expect(w.from, 'Sara');
       expect(w.caption, 'hi');
-      expect(w.imageUrl, contains('/c_limit,w_900,'));
+      expect(w.imageUrl, 'https://res.cloudinary.com/d/image/upload/v1/x.png'); // the locator; the download signs it
     });
 
     test('unpaired: nothing on the widget, even with a pinned photo', () async {
@@ -178,7 +162,7 @@ void main() {
       expect(c.read(widgetContentProvider), isNull);
     });
 
-    test('pinning a photo shows it, shrinks it for the widget and survives a restart', () async {
+    test('pinning a photo shows it and survives a restart', () async {
       SharedPreferences.setMockInitialValues({});
       final c = make();
       c.listen(widgetContentProvider, (_, _) {});
@@ -186,12 +170,23 @@ void main() {
       final w = c.read(widgetContentProvider)!;
       expect(w.kind, WidgetContentKind.photo);
       expect(w.caption, 'Rome');
-      expect(w.imageUrl, contains('w_900'));
+      expect(w.imageUrl, 'https://res.cloudinary.com/d/image/upload/v1/p.jpg');
 
       final again = make();
       again.listen(widgetContentProvider, (_, _) {});
       await pumpEventQueue();
       expect(again.read(widgetContentProvider)?.caption, 'Rome');
+    });
+
+    test('a pin saved before media became private (a resized URL) still loads as its locator', () async {
+      SharedPreferences.setMockInitialValues({
+        'widget_pin_url': 'https://res.cloudinary.com/d/image/upload/c_limit,w_900,q_auto,f_auto/v1/p.jpg',
+        'widget_pin_at': 1,
+      });
+      final c = make();
+      c.listen(widgetContentProvider, (_, _) {});
+      await pumpEventQueue();
+      expect(c.read(widgetContentProvider)?.imageUrl, 'https://res.cloudinary.com/d/image/upload/v1/p.jpg');
     });
   });
 

@@ -6,16 +6,14 @@ class WidgetContent {
     required this.kind,
     required this.imageUrl,
     required this.at,
-    this.fallbackUrl,
     this.caption = '',
     this.from = '',
   });
 
   final WidgetContentKind kind;
-  final String imageUrl;
 
-  /// Tried when [imageUrl] (a resized copy) can't be downloaded.
-  final String? fallbackUrl;
+  /// The picture's stored locator (private media: [widgetImageFetcherProvider] signs it before downloading).
+  final String imageUrl;
 
   /// When the partner sent the doodle / when you pinned the photo. The newest wins.
   final DateTime at;

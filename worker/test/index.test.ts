@@ -15,6 +15,13 @@ afterEach(() => vi.unstubAllGlobals());
 const call = (req: Request) => worker.fetch!(req as any, env, {} as ExecutionContext);
 const json = async (res: Response) => (await res.json()) as Record<string, any>;
 
+/** The signature an image upload must carry: private delivery, phone formats only, resized and stripped of metadata on arrival. */
+const imageUploadSignature = (publicId: string, timestamp: string, tags = "") =>
+  sha1Hex(
+    `allowed_formats=jpg,jpeg,png,webp,heic,heif,avif&overwrite=false&public_id=${publicId}${tags ? `&tags=${tags}` : ""}` +
+      `&timestamp=${timestamp}&transformation=c_limit,w_2560,h_2560,fl_force_strip&type=authenticated` + "super-secret",
+  );
+
 describe("authentication", () => {
   it("only accepts POST", async () => {
     const res = await call(new Request("https://worker.test/notify", { method: "GET" }));
@@ -92,7 +99,7 @@ describe("POST /notify", () => {
   });
 
   it("doodle: pushes to the partner using the stored caption, only for your own doodle", async () => {
-    backend.set("couples/c1/doodles/alice", { authorId: "alice", caption: "miss u", mediaPath: "couples/c1/doodles/alice/d1", mediaUrl: "https://res.cloudinary.com/demo/image/upload/couples/c1/doodles/alice/d1" });
+    backend.set("couples/c1/doodles/alice", { authorId: "alice", caption: "miss u", mediaPath: "couples/c1/doodles/alice/d1", mediaUrl: "https://res.cloudinary.com/demo-cloud/image/authenticated/v1/couples/c1/doodles/alice/d1.png" });
     const res = await send("doodle", "alice", "alice", { title: "Evil", body: "Evil" });
     expect(res.status).toBe(200);
     expect(backend.pushes()).toEqual([
@@ -100,7 +107,8 @@ describe("POST /notify", () => {
         token: "tokB",
         data: {
           type: "doodle",
-          imageUrl: "https://res.cloudinary.com/demo/image/upload/couples/c1/doodles/alice/d1",
+          // Signed and widget-sized by the Worker: the phone downloads it natively, without asking.
+          imageUrl: expect.stringMatching(/^https:\/\/res\.cloudinary\.com\/demo-cloud\/image\/authenticated\/s--[A-Za-z0-9_-]{32}--\/c_limit,w_960,q_auto,f_auto\/v1\/couples\/c1\/doodles\/alice\/d1$/),
           caption: "miss u",
           fromName: "Alice",
           title: "Alice sent you a doodle",
@@ -356,6 +364,71 @@ describe("POST /notify", () => {
   });
 });
 
+describe("POST /media/urls", () => {
+  const cld = (path: string, kind = "image", delivery = "authenticated") => `https://res.cloudinary.com/demo-cloud/${kind}/${delivery}/v17/${path}.jpg`;
+  const urls = async (body: object, uid = "alice") => call(await post("/media/urls", body, { uid }));
+  const signed = /^https:\/\/res\.cloudinary\.com\/demo-cloud\/image\/authenticated\/s--[A-Za-z0-9_-]{32}--\//;
+
+  it("signs the couple's media and both partners' profile photos, in the order asked", async () => {
+    const res = await urls({
+      coupleId: "c1",
+      items: [
+        { url: cld("couples/c1/moments/m1/media", "image", "upload"), width: 400, square: true }, // an older, public locator
+        { url: cld("users/bob/profile/p1"), width: 320, square: true, face: true },
+        { url: cld("users/alice/profile/p2") },
+      ],
+    });
+    expect(res.status).toBe(200);
+    const out = (await json(res)).urls as string[];
+    expect(out).toHaveLength(3);
+    out.forEach((u) => expect(u).toMatch(signed));
+    expect(out[0]).toMatch(/\/c_fill,w_480,h_480,q_auto,f_auto\/v1\/couples\/c1\/moments\/m1\/media$/);
+    expect(out[1]).toMatch(/\/c_fill,g_face,w_480,h_480,q_auto,f_auto\/v1\/users\/bob\/profile\/p1$/);
+    expect(out[2]).toMatch(/\/c_limit,w_1600,q_auto,f_auto\/v1\/users\/alice\/profile\/p2$/);
+    expect(JSON.stringify(out)).not.toContain("super-secret");
+  });
+
+  it("answers null for anything the caller may not see, and for foreign or malformed URLs", async () => {
+    const out = (await json(await urls({
+      coupleId: "c1",
+      items: [
+        { url: cld("couples/c2/moments/m1/media") }, // another couple
+        { url: cld("users/mallory/profile/p1") }, // a stranger's profile photo
+        { url: "https://res.cloudinary.com/other-cloud/image/authenticated/v1/couples/c1/moments/m1/media.jpg" },
+        { url: "https://example.com/x.jpg" },
+        { url: 42 },
+        null,
+        { url: cld("couples/c1/albums/a1/p1") },
+      ],
+    }))).urls as (string | null)[];
+    expect(out.slice(0, 6)).toEqual([null, null, null, null, null, null]);
+    expect(out[6]).toMatch(signed);
+  });
+
+  it("works unpaired, for the caller's own profile photo only", async () => {
+    const out = (await json(await urls({ items: [{ url: cld("users/alice/profile/p1") }, { url: cld("users/bob/profile/p1") }, { url: cld("couples/c1/moments/m1/media") }] }))).urls;
+    expect(out[0]).toMatch(signed);
+    expect(out.slice(1)).toEqual([null, null]);
+  });
+
+  it("refuses outsiders, ended couples, bad lists and missing tokens", async () => {
+    const item = { url: cld("couples/c1/moments/m1/media") };
+    expect((await urls({ coupleId: "c1", items: [item] }, "mallory")).status).toBe(403);
+    expect((await urls({ coupleId: "c1/x", items: [item] })).status).toBe(400);
+    expect((await urls({ coupleId: "c1", items: [] })).status).toBe(400);
+    expect((await urls({ coupleId: "c1", items: "x" })).status).toBe(400);
+    expect((await urls({ coupleId: "c1", items: Array(61).fill(item) })).status).toBe(400);
+    expect((await call(await post("/media/urls", { coupleId: "c1", items: [item] }, { token: null }))).status).toBe(401);
+    pairedCouple(backend, "ended");
+    expect((await urls({ coupleId: "c1", items: [item] })).status).toBe(403); // after an unpair, no new URLs
+  });
+
+  it("never calls Cloudinary: signing is local", async () => {
+    await urls({ coupleId: "c1", items: [{ url: cld("couples/c1/moments/m1/media") }] });
+    expect(backend.cloudinary()).toHaveLength(0);
+  });
+});
+
 describe("POST /media/sign", () => {
   const sign = async (body: object, uid = "alice") => call(await post("/media/sign", { coupleId: "c1", ...body }, { uid }));
 
@@ -367,8 +440,9 @@ describe("POST /media/sign", () => {
     expect(out.fields.public_id).toBe("couples/c1/moments/m1/media"); // client-supplied ids are ignored
     expect(out.fields.overwrite).toBe("false");
     expect(out.fields.api_key).toBe("key123");
-    const expected = await sha1Hex(`overwrite=false&public_id=couples/c1/moments/m1/media&timestamp=${out.fields.timestamp}super-secret`);
-    expect(out.fields.signature).toBe(expected);
+    expect(out.fields.type).toBe("authenticated"); // private: only URLs the Worker signs can deliver it
+    expect(out.fields.transformation).toBe("c_limit,w_2560,h_2560,fl_force_strip"); // stored without GPS / EXIF
+    expect(out.fields.signature).toBe(await imageUploadSignature("couples/c1/moments/m1/media", out.fields.timestamp));
   });
 
   it("adds a signed tag when MEDIA_TAG is set (dev sharing a cloud with prod), and none otherwise", async () => {
@@ -382,7 +456,7 @@ describe("POST /media/sign", () => {
     expect(out.fields.public_id).toBe("couples/c1/moments/m1/media"); // public ids, and so the security rules, are unchanged
     // The tag is covered by the signature (parameters sorted alphabetically), so it can't be removed or changed client-side.
     expect(out.fields.signature).toBe(
-      await sha1Hex(`overwrite=false&public_id=couples/c1/moments/m1/media&tags=couple-dev&timestamp=${out.fields.timestamp}super-secret`),
+      await imageUploadSignature("couples/c1/moments/m1/media", out.fields.timestamp, "couple-dev"),
     );
   });
 
@@ -414,7 +488,7 @@ describe("POST /media/sign for album photos", () => {
     const out = await json(await sign({ albumId: "a1", photoId: "p1", type: "video", publicId: "x/y" }));
     expect(out.uploadUrl).toBe("https://api.cloudinary.com/v1_1/demo-cloud/image/upload");
     expect(out.fields.public_id).toBe("couples/c1/albums/a1/p1");
-    expect(out.fields.signature).toBe(await sha1Hex(`overwrite=false&public_id=couples/c1/albums/a1/p1&timestamp=${out.fields.timestamp}super-secret`));
+    expect(out.fields.signature).toBe(await imageUploadSignature("couples/c1/albums/a1/p1", out.fields.timestamp));
   });
 
   it("is tagged in dev like moments", async () => {
@@ -510,7 +584,7 @@ describe("chat photos", () => {
     expect(out.uploadUrl).toBe("https://api.cloudinary.com/v1_1/demo-cloud/image/upload"); // never video
     expect(out.fields.public_id).toBe("couples/c1/chat/alice/abc123");
     expect(out.fields.overwrite).toBe("false");
-    expect(out.fields.signature).toBe(await sha1Hex(`overwrite=false&public_id=couples/c1/chat/alice/abc123&timestamp=${out.fields.timestamp}super-secret`));
+    expect(out.fields.signature).toBe(await imageUploadSignature("couples/c1/chat/alice/abc123", out.fields.timestamp));
     expect((await json(await sign({ messageId: "abc123" }, "bob"))).fields.public_id).toBe("couples/c1/chat/bob/abc123");
     expect(JSON.stringify(out)).not.toContain("super-secret");
   });
@@ -597,7 +671,15 @@ describe("POST /media/delete", () => {
     expect(destroy.url).toBe("https://api.cloudinary.com/v1_1/demo-cloud/video/destroy");
     const b = destroy.body as Record<string, string>;
     expect(b.public_id).toBe("couples/c1/moments/m1/media");
-    expect(b.signature).toBe(await sha1Hex(`invalidate=true&public_id=couples/c1/moments/m1/media&timestamp=${b.timestamp}super-secret`));
+    expect(b.type).toBe("authenticated");
+    expect(b.signature).toBe(await sha1Hex(`invalidate=true&public_id=couples/c1/moments/m1/media&timestamp=${b.timestamp}&type=authenticated` + "super-secret"));
+  });
+
+  it("also deletes media from before the switch to private delivery (public `upload` type)", async () => {
+    backend.set("couples/c1/moments/m1", { authorId: "alice", type: "photo", storagePath: "couples/c1/moments/m1/media" });
+    backend.cloudinaryAnswers = [{ result: "not found" }];
+    expect((await del("m1")).status).toBe(200);
+    expect(backend.cloudinary().map((c) => (c.body as Record<string, string>).type)).toEqual(["authenticated", "upload"]);
   });
 
   it("refuses someone else's moment and does nothing for a missing one", async () => {

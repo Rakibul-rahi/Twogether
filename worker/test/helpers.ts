@@ -77,6 +77,8 @@ export class FakeBackend {
   commitError: number | null = null;
   /** The next N token exchanges fail with a 500. */
   oauthFailures = 0;
+  /** Answers for the next Cloudinary API calls, in order; after that every call answers `{ result: "ok" }`. */
+  cloudinaryAnswers: unknown[] = [];
   /** What Identity Toolkit's accounts:delete answers. */
   authDelete: { status: number; body: string } = { status: 200, body: "{}" };
   /** What Metered's credentials API answers. */
@@ -172,7 +174,7 @@ export class FakeBackend {
       return new Response(r.body, { status: r.status });
     }
 
-    if (url.startsWith("https://api.cloudinary.com/")) return this.json({ result: "ok" });
+    if (url.startsWith("https://api.cloudinary.com/")) return this.json(this.cloudinaryAnswers.shift() ?? { result: "ok" });
     if (url === `https://identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:delete`) {
       return new Response(this.authDelete.body, { status: this.authDelete.status });
     }

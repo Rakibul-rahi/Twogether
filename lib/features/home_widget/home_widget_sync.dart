@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
 
-import '../../core/utils/cloudinary_url.dart';
+import '../../core/backend/media_urls.dart';
 import '../couple/application/couple_providers.dart';
 import '../doodle/application/doodle_providers.dart';
 import 'pinned_photo.dart';
@@ -49,9 +49,23 @@ final widgetBridgeProvider = Provider<WidgetBridge>(
 /// Downloads an image and returns the path of the local file (the widget can only read files).
 typedef ImageFetcher = Future<String?> Function(String url);
 
-final widgetImageFetcherProvider = Provider<ImageFetcher>(
-  (ref) => downloadWidgetImage,
-);
+/// Signs a picture's locator at widget size (widgets must stay small), then downloads it. Null if either fails.
+final widgetImageFetcherProvider = Provider<ImageFetcher>((ref) {
+  final signer = ref.watch(mediaUrlSignerProvider);
+  return (locator) async {
+    try {
+      final url = await signer.sign((
+        url: locator,
+        width: 900,
+        square: false,
+        face: false,
+      ));
+      return url == null ? null : await downloadWidgetImage(url);
+    } catch (_) {
+      return null;
+    }
+  };
+});
 
 /// Saves [url] into the app's cache folder (reusing it if already there) and removes older widget
 /// pictures, so only the current one is kept.
@@ -90,8 +104,7 @@ final partnerDoodleContentProvider = Provider<WidgetContent?>((ref) {
   if (d == null || at == null) return null;
   return WidgetContent(
     kind: WidgetContentKind.doodle,
-    imageUrl: cloudinaryFit(d.mediaUrl, 900),
-    fallbackUrl: d.mediaUrl,
+    imageUrl: d.mediaUrl,
     at: at,
     caption: d.caption ?? '',
     from: ref.watch(partnerProfileProvider).value?.firstName ?? '',
@@ -119,10 +132,7 @@ Future<void> syncWidget({
   required String countdown,
   bool Function()? isCancelled,
 }) async {
-  var path = content == null ? null : await fetchImage(content.imageUrl);
-  if (content != null && path == null && content.fallbackUrl != null) {
-    path = await fetchImage(content.fallbackUrl!);
-  }
+  final path = content == null ? null : await fetchImage(content.imageUrl);
   if (isCancelled?.call() ?? false) return;
   final showPicture = content != null && path != null;
   // A failed download must not wipe the picture the widget already shows: update the text only.

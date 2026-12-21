@@ -1,4 +1,4 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import '../../../core/widgets/network_photo.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -418,10 +418,7 @@ class _LatestMomentCard extends ConsumerWidget {
               if (moment.mediaUrl.isNotEmpty && moment.type == MomentType.photo)
                 AspectRatio(
                   aspectRatio: 4 / 3,
-                  child: CachedNetworkImage(
-                    imageUrl: moment.mediaUrl,
-                    fit: BoxFit.cover,
-                  ),
+                  child: NetworkPhoto(url: moment.mediaUrl, fitWidth: 1280),
                 ),
               Padding(
                 padding: const EdgeInsets.all(AppSpacing.lg),

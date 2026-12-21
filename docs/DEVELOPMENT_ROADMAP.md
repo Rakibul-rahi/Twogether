@@ -62,7 +62,7 @@ _Progress 2026-12-14:_ all six layers built on branch `feature/chat` (rules + te
 
 ## Milestone 3 — Moments polish
 - Video playback (`video_player` — new dependency, will ask), full-screen viewer, delete own moment, remove reaction, pagination.
-- Authenticated media delivery (D6).
+- Authenticated media delivery (D6). Phase 1 built 2026-12-21 on `feature/private-media` (not deployed; rollout in worker/README "Private media"). Phase 2: stream media through the Worker so a leaked link is useless.
 
 ## Milestone 4 — Memories
 - Timeline by month, "on this day", milestones (anniversary, visits), Open When letters moved here.

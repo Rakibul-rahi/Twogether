@@ -2,7 +2,6 @@ import 'package:couple/features/quiz/application/quiz_providers.dart';
 import 'package:couple/features/quiz/domain/quiz_session.dart';
 import 'package:couple/core/analytics/analytics.dart';
 import 'package:couple/core/theme/app_theme.dart';
-import 'package:couple/core/utils/cloudinary_url.dart';
 import 'package:couple/core/widgets/network_photo.dart';
 import 'package:couple/features/album/application/album_providers.dart';
 import 'package:couple/features/album/data/album_repository.dart';
@@ -78,18 +77,6 @@ AlbumPhoto photo(String id, {String? caption}) => AlbumPhoto(id: id, authorId: '
 void main() {
   setUpAll(() => NetworkPhoto.testMode = true);
   tearDownAll(() => NetworkPhoto.testMode = false);
-
-  group('Cloudinary URLs', () {
-    test('squares and fits insert the transformation after /upload/', () {
-      expect(cloudinarySquare(_url, 400), 'https://res.cloudinary.com/demo/image/upload/c_fill,w_400,h_400,q_auto,f_auto/v1/couples/c1/albums/a1/p1.jpg');
-      expect(cloudinaryFit(_url, 1600), contains('/upload/c_limit,w_1600,q_auto,f_auto/v1/'));
-    });
-    test('other hosts and videos are left alone', () {
-      expect(cloudinarySquare('https://example.com/a.jpg', 400), 'https://example.com/a.jpg');
-      const video = 'https://res.cloudinary.com/demo/video/upload/v1/a.mp4';
-      expect(cloudinarySquare(video, 400), video);
-    });
-  });
 
   group('buildTimeline', () {
     final now = DateTime(2026, 12, 12);

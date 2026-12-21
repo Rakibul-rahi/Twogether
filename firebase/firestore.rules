@@ -100,10 +100,12 @@ service cloud.firestore {
           && (!('mood' in d) || ('moodUpdatedAt' in d))
           && (!('moodUpdatedAt' in d) || ('mood' in d && d.moodUpdatedAt is timestamp))
           && (!('displayName' in d) || isStr(d.displayName, 1, 60))
-          // Only an image in this person's own profile folder on Cloudinary: the partner's app loads this URL.
+          // Only an image in this person's own profile folder on Cloudinary. Like every media URL in these rules it is an
+          // unsigned locator (`authenticated` = private; `upload` = from before media became private): the apps get a
+          // viewable URL from the Worker, which checks who asks. A signed `s--…--` URL never matches, so none is stored.
           && (!('photoUrl' in d) || d.photoUrl == null
               || (d.photoUrl is string && d.photoUrl.size() <= 500 && d.photoUrl.matches(
-                   'https://res[.]cloudinary[.]com/[^/]+/image/upload/(v[0-9]+/)?users/' + userId + '/profile/[A-Za-z0-9]{1,40}([.][A-Za-z0-9]+)?')))
+                   'https://res[.]cloudinary[.]com/[^/]+/image/(upload|authenticated)/(v[0-9]+/)?users/' + userId + '/profile/[A-Za-z0-9]{1,40}([.][A-Za-z0-9]+)?')))
           && (!('utcOffsetMinutes' in d) || isInt(d.utcOffsetMinutes, -840, 840))
           && (!('sleepStartMinutes' in d) || isInt(d.sleepStartMinutes, 0, 1439))
           && (!('sleepEndMinutes' in d) || isInt(d.sleepEndMinutes, 0, 1439))
@@ -222,10 +224,10 @@ service cloud.firestore {
           && request.resource.data.authorId == uid()
           && request.resource.data.type in ['photo', 'video']
           && request.resource.data.storagePath == 'couples/' + cid + '/moments/' + id + '/media'
-          // Cloudinary delivery URL of exactly this moment's asset (any cloud name: it is not secret and not configured here).
+          // Unsigned locator of exactly this moment's asset (any cloud name: it is not secret and not configured here).
           && request.resource.data.mediaUrl is string
           && request.resource.data.mediaUrl.matches(
-               'https://res[.]cloudinary[.]com/[^/]+/(image|video)/upload/(v[0-9]+/)?couples/' + cid + '/moments/' + id + '/media([.][A-Za-z0-9]+)?')
+               'https://res[.]cloudinary[.]com/[^/]+/(image|video)/(upload|authenticated)/(v[0-9]+/)?couples/' + cid + '/moments/' + id + '/media([.][A-Za-z0-9]+)?')
           && optStr(request.resource.data.get('caption', null), 200)
           && request.resource.data.localDateKey is string
           && request.resource.data.localDateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
@@ -257,7 +259,7 @@ service cloud.firestore {
           && request.resource.data.mediaPath.matches('couples/' + cid + '/doodles/' + uid() + '/[A-Za-z0-9]{1,40}')
           && request.resource.data.mediaUrl is string
           && request.resource.data.mediaUrl.matches(
-               'https://res[.]cloudinary[.]com/[^/]+/image/upload/(v[0-9]+/)?' + request.resource.data.mediaPath + '([.][A-Za-z0-9]+)?')
+               'https://res[.]cloudinary[.]com/[^/]+/image/(upload|authenticated)/(v[0-9]+/)?' + request.resource.data.mediaPath + '([.][A-Za-z0-9]+)?')
           && optStr(request.resource.data.get('caption', null), 80)
           && request.resource.data.createdAt == request.time;
         allow delete: if isActiveMember(cid) && authorUid == uid();
@@ -285,7 +287,7 @@ service cloud.firestore {
             && request.resource.data.mediaPath == 'couples/' + cid + '/albums/' + aid + '/' + pid
             && request.resource.data.mediaUrl is string
             && request.resource.data.mediaUrl.matches(
-                 'https://res[.]cloudinary[.]com/[^/]+/image/upload/(v[0-9]+/)?couples/' + cid + '/albums/' + aid + '/' + pid + '([.][A-Za-z0-9]+)?')
+                 'https://res[.]cloudinary[.]com/[^/]+/image/(upload|authenticated)/(v[0-9]+/)?couples/' + cid + '/albums/' + aid + '/' + pid + '([.][A-Za-z0-9]+)?')
             && optStr(request.resource.data.get('caption', null), 200)
             && request.resource.data.createdAt == request.time;
           allow update: if isActiveMember(cid) && resource.data.authorId == uid()
@@ -302,7 +304,7 @@ service cloud.firestore {
           && optStr(d.get('note', null), 1000)
           && (d.get('photoUrl', null) == null
               || (d.photoUrl is string && d.photoUrl.matches(
-                   'https://res[.]cloudinary[.]com/[^/]+/image/upload/(v[0-9]+/)?couples/' + cid + '/albums/[^/]+/[^/]+([.][A-Za-z0-9]+)?')));
+                   'https://res[.]cloudinary[.]com/[^/]+/image/(upload|authenticated)/(v[0-9]+/)?couples/' + cid + '/albums/[^/]+/[^/]+([.][A-Za-z0-9]+)?')));
       }
       match /milestones/{mid} {
         allow read: if isActiveMember(cid);
@@ -318,7 +320,7 @@ service cloud.firestore {
       // album photos of this couple (the same URL check as milestones), at most 4 per item.
       function bucketPhotoOk(u) {
         return u is string && u.matches(
-          'https://res[.]cloudinary[.]com/[^/]+/image/upload/(v[0-9]+/)?couples/' + cid + '/albums/[^/]+/[^/]+([.][A-Za-z0-9]+)?');
+          'https://res[.]cloudinary[.]com/[^/]+/image/(upload|authenticated)/(v[0-9]+/)?couples/' + cid + '/albums/[^/]+/[^/]+([.][A-Za-z0-9]+)?');
       }
       function bucketOk(d) {
         return d.keys().hasOnly(['title', 'category', 'note', 'done', 'doneAt', 'doneBy', 'photoUrls', 'createdBy', 'createdAt'])
@@ -490,7 +492,7 @@ service cloud.firestore {
               && msg().mediaPath == 'couples/' + cid + '/chat/' + uid() + '/' + messageId
               && msg().mediaUrl is string
               && msg().mediaUrl.matches(
-                   'https://res[.]cloudinary[.]com/[^/]+/image/upload/(v[0-9]+/)?' + msg().mediaPath + '([.][A-Za-z0-9]+)?')
+                   'https://res[.]cloudinary[.]com/[^/]+/image/(upload|authenticated)/(v[0-9]+/)?' + msg().mediaPath + '([.][A-Za-z0-9]+)?')
               && isInt(msg().width, 1, 10000)
               && isInt(msg().height, 1, 10000))
           );

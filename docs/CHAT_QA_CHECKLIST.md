@@ -88,7 +88,7 @@ Chat is built and tested in code (see the test counts in the Milestone 2 notes o
 ## Known gaps (not covered by this list or not built)
 - iOS has never been built or run (needs a Mac): iOS notification grouping, the image picker permissions and the collapse id are unverified.
 - Read receipts only update while the chat is open in front; there is no "hide read receipts" setting yet (Milestone 6).
-- Photos use public-but-unguessable Cloudinary URLs like moments; private delivery comes with D6 in Milestone 3.
+- Photos are private (D6, `feature/private-media`): stored as `authenticated` assets and shown through URLs the Worker signs.
 - No typing indicator, "delivered" state, voice, replies/reactions, links, search (out of v1 by decision).
 - A client that calls the push endpoint repeatedly for one fresh message within 2 minutes would cause repeated pushes (the tray still shows one). There is no server-side throttle.
 - The real `ChatRepository` (the Firestore calls) has no unit test: the project has no Firestore fake. The queries are covered by the rules tests; the rest only by the checks above.
