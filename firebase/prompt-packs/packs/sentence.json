@@ -1,4 +1,8 @@
 {
-  "prompts": {},
+  "prompts": {
+    "sr001": { "text": "The best part of my day today was…" },
+    "sr002": { "text": "Something I want to tell you in person is…" },
+    "sr003": { "text": "When I picture our home, I see…" }
+  },
   "retired": []
 }

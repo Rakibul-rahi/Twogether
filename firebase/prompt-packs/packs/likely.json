@@ -1,4 +1,8 @@
 {
-  "prompts": {},
+  "prompts": {
+    "lr001": { "text": "hum while cooking" },
+    "lr002": { "text": "screenshot a sweet message to keep" },
+    "lr003": { "text": "fall for a TV show in one episode" }
+  },
   "retired": []
 }
