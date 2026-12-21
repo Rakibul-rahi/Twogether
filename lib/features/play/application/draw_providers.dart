@@ -9,6 +9,7 @@ import '../../couple/application/couple_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../data/draw_repository.dart';
 import '../data/draw_words.dart';
+import '../domain/draw_level.dart';
 import '../domain/draw_logic.dart';
 import '../domain/draw_models.dart';
 import '../domain/game_session.dart';
@@ -21,16 +22,23 @@ final drawRepositoryProvider = Provider<DrawRepository>(
 /// This phone's clock (a seam so tests can move time).
 final drawNowProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
-/// Picks the next word (a seam so tests get a known one).
-final drawWordPickerProvider = Provider<String Function(Set<String> used)>((
-  ref,
-) {
-  final rng = Random();
-  return (used) {
-    final fresh = drawWords.where((w) => !used.contains(w)).toList();
-    final pool = fresh.isEmpty ? drawWords : fresh;
-    return pool[rng.nextInt(pool.length)];
-  };
+/// Picks the words offered for a round: two of the level's and one bonus word, avoiding [avoid] (a seam
+/// so tests get known ones). Classic games have no bonus word.
+final drawWordPickerProvider =
+    Provider<DrawChoices Function(DrawLevel level, Set<String> avoid)>((ref) {
+      final rng = Random();
+      return (level, avoid) => pickDrawChoices(
+        pool: drawWordsFor(level),
+        bonusPool: level == DrawLevel.classic ? const [] : drawBonusWords,
+        avoid: avoid,
+        rng: rng,
+      );
+    });
+
+/// The level of a live game (Classic until the game has loaded).
+final drawLevelProvider = Provider.family<DrawLevel, String>((ref, sessionId) {
+  final packId = ref.watch(gameSessionProvider(sessionId)).value?.packId;
+  return packId == null ? DrawLevel.classic : DrawLevel.fromPackId(packId);
 });
 
 /// Once a second, for the countdown.
@@ -92,8 +100,140 @@ final drawWordProvider = StreamProvider.family<String?, DrawRoundKey>((
       .watchWord(coupleId, key.sessionId, key.round);
 });
 
+/// The solved rounds whose word was a bonus word (only known once a round is over, so the same on both
+/// phones).
+final drawBonusRoundsProvider = Provider.family<Set<int>, String>((
+  ref,
+  sessionId,
+) {
+  final rounds = ref.watch(drawRoundsProvider(sessionId)).value ?? const [];
+  return {
+    for (final r in rounds)
+      if (r.status == DrawRoundStatus.solved &&
+          isDrawBonusWord(
+            ref
+                .watch(
+                  drawWordProvider((sessionId: sessionId, round: r.number)),
+                )
+                .value,
+          ))
+        r.number,
+  };
+});
+
+/// Our team score so far, bonus words included.
+final drawScoreProvider = Provider.family<int, String>((ref, sessionId) {
+  final rounds = ref.watch(drawRoundsProvider(sessionId)).value ?? const [];
+  return drawTeamScore(
+    rounds,
+    length: ref.watch(drawLevelProvider(sessionId)).roundLength,
+    bonusRounds: ref.watch(drawBonusRoundsProvider(sessionId)),
+    bonus: drawBonusPoints,
+  );
+});
+
+/// The words offered to me for a round I'm about to draw.
+typedef DrawOffer = ({
+  int round,
+  List<String> words,
+  String? bonus,
+  bool rerolled,
+  DateTime offeredAt,
+});
+
+/// The drawer's word choice: three words are offered (the engine asks for them when my round is next),
+/// I can swap them for three new ones once, and choosing one starts the round. Words already played in
+/// this game are not offered again while fresh ones are left.
+class DrawChoiceController extends Notifier<DrawOffer?> {
+  DrawChoiceController(this.sessionId);
+
+  final String sessionId;
+
+  /// Words chosen on this phone (the partner's are known once their round is over).
+  final _chosen = <String>{};
+  bool _starting = false;
+
+  @override
+  DrawOffer? build() => null;
+
+  Set<String> _played() {
+    final rounds = ref.read(drawRoundsProvider(sessionId)).value ?? const [];
+    return {
+      ..._chosen,
+      for (final r in rounds)
+        if (r.isOver)
+          ?ref
+              .read(drawWordProvider((sessionId: sessionId, round: r.number)))
+              .value,
+    };
+  }
+
+  DrawOffer _pick(int round, Set<String> avoid, {required bool rerolled}) {
+    final c = ref.read(drawWordPickerProvider)(
+      ref.read(drawLevelProvider(sessionId)),
+      avoid,
+    );
+    return (
+      round: round,
+      words: c.words,
+      bonus: c.bonus,
+      rerolled: rerolled,
+      offeredAt: ref.read(drawNowProvider)(),
+    );
+  }
+
+  /// Offers words for [round] (once: asking again keeps the same ones).
+  void offer(int round) {
+    if (state?.round == round) return;
+    state = _pick(round, _played(), rerolled: false);
+  }
+
+  /// Swaps the offered words for new ones, once per round. The clock to choose starts again.
+  void reroll() {
+    final o = state;
+    if (o == null || o.rerolled) return;
+    state = _pick(o.round, {
+      ..._played(),
+      ...o.words,
+      ?o.bonus,
+    }, rerolled: true);
+  }
+
+  /// Starts the offered round with [word]. Throws on failure (screens wrap calls in `guarded`).
+  Future<void> choose(String word) async {
+    final o = state;
+    if (o == null || _starting) return;
+    if (!o.words.contains(word) && o.bonus != word) {
+      throw StateError('Not an offered word');
+    }
+    final coupleId = ref.read(currentCoupleIdProvider);
+    final uid = ref.read(currentUidProvider);
+    if (coupleId == null || uid == null) throw StateError('Not paired');
+    _starting = true;
+    try {
+      await ref
+          .read(drawRepositoryProvider)
+          .startRound(
+            coupleId: coupleId,
+            sessionId: sessionId,
+            round: o.round,
+            uid: uid,
+            word: word,
+          );
+      _chosen.add(word);
+      if (state?.round == o.round) state = null;
+    } finally {
+      _starting = false;
+    }
+  }
+}
+
+final drawChoiceProvider = NotifierProvider.autoDispose
+    .family<DrawChoiceController, DrawOffer?, String>(DrawChoiceController.new);
+
 /// Keeps a live game going while its screen is open: stamps "I'm here", and does what
-/// [nextDrawAction] says is next (start my round, mark it solved, end it on time, finish the game).
+/// [nextDrawAction] says is next (offer me words for my round and take the first if I don't choose in
+/// time, mark it solved, end it on time, finish the game).
 /// Failures are only logged: the next second tries again, and the rules refuse what is no longer allowed.
 final drawEngineProvider = Provider.autoDispose.family<void, String>((
   ref,
@@ -104,8 +244,7 @@ final drawEngineProvider = Provider.autoDispose.family<void, String>((
   if (coupleId == null || uid == null) return;
   final repo = ref.watch(drawRepositoryProvider);
   final now = ref.watch(drawNowProvider);
-  final pickWord = ref.watch(drawWordPickerProvider);
-  final used = <String>{};
+  final choice = ref.watch(drawChoiceProvider(sessionId).notifier);
   var busy = false;
   DateTime? backoffUntil;
 
@@ -148,6 +287,7 @@ final drawEngineProvider = Provider.autoDispose.family<void, String>((
       word: word,
       myUid: uid,
       now: t,
+      length: ref.read(drawLevelProvider(sessionId)).roundLength,
       partnerHere: !partnerAway(
         session.lastSeen(partner),
         session.lastSeen(uid) ?? t,
@@ -166,15 +306,14 @@ final drawEngineProvider = Provider.autoDispose.family<void, String>((
     try {
       switch (action) {
         case StartRound(:final round):
-          final w = pickWord(used);
-          used.add(w);
-          await repo.startRound(
-            coupleId: coupleId,
-            sessionId: sessionId,
-            round: round,
-            uid: uid,
-            word: w,
-          );
+          choice.offer(round);
+          final offer = ref.read(drawChoiceProvider(sessionId));
+          // Not chosen in time: the first word it is, so the game goes on.
+          if (offer != null &&
+              offer.round == round &&
+              t.difference(offer.offeredAt) >= drawChooseTime) {
+            await choice.choose(offer.words.firstOrNull ?? offer.bonus!);
+          }
         case MarkSolved(:final round):
           await repo.markSolved(
             coupleId: coupleId,

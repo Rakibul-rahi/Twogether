@@ -12,6 +12,7 @@ import '../data/likely_prompts.dart';
 import '../data/sentence_prompts.dart';
 import '../data/trivia_prompts.dart';
 import '../data/wyr_prompts.dart';
+import '../domain/draw_level.dart';
 import '../domain/draw_logic.dart';
 import '../domain/game_logic.dart';
 import '../domain/game_session.dart';
@@ -21,8 +22,8 @@ import '../domain/sentence_prompt.dart';
 import '../domain/trivia_prompt.dart';
 import '../domain/wyr_prompt.dart';
 
-/// The pack id stored with a Draw & Guess game (it has no prompt packs: the words are secret).
-const drawPackId = 'draw_v1';
+/// The level a Draw & Guess game starts at when none is chosen (date nights, games in a call).
+const drawDefaultLevel = DrawLevel.medium;
 
 /// Rounds in one game.
 const gameRounds = 10;
@@ -346,7 +347,11 @@ class GameActions {
   }
 
   /// Starts a game of [kind]: [gameRounds] prompts, avoiding ones from the couple's recent games of it.
-  Future<String> start(GameKind kind) {
+  /// Draw & Guess has no prompts (the words are secret): its [drawLevel] is stored as the pack id.
+  Future<String> start(
+    GameKind kind, {
+    DrawLevel drawLevel = drawDefaultLevel,
+  }) {
     final (coupleId, uid) = _who();
     final recent = {
       for (final s
@@ -369,7 +374,7 @@ class GameActions {
         triviaPackId,
         _ref.read(triviaCatalogProvider).keys.toList(),
       ),
-      GameKind.draw => (drawPackId, const <String>[]),
+      GameKind.draw => (drawLevel.packId, const <String>[]),
       GameKind.date => throw StateError('A date night starts from its theme'),
       GameKind.unknown => throw StateError('Unknown game'),
     };

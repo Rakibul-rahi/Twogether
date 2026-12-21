@@ -43,10 +43,11 @@ void main() {
     DateTime? finishedAt,
     GameStatus status = GameStatus.open,
     int rounds = 4,
+    String packId = 'draw_v1',
   }) => GameSession(
     id: 'g1',
     kind: GameKind.draw,
-    packId: 'draw_v1',
+    packId: packId,
     roundCount: rounds,
     invitedBy: by,
     status: status,
@@ -93,7 +94,15 @@ void main() {
           drawRepositoryProvider.overrideWithValue(draw),
           drawNowProvider.overrideWithValue(() => now),
           drawWordPickerProvider.overrideWithValue(
-            (_) => 'a penguin on a bike',
+            (level, avoid) => avoid.contains('a penguin on a bike')
+                ? (
+                    words: ['a robot making tea', 'a shy octopus'],
+                    bonus: 'Rose',
+                  )
+                : (
+                    words: ['a penguin on a bike', 'a cat doing yoga'],
+                    bonus: 'Heart',
+                  ),
           ),
           clockProvider.overrideWith((ref) => Stream.value(now)),
           analyticsProvider.overrideWithValue(
@@ -142,19 +151,50 @@ void main() {
   }
 
   group('starting', () {
-    testWidgets('the hub starts a live game with 6 rounds', (tester) async {
+    testWidgets(
+      'the hub asks for a level, then starts a live game with 6 rounds',
+      (tester) async {
+        await pump(tester, Routes.play);
+        games.sessions.add(const []);
+        await tester.pump(const Duration(seconds: 3));
+        // the games list is long now: a taller screen builds every card
+        tester.view.physicalSize = const Size(780, 4000);
+        await tester.pump();
+        await tester.tap(find.text('Draw & Guess'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text('Choose a level'), findsOneWidget);
+        expect(find.textContaining('45 s to draw'), findsOneWidget);
+        expect(find.textContaining('60 s to draw'), findsOneWidget);
+        expect(find.textContaining('75 s to draw'), findsOneWidget);
+        expect(find.text('Classic'), findsNothing);
+        await tester.tap(find.text('Easy'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(games.events, ['create draw 6']);
+        expect(games.lastPackId, 'draw_easy');
+        expect(analytics, ['game_started']);
+        await tester.pump(
+          const Duration(seconds: 2),
+        ); // let the cards finish fading in
+      },
+    );
+
+    testWidgets('closing the level sheet starts nothing', (tester) async {
       await pump(tester, Routes.play);
       games.sessions.add(const []);
       await tester.pump(const Duration(seconds: 3));
-      // the games list is long now: a taller screen builds every card
       tester.view.physicalSize = const Size(780, 4000);
       await tester.pump();
       await tester.tap(find.text('Draw & Guess'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(games.events, ['create draw 6']);
-      expect(analytics, ['game_started']);
-      await tester.pump(const Duration(seconds: 2)); // let the cards finish fading in
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Choose a level'), findsNothing);
+      expect(games.events, isEmpty);
+      expect(analytics, isEmpty);
     });
 
     testWidgets('the host waits until the partner is in the game', (
@@ -182,17 +222,88 @@ void main() {
     });
 
     testWidgets(
-      'once both are here, the first drawer starts round 1 with a word only they see',
+      'once both are here, the first drawer picks one of three words and starts round 1 with it',
       (tester) async {
         await pump(tester, '${Routes.play}/g1');
         games.sessions.add([session()]);
         await run(tester, 3);
-        expect(draw.started, [(round: 0, word: 'a penguin on a bike')]);
-        expect(find.text('ROUND 1 OF 4'), findsOneWidget);
-        expect(find.text('Draw: a penguin on a bike'), findsOneWidget);
+        // the clock doesn't run while the drawer chooses
+        expect(draw.started, isEmpty);
+        expect(find.text('Your turn to draw'), findsOneWidget);
+        expect(find.text('a penguin on a bike'), findsOneWidget);
+        expect(find.text('a cat doing yoga'), findsOneWidget);
+        expect(find.text('Heart · +3 bonus'), findsOneWidget);
+        await tester.tap(find.text('a cat doing yoga'));
+        await run(tester, 2);
+        expect(draw.started, [(round: 0, word: 'a cat doing yoga')]);
+        expect(find.text('ROUND 1 OF 4 · CLASSIC'), findsOneWidget);
+        expect(find.text('Draw: a cat doing yoga'), findsOneWidget);
         expect(find.text('1:15'), findsNothing); // time has started to run
       },
     );
+
+    testWidgets('the drawer can ask for new words once', (tester) async {
+      await pump(tester, '${Routes.play}/g1');
+      games.sessions.add([session()]);
+      await run(tester, 2);
+      await tester.tap(find.text('New words'));
+      await run(tester, 1);
+      expect(find.text('a penguin on a bike'), findsNothing);
+      expect(find.text('a robot making tea'), findsOneWidget);
+      expect(find.text('Rose · +3 bonus'), findsOneWidget);
+      expect(find.text('New words'), findsNothing);
+      await tester.tap(find.text('Rose · +3 bonus'));
+      await run(tester, 2);
+      expect(draw.started, [(round: 0, word: 'Rose')]);
+      expect(find.text('Draw: Rose ♥ bonus'), findsOneWidget);
+    });
+
+    testWidgets(
+      'a drawer who does not choose gets the first word after 20 seconds',
+      (tester) async {
+        await pump(tester, '${Routes.play}/g1');
+        games.sessions.add([session()]);
+        await run(tester, 15);
+        expect(draw.started, isEmpty);
+        await run(tester, 8);
+        expect(draw.started, [(round: 0, word: 'a penguin on a bike')]);
+      },
+    );
+
+    testWidgets('the guesser is told the partner is choosing', (tester) async {
+      await pump(tester, '${Routes.play}/g1');
+      games.sessions.add([session(by: 'you', packId: 'draw_hard')]);
+      await run(tester, 2);
+      expect(find.text('Sara is choosing a word…'), findsOneWidget);
+      expect(find.textContaining('Hard level · 75 seconds'), findsOneWidget);
+      expect(draw.started, isEmpty);
+    });
+
+    testWidgets('an Easy round lasts 45 seconds', (tester) async {
+      await pump(tester, '${Routes.play}/g1');
+      games.sessions.add([session(by: 'you', packId: 'draw_easy')]);
+      draw.setRounds([running(0, drawer: 'you', secondsAgo: 30)]);
+      await run(tester, 1);
+      expect(find.text('ROUND 1 OF 4 · EASY'), findsOneWidget);
+      expect(find.text('0:14'), findsOneWidget);
+      await run(tester, 10);
+      expect(draw.ended, isEmpty);
+      // (the rules let the guesser's phone end a round only after 75 seconds; the drawer's ends it at 45)
+      await run(tester, 7);
+      expect(draw.ended, [0]);
+    });
+
+    testWidgets('the drawer ends an Easy round after 45 seconds', (
+      tester,
+    ) async {
+      await pump(tester, '${Routes.play}/g1');
+      games.sessions.add([session(packId: 'draw_easy')]);
+      draw.setRounds([running(0, secondsAgo: 44)]);
+      draw.wordFor(0).add('Apple');
+      await run(tester, 3);
+      expect(draw.ended, [0]);
+      expect(find.text("Time's up"), findsOneWidget);
+    });
 
     testWidgets(
       'the other person does not start round 1, and is not shown the word',
@@ -449,8 +560,11 @@ void main() {
       expect(draw.started, isEmpty);
       expect(find.text("Time's up"), findsOneWidget);
       await run(tester, 4);
+      expect(draw.started, isEmpty);
+      await tester.tap(find.text('a penguin on a bike'));
+      await run(tester, 2);
       expect(draw.started, [(round: 1, word: 'a penguin on a bike')]);
-      expect(find.text('ROUND 2 OF 4'), findsOneWidget);
+      expect(find.text('ROUND 2 OF 4 · CLASSIC'), findsOneWidget);
       expect(find.text('Draw: a penguin on a bike'), findsOneWidget);
     });
   });
@@ -497,6 +611,35 @@ void main() {
         expect(find.text('Drawn by Sara'), findsNWidgets(2));
         expect(find.text('Play again'), findsOneWidget);
         expect(analytics, contains('game_completed'));
+      },
+    );
+
+    testWidgets(
+      'a solved bonus word earns 3 more, scored on the level\'s clock',
+      (tester) async {
+        await pump(tester, '${Routes.play}/g1');
+        games.sessions.add([
+          session(finishedAt: _t0, rounds: 2, packId: 'draw_easy'),
+        ]);
+        draw.setRounds([
+          // 18 s of a 45 s round is 30 s of a 75 s one: 10 - 3 = 7, plus 3
+          running(0, status: DrawRoundStatus.solved, solvedAfter: 18),
+          // 9 s of 45 is 15 s of 75: 10 - 1
+          running(
+            1,
+            drawer: 'you',
+            status: DrawRoundStatus.solved,
+            solvedAfter: 9,
+          ),
+        ]);
+        draw.wordFor(0).add('Heart');
+        draw.wordFor(1).add('Apple');
+        await run(tester, 2);
+        expect(find.text('19'), findsOneWidget);
+        expect(find.text('+10'), findsOneWidget);
+        expect(find.text('+9'), findsOneWidget);
+        expect(find.text('Heart ♥'), findsOneWidget);
+        expect(find.text('Easy level · 1 ♥ bonus'), findsOneWidget);
       },
     );
 
@@ -587,10 +730,14 @@ void main() {
         ]);
         await run(tester, 3);
         expect(draw.started, isEmpty);
+        expect(find.text('Your turn to draw'), findsNothing);
         games.sessions.add([
           session(presence: {'me': _t0, 'you': _t0}),
         ]);
         await run(tester, 3);
+        expect(find.text('Your turn to draw'), findsOneWidget);
+        await tester.tap(find.text('a penguin on a bike'));
+        await run(tester, 1);
         expect(draw.started, hasLength(1));
       },
     );

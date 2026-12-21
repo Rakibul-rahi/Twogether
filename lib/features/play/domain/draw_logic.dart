@@ -1,14 +1,20 @@
+import 'dart:math' show Random;
 import 'dart:ui' show Offset;
 
 import '../../doodle/domain/doodle_canvas.dart';
+import 'draw_level.dart';
 import 'draw_models.dart';
 import 'game_session.dart';
 
 /// Rounds in one Draw & Guess game: each of us draws half of them.
 const drawRounds = 6;
 
-/// How long a round lasts. The rules allow 5 more seconds for phones whose clocks disagree.
+/// The longest round (Hard and Classic; each level has its own length, see [DrawLevel.roundLength]). The
+/// rules allow 5 more seconds for phones whose clocks disagree.
 const drawRoundLength = Duration(seconds: 75);
+
+/// How long the drawer has to pick one of the three words before the first one is taken for them.
+const drawChooseTime = Duration(seconds: 20);
 
 /// A game on screen stamps "I'm here" this often, and my partner counts as away after [drawAwayAfter]
 /// without a stamp (three missed ones).
@@ -26,36 +32,93 @@ const drawMaxPoints = 400;
 bool iDrawRound(GameSession session, int round, String myUid) =>
     round.isEven == (session.invitedBy == myUid);
 
-/// Time left in a round that began at [startedAt] (never negative, never above the round length).
-Duration drawRemaining(DateTime startedAt, DateTime now) {
-  final left = drawRoundLength - now.difference(startedAt);
+/// Time left in a round of [length] that began at [startedAt] (never negative, never above [length]).
+Duration drawRemaining(
+  DateTime startedAt,
+  DateTime now, {
+  Duration length = drawRoundLength,
+}) {
+  final left = length - now.difference(startedAt);
   if (left.isNegative) return Duration.zero;
-  return left > drawRoundLength ? drawRoundLength : left;
+  return left > length ? length : left;
 }
 
-/// Points for a solved round, the same for both of us: 10 for a quick one, down to 2 for the last
-/// seconds (one point less every 8 seconds).
-int drawPoints(DateTime startedAt, DateTime solvedAt) {
-  final seconds = solvedAt.difference(startedAt).inSeconds;
-  return (10 - (seconds < 0 ? 0 : seconds) ~/ 8).clamp(2, 10);
+/// Points for a solved round, the same for both of us: 10 for a quick one, down to 2 at the end. The
+/// quicker the guess the more it earns, at the same pace on every level (one point less every 8 seconds
+/// of a 75-second round, so faster on shorter rounds).
+int drawPoints(
+  DateTime startedAt,
+  DateTime solvedAt, {
+  Duration length = drawRoundLength,
+}) {
+  final ms = solvedAt.difference(startedAt).inMilliseconds;
+  final scaled =
+      (ms < 0 ? 0 : ms) * drawRoundLength.inSeconds ~/ length.inMilliseconds;
+  return (10 - scaled ~/ 8).clamp(2, 10);
 }
+
+/// What a round earned together: [drawPoints] if it was solved, plus [bonusPoints] for a bonus word.
+int drawRoundPoints(
+  DrawRound r, {
+  Duration length = drawRoundLength,
+  int bonusPoints = 0,
+}) =>
+    r.status == DrawRoundStatus.solved &&
+        r.startedAt != null &&
+        r.solvedAt != null
+    ? drawPoints(r.startedAt!, r.solvedAt!, length: length) + bonusPoints
+    : 0;
 
 /// Whether the drawer gave up on the word before the time was up (both stamps are the server's).
-bool drawSkipped(DrawRound r) =>
+bool drawSkipped(DrawRound r, {Duration length = drawRoundLength}) =>
     r.status == DrawRoundStatus.timeout &&
     r.startedAt != null &&
     r.endedAt != null &&
-    r.endedAt!.difference(r.startedAt!) < drawRoundLength;
+    r.endedAt!.difference(r.startedAt!) < length;
 
-/// Our shared score: the points of every solved round.
-int drawTeamScore(Iterable<DrawRound> rounds) => rounds
-    .where(
-      (r) =>
-          r.status == DrawRoundStatus.solved &&
-          r.startedAt != null &&
-          r.solvedAt != null,
-    )
-    .fold(0, (sum, r) => sum + drawPoints(r.startedAt!, r.solvedAt!));
+/// Our shared score: the points of every solved round, plus [bonus] more for each round in [bonusRounds]
+/// (solved rounds whose word was a bonus word).
+int drawTeamScore(
+  Iterable<DrawRound> rounds, {
+  Duration length = drawRoundLength,
+  Set<int> bonusRounds = const {},
+  int bonus = 0,
+}) => rounds.fold(
+  0,
+  (sum, r) =>
+      sum +
+      drawRoundPoints(
+        r,
+        length: length,
+        bonusPoints: bonusRounds.contains(r.number) ? bonus : 0,
+      ),
+);
+
+/// The words offered to the drawer for one round: some of the level's, and maybe one bonus word.
+typedef DrawChoices = ({List<String> words, String? bonus});
+
+/// Picks [count] words from [pool] and one from [bonusPool] (if it has any), none of them in [avoid]
+/// (words already played or offered). When too few fresh words are left, played ones come back.
+DrawChoices pickDrawChoices({
+  required List<String> pool,
+  required List<String> bonusPool,
+  required Set<String> avoid,
+  required Random rng,
+  int count = 2,
+}) {
+  List<String> take(List<String> from, int n) {
+    final fresh = from.where((w) => !avoid.contains(w)).toList()..shuffle(rng);
+    if (fresh.length < n) {
+      final rest = from.where((w) => !fresh.contains(w)).toList()..shuffle(rng);
+      fresh.addAll(rest);
+    }
+    return fresh.take(n).toList();
+  }
+
+  final words = take(pool, count);
+  final bonus = bonusPool.isEmpty ? null : take(bonusPool, 1).firstOrNull;
+  return (words: words, bonus: bonus);
+}
 
 /// Whether my partner looks gone: no stamp yet, or none for [drawAwayAfter].
 bool partnerAway(DateTime? lastSeen, DateTime now) =>
@@ -71,10 +134,11 @@ String normalizeGuess(String text) => text
     .where((w) => w.isNotEmpty && !_articles.contains(w))
     .join(' ');
 
-/// Whether [guess] names [word]: the same words (ignoring case, punctuation and "a/an/the"), or one typo
-/// away for anything of 5+ letters.
+/// Whether [guess] names [word]: the same words (ignoring case, punctuation, spaces and "a/an/the", so
+/// "icecream" is "Ice cream"), or one typo away for anything of 5+ letters.
 bool guessMatches(String guess, String word) {
-  final g = normalizeGuess(guess), w = normalizeGuess(word);
+  final g = normalizeGuess(guess).replaceAll(' ', ''),
+      w = normalizeGuess(word).replaceAll(' ', '');
   if (g.isEmpty || w.isEmpty) return false;
   if (g == w) return true;
   return w.length >= 5 && _distance(g, w) <= 1;
@@ -148,7 +212,7 @@ sealed class DrawAction {
   const DrawAction();
 }
 
-/// I draw the next round: create it together with a secret word.
+/// I draw the next round: choose a word, then create the round together with it as the secret.
 class StartRound extends DrawAction {
   const StartRound(this.round);
   final int round;
@@ -182,6 +246,7 @@ DrawAction? nextDrawAction({
   required String myUid,
   required DateTime now,
   required bool partnerHere,
+  Duration length = drawRoundLength,
 }) {
   if (session.status != GameStatus.open || session.finishedAt != null) {
     return null;
@@ -196,9 +261,7 @@ DrawAction? nextDrawAction({
     final started = running.startedAt;
     // A second of margin so a phone whose clock runs a little fast doesn't ask too early.
     if (started != null &&
-        now.isAfter(
-          started.add(drawRoundLength + const Duration(seconds: 1)),
-        )) {
+        now.isAfter(started.add(length + const Duration(seconds: 1)))) {
       return EndRound(running.number);
     }
     return null;

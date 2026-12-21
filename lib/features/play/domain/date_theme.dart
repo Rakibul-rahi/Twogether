@@ -1,3 +1,4 @@
+import 'draw_level.dart';
 import 'game_session.dart';
 
 /// One step of a date night.
@@ -35,7 +36,7 @@ class DateGame extends DateStep {
     GameKind.likely => 'likely_v1',
     GameKind.sentence => 'sentence_v1',
     GameKind.trivia => 'trivia_v1',
-    GameKind.draw => 'draw_v1',
+    GameKind.draw => DrawLevel.medium.packId,
     GameKind.date || GameKind.unknown => 'unknown',
   };
 

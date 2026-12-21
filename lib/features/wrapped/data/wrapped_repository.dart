@@ -5,6 +5,8 @@ import '../../../core/firebase/firestore_paths.dart';
 import '../../../core/firebase/timestamp_converter.dart';
 import '../../bucket/domain/bucket_item.dart';
 import '../../moments/domain/moment.dart';
+import '../../play/data/draw_words.dart';
+import '../../play/domain/draw_level.dart';
 import '../../play/domain/draw_logic.dart';
 import '../../play/domain/draw_models.dart';
 import '../../play/domain/game_session.dart';
@@ -84,7 +86,8 @@ class WrappedRepository {
     );
   }
 
-  /// The team score of each finished Draw & Guess game (a few reads each, at most 5 games).
+  /// The team score of each finished Draw & Guess game, bonus words included (the rounds, and the word of
+  /// each solved round: a few reads each, at most 5 games).
   Future<Map<String, int>> _drawScores(
     String coupleId,
     List<GameSession> games,
@@ -96,12 +99,31 @@ class WrappedRepository {
     final out = <String, int>{};
     for (final g in finished) {
       try {
-        final rounds = await _db
+        final snap = await _db
             .collection(FirestorePaths.gameRounds(coupleId, g.id))
             .get();
-        out[g.id] = drawTeamScore([
-          for (final d in rounds.docs) DrawRound.fromJson(d.dataWithId()),
-        ]);
+        final rounds = [
+          for (final d in snap.docs) DrawRound.fromJson(d.dataWithId()),
+        ];
+        final level = DrawLevel.fromPackId(g.packId);
+        final bonusRounds = <int>{};
+        if (level != DrawLevel.classic) {
+          for (final r in rounds) {
+            if (r.status != DrawRoundStatus.solved) continue;
+            final word = await _db
+                .doc(FirestorePaths.gameRoundWord(coupleId, g.id, r.number))
+                .get();
+            if (isDrawBonusWord(word.data()?['word'] as String?)) {
+              bonusRounds.add(r.number);
+            }
+          }
+        }
+        out[g.id] = drawTeamScore(
+          rounds,
+          length: level.roundLength,
+          bonusRounds: bonusRounds,
+          bonus: drawBonusPoints,
+        );
       } catch (e) {
         debugPrint('Wrapped skipped the score of ${g.id}: $e');
       }

@@ -26,6 +26,9 @@ class FakeGames implements GameRepository {
 
   /// The prompts of the last game created.
   List<String> lastPromptIds = const [];
+
+  /// The pack id of the last game created (a Draw & Guess game's level).
+  String? lastPackId;
   final submitted = <({int round, int value, bool finishing})>[];
 
   /// The written answers sent for free-text games, in order.
@@ -86,6 +89,7 @@ class FakeGames implements GameRepository {
     int? roundCount,
   }) async {
     lastPromptIds = promptIds;
+    lastPackId = packId;
     events.add('create ${kind.name} ${roundCount ?? promptIds.length}');
     return 'new1';
   }
