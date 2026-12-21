@@ -2,14 +2,17 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 
+import '../../../core/backend/backend_client.dart';
+import '../../../core/errors/friendly_error.dart';
 import '../../../core/firebase/firestore_paths.dart';
 
 class AuthRepository {
-  AuthRepository(this._auth, this._db, this._messaging);
+  AuthRepository(this._auth, this._db, this._messaging, this._backend);
 
   final FirebaseAuth _auth;
   final FirebaseFirestore _db;
   final FirebaseMessaging _messaging;
+  final BackendClient _backend;
 
   Stream<User?> authStateChanges() => _auth.authStateChanges();
 
@@ -58,6 +61,33 @@ class AuthRepository {
     } on FirebaseAuthException catch (e) {
       if (e.code != 'user-not-found') rethrow;
     }
+  }
+
+  /// Deletes the account for good: the Worker ends the couple (the partner is told), deletes the person's data
+  /// and their sign-in account. The password is asked again first: Firebase wants a recent sign-in, and the
+  /// Worker refuses unless the ID token says the password was typed in the last few minutes.
+  /// Then this phone signs out. Throws if anything fails; it is safe to try again.
+  Future<void> deleteAccount(String password) async {
+    final user = _auth.currentUser;
+    final email = user?.email;
+    if (user == null || email == null) throw const FriendlyException('Please sign in again.');
+    try {
+      await user.reauthenticateWithCredential(EmailAuthProvider.credential(email: email, password: password));
+    } on FirebaseAuthException catch (e) {
+      if (const {'wrong-password', 'invalid-credential', 'invalid-login-credentials'}.contains(e.code)) {
+        throw const FriendlyException("That password isn't right.");
+      }
+      rethrow;
+    }
+    await user.getIdToken(true); // carries the new sign-in time to the Worker
+    await _backend.post('/account/delete', const {});
+    try {
+      // ignore: deprecated_member_use
+      await _messaging.deleteToken().timeout(const Duration(seconds: 5)); // the device document is already gone
+    } catch (_) {
+      // Offline, or slow: the account is gone either way, so carry on and sign out.
+    }
+    await _auth.signOut();
   }
 
   /// Removes this device's push token first, so a signed-out phone stops receiving

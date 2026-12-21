@@ -36,6 +36,7 @@ class AppAnalytics {
   // Account
   void signUp() => _log('sign_up', {'method': 'email'});
   void logIn() => _log('login', {'method': 'email'});
+  void accountDeleted() => _log('account_deleted');
 
   /// A tab or screen came into view. [name] is one of our own fixed screen names.
   void screen(String name) => _log('screen_view', {'firebase_screen': name, 'firebase_screen_class': 'Flutter'});

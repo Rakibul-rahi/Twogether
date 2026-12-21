@@ -38,6 +38,8 @@ export interface Env {
 const SCOPES = [
   "https://www.googleapis.com/auth/datastore",
   "https://www.googleapis.com/auth/firebase.messaging",
+  // Deleting a person's sign-in account (POST /account/delete).
+  "https://www.googleapis.com/auth/identitytoolkit",
 ].join(" ");
 
 // Kept between requests while the Worker instance stays warm.
@@ -86,8 +88,11 @@ const firebaseKeys = createRemoteJWKSet(
   new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"),
 );
 
-/** Verifies the Firebase ID token from the app's Authorization header and returns the uid. */
-export async function verifyIdToken(request: Request, env: Env): Promise<{ uid: string; emailVerified: boolean }> {
+/**
+ * Verifies the Firebase ID token from the app's Authorization header. Returns the uid, whether the email is
+ * confirmed, and when the person last typed their password (`auth_time`, Unix seconds; 0 if absent).
+ */
+export async function verifyIdToken(request: Request, env: Env): Promise<{ uid: string; emailVerified: boolean; authTime: number }> {
   const header = request.headers.get("Authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
   if (!token) throw new HttpError(401, "Missing token");
@@ -98,7 +103,8 @@ export async function verifyIdToken(request: Request, env: Env): Promise<{ uid: 
       algorithms: ["RS256"],
     });
     if (typeof payload.sub !== "string" || !payload.sub) throw new Error("no sub");
-    return { uid: payload.sub, emailVerified: payload.email_verified === true };
+    const authTime = typeof payload.auth_time === "number" ? payload.auth_time : 0;
+    return { uid: payload.sub, emailVerified: payload.email_verified === true, authTime };
   } catch {
     throw new HttpError(401, "Invalid token");
   }

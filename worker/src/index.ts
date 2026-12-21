@@ -1,3 +1,4 @@
+import { deleteAccount } from "./account";
 import { callCancelled, iceServers, ringCall, sweepAbandonedCalls } from "./calls";
 import { deletePrefix, destroy, ResourceType, signUpload } from "./cloudinary";
 import { and, Doc, encode, Firestore, where } from "./firestore";
@@ -20,6 +21,7 @@ import { firstName, notifyUser } from "./push";
  *   POST /media/sign    { profilePhotoId }               sign an upload into the caller's own profile folder (image; no couple needed)
  *   POST /media/delete  { profilePhotoId }               delete one of the caller's own profile photos
  *   POST /couple/reconnect { code }                   re-open the space of two people who unpaired < 30 days ago
+ *   POST /account/delete {}                          delete the caller's account and data (password typed < 5 min ago)
  *   POST /calls/ice-servers { coupleId }              STUN + short-lived TURN credentials for one call
  *   POST /calls/ring    { coupleId, callId }           ring the partner for a call the caller just created
  *   POST /calls/cancel  { coupleId, callId }           stop the ringing + "missed call" after the caller cancelled / gave up
@@ -29,11 +31,13 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
       if (request.method !== "POST") throw new HttpError(405, "POST only");
-      const { uid, emailVerified } = await verifyIdToken(request, env);
+      const { uid, emailVerified, authTime } = await verifyIdToken(request, env);
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       const db = new Firestore(env);
       const route = new URL(request.url).pathname;
 
+      // About the person, not a couple: works paired or not.
+      if (route === "/account/delete") return Response.json(await deleteAccount(env, db, uid, authTime));
       // Not about a couple the caller already belongs to, so it comes before the membership check.
       // It pairs people with admin rights, so it needs the same confirmed email as pairing in the Firestore rules.
       if (route === "/couple/reconnect" && !emailVerified) throw new HttpError(403, "Email not verified");
@@ -402,7 +406,7 @@ async function unlockDueLetters(env: Env, db: Firestore): Promise<void> {
   }
 }
 
-/** Permanently deletes couples (Firestore + Cloudinary) 30 days after they unpaired. */
+/** Permanently deletes couples (Firestore + Cloudinary + their invites) 30 days after they unpaired. */
 async function purgeEndedCouples(env: Env, db: Firestore): Promise<void> {
   const ended = await db.query("", {
     from: [{ collectionId: "couples" }],
@@ -412,6 +416,13 @@ async function purgeEndedCouples(env: Env, db: Firestore): Promise<void> {
 
   for (const couple of ended) {
     await deletePrefix(env, `couples/${couple._id}/`);
+    // The invites that created or re-opened this couple, with any sealed first letter (they live outside it).
+    const invites = await db.query("", {
+      from: [{ collectionId: "invites" }],
+      where: where("coupleId", "EQUAL", couple._id),
+      limit: 20,
+    });
+    await db.batchWrite(invites.flatMap((i) => [{ delete: db.name(`invites/${i._id}/sealed/letter`) }, { delete: i._name }]));
     // Every document below the couple, any depth, in pages of 400.
     for (let page = 0; page < 5; page++) {
       const descendants = await db.query(`couples/${couple._id}`, {

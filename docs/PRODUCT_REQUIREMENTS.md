@@ -34,7 +34,7 @@ Five tabs: **Home · Moments · Chat · Memories · Together**. Settings/Profile
 - Password reset gives the same answer whether or not the email has an account. ✅
 - Email verification before pairing: the link is sent at sign-up and can be sent again from the pairing screen; making, reading or using a code needs a confirmed email (rules + Worker). Couples that are already paired are not affected. ✅ built 2026-12-20; rules and Worker deployed to **dev only**, not yet tried on a phone
 - Google / Apple sign-in _(decision; Apple required on iOS if Google is added)_.
-- **Account deletion** in-app (store requirement): deletes profile, unpairs, schedules shared-data purge.
+- **Account deletion** in-app (store requirement): Settings → Delete account. Lists what goes, asks for the password again, then a second yes. Deletes the profile, profile photos, invites, devices and the sign-in account; the shared space closes for both and is deleted within ~15 minutes (PO 2026-12-21: no 30-day wait, since the deleted person can't reconnect); the partner gets a push. This phone's widget, saved settings and Analytics id are cleared. ✅ built 2026-12-21 on `feature/account-deletion`; Worker deployed to **dev only**, not tried on a phone. Still needed for Play: a public web page about deletion (PO decision: in-app steps + a support email).
 
 ### 5.2 Onboarding (built, M1)
 - Three intro screens (skippable), then name, sleep window and time zone (from the phone), then the notification permission with an explanation, then pairing. Shown once, only to accounts created on this phone (remembered on the phone, no server data). "Not now" on notifications means the app doesn't ask again on its own.

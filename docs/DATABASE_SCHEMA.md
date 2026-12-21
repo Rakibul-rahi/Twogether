@@ -30,7 +30,7 @@ One document per signed-in device; **id = the FCM token**. Owner-only: the partn
 | usedBy / usedAt / coupleId | string / ts / string | set once on accept |
 
 ### `invites/{code}/sealed/letter`
-`title` (≤120), `body` (≤20 000). **Never deleted** after use (audit H5).
+`title` (≤120), `body` (≤20 000). Deleted with the invite by the purge of the couple it created (matched by `coupleId`), or by account deletion for the inviter's own invites (2026-12-21, Worker on dev only). Unused, expired invites of people who keep their account are still never deleted.
 
 No Freezed model (raw maps in `PairingRepository`; `Invite` is a plain class).
 

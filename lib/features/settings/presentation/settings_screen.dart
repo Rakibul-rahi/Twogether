@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/router.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/config/app_env.dart';
 import '../../calls/application/call_debug.dart';
@@ -156,6 +158,12 @@ class SettingsScreen extends ConsumerWidget {
             title: const Text('Unpair'),
             subtitle: const Text('Reconnect within 30 days to get everything back'),
             onTap: () => _confirmUnpair(context, ref),
+          ),
+          ListTile(
+            leading: Icon(Icons.delete_forever_outlined, color: Theme.of(context).colorScheme.error),
+            title: const Text('Delete account'),
+            subtitle: const Text('Your account and everything in it, for good'),
+            onTap: () => context.push(Routes.deleteAccount),
           ),
         ],
       ),
