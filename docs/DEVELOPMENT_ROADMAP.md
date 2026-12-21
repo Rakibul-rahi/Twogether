@@ -80,9 +80,12 @@ _Progress 2026-12-14:_ all six layers built on branch `feature/chat` (rules + te
 ## Milestone 7 — Release readiness
 - Home-screen widget shows the newest of: the partner's latest doodle, the partner's latest **photo** moment
   (videos can't be drawn), or a photo you pinned (2026-12-22, app only, no extra reads: reuses Home's
-  latest-moment listener). Open: a moment sent while the app is closed reaches the widget only when the app is
-  next opened (doodles get there by a native data push from the Worker; doing the same for moments needs a Worker
-  change and deploy, PO approval).
+  latest-moment listener). While the app is closed: the Worker's `moment` push for a **photo** is now data-only on
+  Android with a signed 900 px picture (`imageUrl`, `caption`, `fromName`), and `DoodleMessagingService` writes it
+  to the widget and shows the notification itself (channel "Moments", tap opens Moments), like doodles. Video
+  moments stay a normal push. **Worker change not deployed yet** (dev deploy needs PO approval). Deploy only
+  together with app builds that have the new native handler: an older build ignores a data-only moment push, so
+  its user would get no moment notification on Android.
 - Release signing, iOS setup (Push, Associated Domains, widget extension), store listings, privacy labels, accessibility & performance pass, production deploy plan.
 
 ## Together Mode (approved 2026-12-18, branch `feature/together-mode`, from `feature/calls`)

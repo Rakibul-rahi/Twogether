@@ -194,7 +194,7 @@ async function handleNotify(env: Env, db: Firestore, couple: Doc, uid: string, e
       }, {
         type: "doodle",
         // Signed and already widget-sized: the phone downloads it natively, without asking the Worker.
-        imageUrl: await doodleImageUrl(env, doodle.mediaUrl),
+        imageUrl: await widgetImageUrl(env, doodle.mediaUrl),
         caption: (doodle.caption as string | null) ?? "",
         fromName: name, // not "from": FCM reserves it and refuses the whole message
       }, { dataOnlyOnAndroid: true });
@@ -273,10 +273,21 @@ async function handleNotify(env: Env, db: Firestore, couple: Doc, uid: string, e
     case "moment": {
       const moment = await db.get(`couples/${coupleId}/moments/${id}`);
       if (moment?.authorId !== uid) throw new HttpError(403, "Not your moment");
-      return notifyUser(env, db, partner, {
-        title: `${name} shared a moment`,
-        body: (moment.caption as string | null) ?? "Tap to see it 📸",
-      }, { type: "moment", momentId: id });
+      const caption = (moment.caption as string | null) ?? "";
+      const notification = { title: `${name} shared a moment`, body: caption || "Tap to see it 📸" };
+      // A photo also goes onto the partner's home-screen widget, even while their app is closed: like a doodle,
+      // a data-only push on Android with the picture signed and widget-sized. Videos can't be drawn there.
+      const imageUrl = moment.type === "photo" ? await widgetImageUrl(env, moment.mediaUrl) : "";
+      if (imageUrl) {
+        return notifyUser(env, db, partner, notification, {
+          type: "moment",
+          momentId: id,
+          imageUrl,
+          caption,
+          fromName: name, // not "from": FCM reserves it and refuses the whole message
+        }, { dataOnlyOnAndroid: true });
+      }
+      return notifyUser(env, db, partner, notification, { type: "moment", momentId: id });
     }
 
     case "letter": {
@@ -344,8 +355,9 @@ function mayView(publicId: string, uid: string, couple: Doc | null, partner: str
   return owner !== undefined && (owner === uid || (partner !== "" && owner === partner));
 }
 
-/** The partner's doodle for the widget, signed (900 px wide, like the app's own widget sync). */
-async function doodleImageUrl(env: Env, stored: unknown): Promise<string> {
+/** A picture for the partner's home-screen widget (a doodle or a photo moment), signed and 900 px wide like the
+ * app's own widget sync. Empty if it isn't one of our own stored pictures. */
+async function widgetImageUrl(env: Env, stored: unknown): Promise<string> {
   const ref = parseMediaUrl(stored);
   return ref && ref.cloud === env.CLOUDINARY_CLOUD_NAME ? signedDeliveryUrl(env, ref, { width: 900 }) : "";
 }
