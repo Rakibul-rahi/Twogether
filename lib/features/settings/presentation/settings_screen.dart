@@ -249,8 +249,9 @@ class SettingsScreen extends ConsumerWidget {
       if (context.mounted) Navigator.of(context).pop();
     } catch (e, st) {
       logHandledError(e, st);
-      if (context.mounted)
+      if (context.mounted) {
         showSnack(context, friendlyError(e, action: 'unpair'));
+      }
     }
   }
 
