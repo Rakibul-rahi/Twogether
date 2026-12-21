@@ -83,7 +83,7 @@ _Progress 2026-12-14:_ all six layers built on branch `feature/chat` (rules + te
   latest-moment listener). While the app is closed: the Worker's `moment` push for a **photo** is now data-only on
   Android with a signed 900 px picture (`imageUrl`, `caption`, `fromName`), and `DoodleMessagingService` writes it
   to the widget and shows the notification itself (channel "Moments", tap opens Moments), like doodles. Video
-  moments stay a normal push. **Worker change not deployed yet** (dev deploy needs PO approval). Deploy only
+  moments stay a normal push. **Deployed to dev 2026-12-22** (PO approved; version 9ad03240), not to prod. Deploy only
   together with app builds that have the new native handler: an older build ignores a data-only moment push, so
   its user would get no moment notification on Android.
 - Release signing, iOS setup (Push, Associated Domains, widget extension), store listings, privacy labels, accessibility & performance pass, production deploy plan.
