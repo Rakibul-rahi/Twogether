@@ -1,10 +1,9 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:http/http.dart' as http;
 
 import '../../../core/backend/backend_client.dart';
+import '../../../core/backend/cloudinary_upload.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/firebase/firestore_paths.dart';
 import '../../../core/firebase/timestamp_converter.dart';
@@ -67,20 +66,8 @@ class MomentsRepository {
       'momentId': doc.id,
       'type': type.name,
     });
-    final upload =
-        http.MultipartRequest('POST', Uri.parse(signed['uploadUrl'] as String))
-          ..fields.addAll(Map<String, String>.from(signed['fields'] as Map))
-          ..files.add(await http.MultipartFile.fromPath('file', file.path));
-    final res = await http.Response.fromStream(await upload.send());
-    if (res.statusCode != 200) {
-      // Only server-side failures say "server problem"; a 4xx from Cloudinary is not the user's connection or login.
-      throw BackendException(
-        'Upload failed (${res.statusCode})',
-        statusCode: res.statusCode >= 500 ? res.statusCode : null,
-      );
-    }
-    final mediaUrl =
-        (jsonDecode(res.body) as Map<String, dynamic>)['secure_url'] as String;
+    // The unsigned locator (no `/s--…--/`): the rules refuse a signed URL, which would show the original file.
+    final mediaUrl = await uploadSigned(signed, file);
 
     final now = DateTime.now();
     await doc.set({
