@@ -9,6 +9,7 @@ The app's only server, on **Cloudflare Workers' free plan**. It replaces the Fir
 | Deleting a moment's media | `POST /media/delete` (author only) |
 | Profile photos | `POST /media/sign {profilePhotoId}` / `POST /media/delete {profilePhotoId}`, always inside the caller's own `users/{uid}/profile/` folder; no couple needed |
 | Chat photos | `POST /media/sign {messageId}` / `POST /media/delete {messageId}`, always inside the caller's own `couples/{coupleId}/chat/{uid}/` folder |
+| Viewing media | `POST /media/urls {coupleId?, items}` turns stored locators into signed delivery URLs, only for the caller's active couple and both partners' profile photos (see "Private media") |
 | Chat message push | `POST /notify {event: "message", id}`: text preview built from the stored message, replaces itself in the tray, skipped when the partner muted chat |
 | Date letters unlocking | Cron every 15 min: marks due letters `unlocked` and notifies the recipient |
 | Purge 30 days after unpairing | Same cron: deletes the couple's Firestore documents and Cloudinary folder |
@@ -49,6 +50,25 @@ All three accounts are free and need no credit card.
 
 - Cloudflare Workers: about 100,000 requests a day, 5 cron triggers per account (this uses 1), 50 outgoing requests per call. The jobs work in small batches to stay inside that.
 - Cloudinary: 25 credits a month, very roughly 10 GB of storage plus delivery combined. The app caps videos at 15 s / 40 MB.
-- Photos are served from public Cloudinary links with unguessable ids: anyone who has a link can open it.
+- Media is private (see below). Signed delivery URLs don't expire on the free plan (expiring token URLs are a paid Cloudinary add-on).
+
+## Private media
+
+Uploads are stored with Cloudinary's `authenticated` delivery type, so a file can only be opened through a URL this Worker signed. Documents keep an unsigned locator; the app asks `POST /media/urls` for viewable URLs, and the Worker checks who is asking first. Images are always delivered resized (never the stored original), and are resized to at most 2560 px with all metadata (GPS position, camera details) removed when they arrive. Only the phone's photo and video formats are accepted.
+
+What a signed URL still allows: whoever holds one can open that one picture at that one size, until the file is deleted (unpair purge, account deletion, unsend). Phase 2 (planned) streams media through the Worker so a copied link is useless.
+
+### Rollout (each step needs the product owner's approval)
+
+1. Deploy the rules (dev first) and this Worker (dev first), then install a matching app build. Older app builds can neither show media nor save new media after this (they store the signed URL Cloudinary returns, which the rules refuse), so update every test phone.
+2. Move existing media to private delivery. Dry run first, it only lists:
+   ```powershell
+   node scripts/migrate-private-media.mjs
+   ```
+   then the same with `--apply`. It needs `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` in the environment (never commit them). Dev and prod share one cloud, so this moves both. Documents need no change.
+3. Cloudinary console → Settings → Security:
+   - **Strict transformations**: on (only signed transformations can be generated).
+   - **Restricted media types**: block *Resource list* and *Fetched URL*.
+   - Account: 2-step verification on, as few users as possible; separate API keys for dev and prod, rotated if one ever leaks.
 
 Logs: `npx wrangler tail`.

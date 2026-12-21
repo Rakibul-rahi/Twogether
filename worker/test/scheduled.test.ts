@@ -95,7 +95,9 @@ describe("cron: purge ended couples", () => {
     const prefixes = backend.cloudinary().map((c) => c.url);
     expect(prefixes).toEqual([
       "https://api.cloudinary.com/v1_1/demo-cloud/resources/image/upload?prefix=couples%2Fc9%2F",
+      "https://api.cloudinary.com/v1_1/demo-cloud/resources/image/authenticated?prefix=couples%2Fc9%2F",
       "https://api.cloudinary.com/v1_1/demo-cloud/resources/video/upload?prefix=couples%2Fc9%2F",
+      "https://api.cloudinary.com/v1_1/demo-cloud/resources/video/authenticated?prefix=couples%2Fc9%2F",
     ]);
     expect(backend.cloudinary().every((c) => c.method === "DELETE")).toBe(true);
 

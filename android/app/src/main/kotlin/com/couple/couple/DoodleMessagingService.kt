@@ -38,7 +38,8 @@ class DoodleMessagingService : FlutterFirebaseMessagingService() {
     }
 
     private fun updateWidget(imageUrl: String, caption: String, from: String) {
-        val path = download(resized(imageUrl)) ?: download(imageUrl) ?: return
+        // Already signed and widget-sized by the Worker (media is private: only signed URLs load).
+        val path = download(imageUrl) ?: return
         // Same preferences file home_widget writes to and CoupleWidgetProvider reads.
         getSharedPreferences("HomeWidgetPreferences", Context.MODE_PRIVATE).edit()
             .putString("widget_kind", "doodle")
@@ -55,14 +56,6 @@ class DoodleMessagingService : FlutterFirebaseMessagingService() {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
             },
         )
-    }
-
-    /** Same resize the app asks Cloudinary for (see cloudinaryFit in cloudinary_url.dart). */
-    private fun resized(url: String): String {
-        val marker = "/image/upload/"
-        val i = url.indexOf(marker)
-        if (i < 0 || !url.contains("res.cloudinary.com")) return url
-        return url.substring(0, i + marker.length) + "c_limit,w_900,q_auto,f_auto/" + url.substring(i + marker.length)
     }
 
     private fun download(url: String): String? {

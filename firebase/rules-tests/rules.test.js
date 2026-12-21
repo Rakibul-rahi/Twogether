@@ -83,6 +83,10 @@ describe('users', () => {
     await assertSucceeds(updateDoc(me, { photoUrl: profilePhoto('alice', 'p2', '') }));
     await assertSucceeds(updateDoc(me, { photoUrl: deleteField() }));
     await assertSucceeds(updateDoc(doc(db('carol'), 'users/carol'), { photoUrl: profilePhoto('carol') })); // unpaired
+    // Private media: the unsigned locator of an `authenticated` asset is stored; a signed URL never is.
+    await assertSucceeds(updateDoc(me, { photoUrl: profilePhoto('alice').replace('/upload/', '/authenticated/') }));
+    await assertFails(updateDoc(me, { photoUrl: profilePhoto('alice').replace('/upload/v1/', '/authenticated/s--abcdefgh--/v1/') }));
+    await assertFails(updateDoc(me, { photoUrl: profilePhoto('alice').replace('/upload/', '/private/') }));
   });
   it('profile photo: any other address, folder or person is refused', async () => {
     const me = doc(db('alice'), 'users/alice');
@@ -1379,6 +1383,8 @@ describe('chat messages', () => {
   it('a photo message must carry its own Cloudinary path, URL and size', async () => {
     await assertSucceeds(send('alice', 'p1', photoMsg()));
     await assertSucceeds(send('alice', 'p2', photoMsg({ mediaUrl: `https://res.cloudinary.com/demo/image/upload/${mediaPath('alice', 'p2')}` }, 'p2'))); // no version, no extension
+    await assertSucceeds(send('alice', 'p3', photoMsg({ mediaUrl: `https://res.cloudinary.com/demo/image/authenticated/v9/${mediaPath('alice', 'p3')}.jpg` }, 'p3'))); // private media
+    await assertFails(send('alice', 'p4', photoMsg({ mediaUrl: `https://res.cloudinary.com/demo/image/authenticated/s--Ab12Cd34--/v9/${mediaPath('alice', 'p4')}.jpg` }, 'p4'))); // never a signed URL
   });
 
   it('photo messages are refused with someone else\'s path, a foreign URL, bad sizes, or extra text', async () => {
@@ -1811,6 +1817,10 @@ describe('hardening', () => {
   it('moments: mediaUrl must be this moment\'s own Cloudinary asset', async () => {
     await assertSucceeds(momentWrite());
     await assertSucceeds(momentWrite({ type: 'video' }, (id) => `https://res.cloudinary.com/demo/video/upload/couples/c1/moments/${id}/media.mp4`));
+    // Private media: the unsigned locator is fine, a signed (viewable) URL must never be stored.
+    await assertSucceeds(momentWrite({}, (id) => `https://res.cloudinary.com/demo/image/authenticated/v1712/couples/c1/moments/${id}/media.jpg`));
+    await assertSucceeds(momentWrite({ type: 'video' }, (id) => `https://res.cloudinary.com/demo/video/authenticated/v1/couples/c1/moments/${id}/media.mp4`));
+    await assertFails(momentWrite({}, (id) => `https://res.cloudinary.com/demo/image/authenticated/s--Ab12Cd34--/v1712/couples/c1/moments/${id}/media.jpg`));
     await assertFails(momentWrite({}, () => 'https://res.cloudinary.com/demo/image/upload/v1/couples/c1/moments/OTHER/media.jpg'));
     await assertFails(momentWrite({}, (id) => `https://res.cloudinary.com/demo/image/upload/v1/couples/c2/moments/${id}/media.jpg`));
     await assertFails(momentWrite({}, (id) => `https://res.cloudinary.com.evil.example/demo/image/upload/v1/couples/c1/moments/${id}/media.jpg`));

@@ -84,7 +84,9 @@ describe("POST /account/delete", () => {
     // Profile photos: only alice's own folder, both resource types.
     expect(backend.cloudinary().map((c) => c.url)).toEqual([
       "https://api.cloudinary.com/v1_1/demo-cloud/resources/image/upload?prefix=users%2Falice%2F",
+      "https://api.cloudinary.com/v1_1/demo-cloud/resources/image/authenticated?prefix=users%2Falice%2F",
       "https://api.cloudinary.com/v1_1/demo-cloud/resources/video/upload?prefix=users%2Falice%2F",
+      "https://api.cloudinary.com/v1_1/demo-cloud/resources/video/authenticated?prefix=users%2Falice%2F",
     ]);
 
     // The sign-in account goes last, so a failure before it leaves an account that can try again.

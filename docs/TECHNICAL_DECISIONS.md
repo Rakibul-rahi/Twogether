@@ -11,7 +11,7 @@ Format: ID · status · context · decision · consequences. "Inherited" = found
 Worker owns push sending, Cloudinary secret, scheduled jobs. Authenticates with Firebase ID tokens; uses a Google service account via REST. See CLOUDFLARE_ARCHITECTURE §2 for the boundary with Functions.
 
 ## TD-3 · Cloudinary for media, deterministic public_id · Inherited
-`couples/{cid}/moments/{mid}/media`, signed direct upload, `overwrite=false`. Enables rules to bind doc ↔ asset and prefix purge. Open: public delivery (D6).
+`couples/{cid}/moments/{mid}/media`, signed direct upload, `overwrite=false`. Enables rules to bind doc ↔ asset and prefix purge. D6 (2026-12-21, branch `feature/private-media`, not deployed): delivery type `authenticated`; documents keep unsigned locators; the Worker signs delivery URLs per request after checking membership (`POST /media/urls`). Signed URLs don't expire on the free plan; streaming media through the Worker is the planned Phase 2.
 
 ## TD-4 · Client-side pairing validated by rules · Inherited
 Pairing is a client transaction creating the couple, consuming the invite and setting both users' `coupleId`, all cross-checked with `getAfter`. Trade-off: intricate rules that must be tested (audit H6).
