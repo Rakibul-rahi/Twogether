@@ -18,6 +18,7 @@ class MoodTheme extends ThemeExtension<MoodTheme> {
     required this.dark,
     required this.icon,
     required this.label,
+    this.game = false,
   });
 
   /// Null while no mood is active.
@@ -27,7 +28,19 @@ class MoodTheme extends ThemeExtension<MoodTheme> {
   final IconData icon;
   final String label;
 
+  /// The games' fixed look ([MoodPalette.game]), not a mood.
+  final bool game;
+
   static final neutral = forMood(null);
+
+  static final games = MoodTheme._(
+    mood: null,
+    light: MoodPalette.game(Brightness.light),
+    dark: MoodPalette.game(Brightness.dark),
+    icon: Icons.sports_esports_rounded,
+    label: 'Games',
+    game: true,
+  );
 
   static final _cache = <Mood?, MoodTheme>{};
 
@@ -133,6 +146,7 @@ class MoodTheme extends ThemeExtension<MoodTheme> {
       dark: dark.lerp(other.dark, t),
       icon: near.icon,
       label: near.label,
+      game: near.game,
     );
   }
 }

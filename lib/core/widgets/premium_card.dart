@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/mood_palette.dart';
+import '../theme/mood_theme.dart';
 import 'pressable.dart';
 
 /// The one surface of the app: rounded and flat, separated from the background by tone and a hairline in the
@@ -43,8 +44,9 @@ class PremiumCard extends StatelessWidget {
     final brightness = theme.brightness;
     final dark = brightness == Brightness.dark;
     final border = MoodPalette.of(context).border;
+    // Game surfaces are rounder throughout.
     final radius = BorderRadius.circular(
-      hero ? AppRadius.hero : AppRadius.card,
+      hero || MoodTheme.of(context).game ? AppRadius.hero : AppRadius.card,
     );
     final surface = dark
         ? theme.colorScheme.surfaceContainerHigh

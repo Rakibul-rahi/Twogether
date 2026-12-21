@@ -85,6 +85,12 @@ abstract final class AppTheme {
   static final _cache = <(Mood?, Brightness), ThemeData>{};
 
   /// The theme of [mood], built once and kept: cheap enough to wrap one person's card in their own mood.
+  static final _games = <Brightness, ThemeData>{};
+
+  /// The games' fixed theme (see GameTheme).
+  static ThemeData game(Brightness b) =>
+      _games.putIfAbsent(b, () => build(b, MoodTheme.games));
+
   static ThemeData forMood(Mood? mood, Brightness b) =>
       _cache.putIfAbsent((mood, b), () => build(b, MoodTheme.forMood(mood)));
 

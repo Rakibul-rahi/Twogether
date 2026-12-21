@@ -330,35 +330,36 @@ void main() {
     },
   );
 
-  // The neutral "Afterglow" look every game has (games never take a mood). A change here changes every game.
+  // The games' own fixed look (violet, amber fills, mint accents), whatever the mood. A change here changes
+  // every game.
   test('the games\' colours are fixed', () {
     const pinned = {
       Brightness.light: [
-        0xFFAA376C,
+        0xFF1E655B,
         0xFFFFFFFF,
-        0xFFFBF8F4,
+        0xFFF4F0FF,
         0xFF1A1226,
         0xFF5E5470,
         0xFFFFFFFF,
         0xFFFFFFFF,
-        0xFFB23948,
-        0xFFFBE2EC,
+        0xFFA23545,
+        0xFFFDF1E0,
       ],
       Brightness.dark: [
-        0xFFFF66A5,
+        0xFF7FD6C2,
         0xFF1A1226,
-        0xFF0C0718,
+        0xFF150A30,
         0xFFF7F3FF,
         0xFFB7ABC9,
-        0xFF1A1030,
-        0xFF231640,
-        0xFFFF7281,
-        0xFF46224F,
+        0xFF221248,
+        0xFF2C1A5C,
+        0xFFFD94A2,
+        0xFF4E355E,
       ],
     };
     const fills = {
-      Brightness.light: [0xFFE8478A, 0xFF1A1226, 0xFFFF5FA0],
-      Brightness.dark: [0xFFFF5FA0, 0xFF1A1226, 0xFFFF8CBB],
+      Brightness.light: [0xFFF2A93B, 0xFF1A1226, 0xFFFFC46B],
+      Brightness.dark: [0xFFFFC46B, 0xFF1A1226, 0xFFFFD89A],
     };
     for (final b in Brightness.values) {
       final theme = GameTheme.data(b);
@@ -386,9 +387,10 @@ void main() {
       // The card hairline.
       expect(
         p.border.toARGB32(),
-        b == Brightness.dark ? 0x24FFFFFF : 0x1F1A1226,
+        b == Brightness.dark ? 0x24FFFFFF : 0x26493396,
       );
-      expect(p.halo.a, 0);
+      // The violet glow in the corner of the game canvas.
+      expect(p.halo.toARGB32(), b == Brightness.dark ? 0x4D7A5CFF : 0x40B9A6FF);
     }
   });
 

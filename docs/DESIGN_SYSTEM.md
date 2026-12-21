@@ -31,7 +31,8 @@ app's existing theme code. All tokens live in `lib/core/theme/`; screens never h
   stronger 14 % line so they still separate on OLED in daylight. Only two glows remain: the primary button's
   accent glow (28 %, blur 24) and the quiz result card. Press: scale 0.98.
 - **Button labels are 14 px**, not the spec's 15: two buttons side by side must fit a small phone with large text.
-- **Games never take a mood**: they use the neutral look (`GameTheme`); `game_theme_test.dart` pins its colours.
+- **Games never take a mood**: they have their own fixed look (`GameTheme` → `MoodPalette.game`): violet canvas, amber
+  fills, mint accent text/icons, 28 px corners on every game card; `game_theme_test.dart` pins its colours.
 - Contrast is checked by rendering every screen in light/dark under every mood (`app_contrast_test.dart`,
   `game_contrast_test.dart`, `chat_theme_test.dart`).
 
@@ -55,5 +56,8 @@ app's existing theme code. All tokens live in `lib/core/theme/`; screens never h
 6. **Quiz result ring** — done: 160 px, 8 px stroke, filling over 1.4 s (one step under reduced motion) with a sweep
    from the result's colour toward the heart; answer rows say "Matched" / "Different" beside the icon (under the
    question at big text sizes) and appear 90 ms apart.
-7. Fixed game theme. 8. Light-theme and accessibility pass (2× text, reduced motion incl.
+7. **Fixed game theme** — done: violet canvas (dark `#150A30`→`#1B0A4B`, light lavender `#F4F0FF`), amber fills
+   (`#FFC46B` dark / `#F2A93B` light, plum text), mint accents (`#7FD6C2` / `#1F7A68`), violet corner glow, 64 px
+   option tiles.
+8. Light-theme and accessibility pass (2× text, reduced motion incl.
    love-tap haptics/sound, Bengali font fallback — new font files need approval).

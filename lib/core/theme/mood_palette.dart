@@ -264,9 +264,35 @@ class MoodPalette extends ThemeExtension<MoodPalette> {
     );
   }
 
-  /// No mood: plum-ink (dark) or warm paper (light) with the heart accent, and a hairline around cards. Games
-  /// always use this one (see GameTheme), so changing it changes how every game looks;
-  /// `test/play/game_theme_test.dart` pins its values.
+  static final _games = <Brightness, MoodPalette>{};
+
+  /// The games' own fixed look, whatever anyone's mood: a violet canvas with two accents, amber for fills
+  /// (buttons, the picked option) and mint for accent text and icons. `test/play/game_theme_test.dart` pins it.
+  static MoodPalette game(Brightness b) => _games.putIfAbsent(b, () {
+    final dark = b == Brightness.dark;
+    const amber = Color(0xFFFFC46B), amberLight = Color(0xFFFFD89A);
+    final base = dark ? const Color(0xFF150A30) : const Color(0xFFF4F0FF);
+    final raised = dark ? const Color(0xFF2C1A5C) : Colors.white;
+    return _resolve(
+      b,
+      accent: dark ? amber : const Color(0xFFF2A93B),
+      accentLight: dark ? amberLight : amber,
+      darkOnAccent: AppColors.onHeart,
+      ink: dark ? const Color(0xFF7FD6C2) : const Color(0xFF1F7A68),
+      wash: amber,
+      base: base,
+      surface: dark ? const Color(0xFF221248) : Colors.white,
+      raised: raised,
+      border: dark ? AppColors.darkLineStrong : const Color(0x26493396),
+      halo: dark ? const Color(0x4D7A5CFF) : const Color(0x40B9A6FF),
+      backdrop: dark
+          ? const [Color(0xFF2A1763), Color(0xFF150A30), AppColors.brandNight]
+          : const [Color(0xFFEDE6FF), Color(0xFFF4F0FF), Color(0xFFF8F5FF)],
+      card: [Color.lerp(raised, amber, dark ? 0.22 : 0.30)!, raised],
+    );
+  });
+
+  /// No mood: plum-ink (dark) or warm paper (light) with the heart accent, and a hairline around cards.
   static MoodPalette _neutral(Brightness b) {
     const start = AppColors.lightBackground, end = AppColors.lightSurfaceRaised;
     final dark = b == Brightness.dark;
