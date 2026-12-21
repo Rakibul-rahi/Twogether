@@ -71,6 +71,7 @@ _Progress 2026-12-14:_ all six layers built on branch `feature/chat` (rules + te
 ## Milestone 5 — Together
 - Couple-local day boundary for the daily question, question history, Firestore-hosted question bank.
 - Visit planner.
+- Published game prompts: branch `feature/prompt-packs` (stacked on `feature/draw-levels`): Play prompts and Draw & Guess words can be added or retired from Firestore `gamePacks` without an app update; publish with `firebase/prompt-packs` (see its README). Bundled packs grew to 50 prompts each.
 - Couple quizzes: built on branch `feature/couple-quizzes` (data, rules, screens, push, mood nudge); rules not deployed, no device run yet.
 
 ## Milestone 6 — Account, privacy, settings

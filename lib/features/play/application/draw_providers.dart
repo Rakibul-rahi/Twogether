@@ -28,7 +28,7 @@ final drawWordPickerProvider =
     Provider<DrawChoices Function(DrawLevel level, Set<String> avoid)>((ref) {
       final rng = Random();
       return (level, avoid) => pickDrawChoices(
-        pool: drawWordsFor(level),
+        pool: ref.read(drawWordsProvider(level)),
         bonusPool: level == DrawLevel.classic ? const [] : drawBonusWords,
         avoid: avoid,
         rng: rng,

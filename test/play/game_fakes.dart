@@ -8,6 +8,12 @@ import '../quiz/quiz_fakes.dart' show Live;
 class FakeGames implements GameRepository {
   final sessions = Live<List<GameSession>>();
 
+  /// The published prompt packs (document id → data); none until a test publishes some.
+  final packs = Live<Map<String, Map<String, Object?>>>()..add(const {});
+
+  @override
+  Stream<Map<String, Map<String, Object?>>> watchPacks() => packs.stream;
+
   /// Whether the server is out of reach.
   final fromCache = Live<bool>()..add(false);
   final _picks = <String, Live<GamePick?>>{};

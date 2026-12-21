@@ -8,6 +8,7 @@ import 'package:couple/core/utils/clock.dart';
 import 'package:couple/features/couple/application/couple_providers.dart';
 import 'package:couple/features/mood/domain/mood.dart';
 import 'package:couple/features/play/application/game_providers.dart';
+import 'package:couple/features/play/domain/game_packs.dart';
 import 'package:couple/features/play/domain/game_session.dart';
 import 'package:couple/features/play/presentation/game_screen.dart';
 import 'package:couple/features/play/presentation/play_hub_screen.dart';
@@ -325,6 +326,53 @@ void main() {
       await settle(tester);
       expect(find.text('Update to open this game'), findsOneWidget);
     });
+
+    testWidgets(
+      'a game with a newly published prompt waits for the packs, then plays it',
+      (tester) async {
+        final packs = StreamController<GamePacks>();
+        addTearDown(packs.close);
+        await pump(
+          tester,
+          '${Routes.play}/g1',
+          overrides: [
+            gamePacksStreamProvider.overrideWith((ref) => packs.stream),
+          ],
+        );
+        repo.sessions.add([
+          _g('g1', prompts: ['wr001', 'w01', 'w02']),
+        ]);
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.text('Update to open this game'), findsNothing);
+        packs.add(
+          parseGamePacks({
+            'wyr': {
+              'prompts': {
+                'wr001': {'a': 'Stargaze', 'b': 'Cloud-watch'},
+              },
+            },
+          }),
+        );
+        await settle(tester);
+        expect(find.text('Stargaze'), findsOneWidget);
+        expect(find.text('Cloud-watch'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'a prompt that is still unknown once the packs load asks for an update',
+      (tester) async {
+        await pump(tester, '${Routes.play}/g1');
+        repo.sessions.add([
+          _g('g1', prompts: ['wr404', 'w01', 'w02']),
+        ]);
+        await settle(tester);
+        expect(find.text('Update to open this game'), findsOneWidget);
+      },
+    );
 
     testWidgets('a game that was withdrawn', (tester) async {
       await pump(tester, '${Routes.play}/zzz');
@@ -773,28 +821,50 @@ void main() {
   });
 
   group('the games on the hub', () {
-    testWidgets('each card says what the game is, how long, and how it is played', (tester) async {
-      await pump(tester, Routes.play);
-      repo.sessions.add(const []);
-      await settle(tester);
-      expect(find.text('Pick one of two, then see if you chose the same.'), findsOneWidget);
-      expect(find.text('~3 min'), findsNWidgets(2));
-      expect(find.text('~8 min'), findsOneWidget);
-      expect(find.text('Play together live'), findsOneWidget); // only Draw & Guess
-      expect(find.text('Play anytime'), findsNWidgets(4));
-      expect(find.text('Great on a call'), findsNWidgets(4));
-    });
+    testWidgets(
+      'each card says what the game is, how long, and how it is played',
+      (tester) async {
+        await pump(tester, Routes.play);
+        repo.sessions.add(const []);
+        await settle(tester);
+        expect(
+          find.text('Pick one of two, then see if you chose the same.'),
+          findsOneWidget,
+        );
+        expect(find.text('~3 min'), findsNWidgets(2));
+        expect(find.text('~8 min'), findsOneWidget);
+        expect(
+          find.text('Play together live'),
+          findsOneWidget,
+        ); // only Draw & Guess
+        expect(find.text('Play anytime'), findsNWidgets(4));
+        expect(find.text('Great on a call'), findsNWidgets(4));
+      },
+    );
 
-    testWidgets('filters: a category, "on a call", and back to all', (tester) async {
+    testWidgets('filters: a category, "on a call", and back to all', (
+      tester,
+    ) async {
       await pump(tester, Routes.play);
       repo.sessions.add(const []);
       await settle(tester);
-      for (final c in ['All', 'Get to know me', 'Quick & funny', 'Creative', 'On a call']) {
+      for (final c in [
+        'All',
+        'Get to know me',
+        'Quick & funny',
+        'Creative',
+        'On a call',
+      ]) {
         expect(find.widgetWithText(ChoiceChip, c), findsOneWidget, reason: c);
       }
-      expect(find.widgetWithText(ChoiceChip, 'Brain games'), findsNothing); // no game yet
+      expect(
+        find.widgetWithText(ChoiceChip, 'Brain games'),
+        findsNothing,
+      ); // no game yet
 
-      await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Creative')); // the row scrolls sideways
+      await tester.ensureVisible(
+        find.widgetWithText(ChoiceChip, 'Creative'),
+      ); // the row scrolls sideways
       await tester.pump();
       await tester.tap(find.widgetWithText(ChoiceChip, 'Creative'));
       await settle(tester);
@@ -816,19 +886,32 @@ void main() {
       expect(find.text('Finish My Sentence'), findsOneWidget);
     });
 
-    testWidgets('"Play again" appears once a game is finished, and starts the same game again', (tester) async {
-      await pump(tester, Routes.play);
-      repo.sessions.add([_g('done', kind: GameKind.trivia, prompts: ['t01', 't02'], rounds: 2, progress: {'me': 2, 'you': 2})]);
-      await settle(tester);
-      expect(find.text('Play again'), findsOneWidget);
-      await tester.tap(find.widgetWithText(ActionChip, 'Couple Trivia'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(repo.events, ['create trivia 10']);
-      expect(analytics, ['game_started']);
-    });
+    testWidgets(
+      '"Play again" appears once a game is finished, and starts the same game again',
+      (tester) async {
+        await pump(tester, Routes.play);
+        repo.sessions.add([
+          _g(
+            'done',
+            kind: GameKind.trivia,
+            prompts: ['t01', 't02'],
+            rounds: 2,
+            progress: {'me': 2, 'you': 2},
+          ),
+        ]);
+        await settle(tester);
+        expect(find.text('Play again'), findsOneWidget);
+        await tester.tap(find.widgetWithText(ActionChip, 'Couple Trivia'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(repo.events, ['create trivia 10']);
+        expect(analytics, ['game_started']);
+      },
+    );
 
-    testWidgets('no "Play again" row before anything is finished', (tester) async {
+    testWidgets('no "Play again" row before anything is finished', (
+      tester,
+    ) async {
       await pump(tester, Routes.play);
       repo.sessions.add([_g('a')]);
       await settle(tester);

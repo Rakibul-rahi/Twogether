@@ -42,7 +42,7 @@ cd ../.. && firebase emulators:exec --only firestore --project rules-test "npm -
 Runs on every PR and on pushes to `main`; three parallel jobs, no secrets or real Firebase project needed:
 1. **flutter**: `flutter pub get` → `build_runner build` and fail if any committed generated file changes → `flutter analyze` → `flutter test` (Flutter 3.50.2).
 2. **worker**: `npm ci` → `tsc --noEmit` (src and tests) → `npm test` (Node 22).
-3. **rules**: `npm ci` in `firebase/rules-tests` → Firestore emulator (`firebase-tools@15.38.1`, Java 21, emulator jar cached) → rules tests.
+3. **rules**: `npm ci` in `firebase/rules-tests` → the published prompt packs are valid (`firebase/prompt-packs`: `publish.mjs --check` and `validate.test.mjs`, no install needed) → Firestore emulator (`firebase-tools@15.38.1`, Java 21, emulator jar cached) → rules tests.
 
 Not in CI yet: `dart format` (the repo isn't format-clean; do a dedicated formatting commit first), coverage, integration tests. Status: each command was run locally; the workflow itself has not run on GitHub yet (it needs a push), and action versions (`@v4`/`@v2`) were not checked against the current releases. To make it a merge gate, enable branch protection on `main` with the three jobs as required checks.
 

@@ -79,6 +79,10 @@ jobs:
           key: firebase-emulators-${{ runner.os }}-v1
       - run: npm ci
         working-directory: firebase/rules-tests
+      # The published game prompt packs (no install needed: the checks have no dependencies).
+      - name: Prompt packs are valid
+        run: node publish.mjs --check && node --test validate.test.mjs
+        working-directory: firebase/prompt-packs
       # Runs against firebase/firestore.rules via the root firebase.json. No credentials or real project needed.
       - name: Rules tests
         run: >

@@ -190,6 +190,10 @@ class _GameState extends ConsumerState<_Game> {
           );
         }
         final prompts = ref.watch(gameContentProvider(s));
+        if (prompts == null && !ref.watch(gamePacksSettledProvider)) {
+          // a prompt published since the app started: wait for the packs before giving up on it
+          return titled(const Center(child: CircularProgressIndicator()));
+        }
         if (prompts == null) {
           return titled(
             GameNotice(

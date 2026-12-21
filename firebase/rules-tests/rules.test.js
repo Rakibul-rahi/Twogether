@@ -632,6 +632,17 @@ describe('quizzes', () => {
     await assertFails(updateDoc(doc(db('alice'), 'quizzes/deep_talk_v1'), { title: 'hacked' }));
     await assertFails(deleteDoc(doc(db('alice'), 'quizzes/deep_talk_v1')));
   });
+
+  it('published game packs: any signed-in user reads, nobody writes', async () => {
+    await seed((a) => setDoc(doc(a, 'gamePacks/wyr'), { prompts: { wr001: { a: 'Tea', b: 'Coffee' } } }));
+    await assertSucceeds(getDoc(doc(db('carol'), 'gamePacks/wyr')));
+    await assertSucceeds(getDocs(collection(db('alice'), 'gamePacks')));
+    await assertFails(getDoc(doc(anon(), 'gamePacks/wyr')));
+    await assertFails(getDocs(collection(anon(), 'gamePacks')));
+    await assertFails(setDoc(doc(db('alice'), 'gamePacks/likely'), { prompts: {} }));
+    await assertFails(updateDoc(doc(db('alice'), 'gamePacks/wyr'), { retired: ['w01'] }));
+    await assertFails(deleteDoc(doc(db('alice'), 'gamePacks/wyr')));
+  });
 });
 
 describe('game sessions (Together Mode)', () => {
