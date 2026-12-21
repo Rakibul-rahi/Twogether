@@ -102,7 +102,7 @@ Create: no prompts, even `roundCount` up to 12. Session updates added for live g
 `guesses/{id}`: members read; only the person who isn't drawing creates, as themself, 1..40 characters, while the round runs; never changed.
 17 rules tests. Mutation-checked: opening the secret read, letting the guesser draw, dropping the turn order, letting anyone time a round out early, letting the drawer guess, and finishing before the last round each fail a test. Cheating note: the drawer's phone judges guesses, so a drawer who edits their app can mark a round solved; the guesser cannot read the word during the round.
 
-## Published game prompts (`feature/prompt-packs`; rule deployed to dev 2026-12-21, not prod)
+## Published game prompts (`feature/prompt-packs`; rule deployed to dev 2026-12-21 and verified on a device with a published pack; not prod)
 `gamePacks/{packId}`: any signed-in user reads, nobody writes (published with admin credentials by `firebase/prompt-packs/publish.mjs`, which needs a service-account key kept outside the repo). Content only, no user data. 1 rules test, mutation-checked (allowing writes fails it). Before this rule is deployed the read is refused and the app just uses the bundled prompts.
 
 ## Couple quizzes (not deployed)
