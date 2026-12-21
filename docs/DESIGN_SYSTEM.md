@@ -59,5 +59,9 @@ app's existing theme code. All tokens live in `lib/core/theme/`; screens never h
 7. **Fixed game theme** — done: violet canvas (dark `#150A30`→`#1B0A4B`, light lavender `#F4F0FF`), amber fills
    (`#FFC46B` dark / `#F2A93B` light, plum text), mint accents (`#7FD6C2` / `#1F7A68`), violet corner glow, 64 px
    option tiles.
-8. Light-theme and accessibility pass (2× text, reduced motion incl.
-   love-tap haptics/sound, Bengali font fallback — new font files need approval).
+8. **Light theme and accessibility** — done: every animation now respects reduced motion (the last one was the card
+   fade-in); text up to 2× was already handled (`GentleTextScale`, layout tests at 2× on phone and tablet); new
+   Settings switch "Vibrate and play a sound for love" (on by default, `loveAlertEnabledProvider`); light mode
+   checked on Home, Chat, Moments, Albums, Settings, Sign in, quiz result and games.
+   _Open:_ a bundled Bengali font (Noto Serif/Sans Bengali) so Bangla text matches the serif/sans pairing; today
+   Bangla falls back to the phone's system font. Needs the product owner's approval (new font files).

@@ -143,12 +143,13 @@ class AppShell extends ConsumerWidget {
       );
     });
 
-    // Love from the partner while the app is open: heartbeat + sound, and a banner for 5 seconds.
+    // Love from the partner while the app is open: heartbeat + sound (unless turned off in Settings), and a
+    // banner for 5 seconds.
     ref.listen(incomingTapProvider, (_, next) {
       if (!next.hasValue) return;
       final name =
           ref.read(partnerProfileProvider).value?.firstName ?? 'Your partner';
-      playLoveAlert();
+      if (ref.read(loveAlertEnabledProvider).value ?? true) playLoveAlert();
       showLoveBanner(context, ref.read(loveMessagesProvider).next(name));
     });
 

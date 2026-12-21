@@ -88,7 +88,8 @@ class PremiumCard extends StatelessWidget {
     );
 
     final d = delay;
-    if (d != null) {
+    // Reduced motion: the card is simply there.
+    if (d != null && !MediaQuery.disableAnimationsOf(context)) {
       card = card
           .animate(delay: d)
           .fadeIn(duration: AppMotion.calm, curve: AppMotion.curve)
