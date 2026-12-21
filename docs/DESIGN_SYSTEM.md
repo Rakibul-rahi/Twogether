@@ -63,5 +63,5 @@ app's existing theme code. All tokens live in `lib/core/theme/`; screens never h
    fade-in); text up to 2× was already handled (`GentleTextScale`, layout tests at 2× on phone and tablet); new
    Settings switch "Vibrate and play a sound for love" (on by default, `loveAlertEnabledProvider`); light mode
    checked on Home, Chat, Moments, Albums, Settings, Sign in, quiz result and games.
-   _Open:_ a bundled Bengali font (Noto Serif/Sans Bengali) so Bangla text matches the serif/sans pairing; today
-   Bangla falls back to the phone's system font. Needs the product owner's approval (new font files).
+   Bangla: Noto Serif Bengali and Noto Sans Bengali are bundled (approved by the product owner, ~1.45 MB, SIL OFL)
+   as the fallbacks of Fraunces and Inter, so Bengali text keeps the serif/sans pairing; `bengali_font_test.dart`.

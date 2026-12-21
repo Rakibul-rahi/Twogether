@@ -157,6 +157,7 @@ abstract final class AppTheme {
       canvasColor: background,
       textTheme: textTheme,
       fontFamily: AppTypography.body,
+      fontFamilyFallback: AppTypography.bodyFallback,
       splashFactory: InkSparkle.splashFactory,
       extensions: [mood, palette],
       // The floating tab bar (the app shell gives it its inset, corners and hairline): solid, no blur.

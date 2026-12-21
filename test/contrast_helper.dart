@@ -13,6 +13,8 @@ Future<void> loadFonts({required bool icons}) async {
   for (final (family, asset) in [
     ('Fraunces', 'assets/fonts/Fraunces.ttf'),
     ('Inter', 'assets/fonts/Inter.ttf'),
+    ('Noto Serif Bengali', 'assets/fonts/NotoSerifBengali.ttf'),
+    ('Noto Sans Bengali', 'assets/fonts/NotoSansBengali.ttf'),
   ]) {
     await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
   }

@@ -7,6 +7,11 @@ abstract final class AppTypography {
   static const display = 'Fraunces';
   static const body = 'Inter';
 
+  /// Bangla has no glyphs in Fraunces or Inter: these bundled Noto faces take over for it, serif for serif and
+  /// sans for sans (instead of whatever system font the phone has).
+  static const displayFallback = ['Noto Serif Bengali'];
+  static const bodyFallback = ['Noto Sans Bengali'];
+
   static TextStyle _serif(
     double size,
     double weight, {
@@ -14,6 +19,7 @@ abstract final class AppTypography {
     double letterSpacing = -0.4,
   }) => TextStyle(
     fontFamily: display,
+    fontFamilyFallback: displayFallback,
     fontSize: size,
     fontWeight: _nearest(weight),
     height: height,
@@ -33,6 +39,7 @@ abstract final class AppTypography {
     double letterSpacing = 0,
   }) => TextStyle(
     fontFamily: body,
+    fontFamilyFallback: bodyFallback,
     fontSize: size,
     fontWeight: _nearest(weight),
     height: height,
