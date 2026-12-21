@@ -6,7 +6,7 @@
 | Cloudflare Worker | `couple-worker` (not deployed) | `couple-worker-dev`, **deployed 2026-12-11**: `https://couple-worker-dev.rakibulislam-rahi-rir.workers.dev`, cron every 15 min |
 | Cloudinary | production cloud, untagged | the **same cloud** (PO decision 2026-12-11); the dev Worker signs every upload with the tag `couple-dev` (`MEDIA_TAG`), so dev test media is identifiable and can be deleted by tag |
 | App build (Android) | `flutter run` / `flutter build apk` (default flavor `prod`) | `--flavor dev` (shows a DEV banner; app name "Couple Dev"; installs next to prod) |
-| Android package / iOS bundle | `com.couple.couple` now; final id `com.twogether.app` (D3, PO 2026-12-14), switching once the prod Firebase apps are registered | **`com.twogether.app.dev`** (Android flavor done; iOS scheme still to do on a Mac) |
+| Android package / iOS bundle | **`com.twogether.app`** (switched 2026-12-21; iOS bundle id set, scheme/plist wiring still to do on a Mac) | **`com.twogether.app.dev`** (Android flavor done; iOS scheme still to do on a Mac) |
 
 **Rules of the road**
 - Everything is tried on dev first. Nothing goes to prod without the product owner's explicit OK.
@@ -49,7 +49,7 @@ From branch `feature/calls`: `firestore.rules` with the `calls` collection and t
 
 ## App id change (D3), 2026-12-14
 - Dev: new apps registered in `couple-dev-j9ul6` with PO approval: Android `com.twogether.app.dev` (`1:203397299488:android:340b0afbadef56b5346b45`) and iOS `com.twogether.app.dev` (`1:203397299488:ios:2fffe6f9c46c91fe346b45`). `android/app/src/dev/google-services.json`, `ios/config/dev/GoogleService-Info.plist` and `lib/firebase_options_dev.dart` use them. The dev APK is `com.twogether.app.dev` ("Twogether Dev") and installs next to the old "Couple Dev".
-- Prod: **not done, needs PO approval**: register `com.twogether.app` (Android + iOS) in `couple-a988a`, replace `android/app/src/prod/google-services.json`, update `lib/firebase_options.dart` and the iOS bundle id, then set the prod `applicationId`. The Kotlin `namespace` stays `com.couple.couple` (the widget class path depends on it); the iOS App Group `group.com.couple.couple` is renamed when the iOS widget is built.
+- Prod (done 2026-12-21, PO approval): Android `com.twogether.app` (`1:204269028180:android:9fa4e28baa715912557ec1`) and iOS `com.twogether.app` (`1:204269028180:ios:9dc78fc18fbe841c557ec1`) registered in `couple-a988a`. `android/app/src/prod/google-services.json` holds both the old and new clients, `ios/config/prod/GoogleService-Info.plist` added (not used by any build yet), `lib/firebase_options.dart` and the iOS `PRODUCT_BUNDLE_IDENTIFIER` use the new app, prod `applicationId` is `com.twogether.app`. The old `com.couple.couple` apps (`…a3ada0b0…` / `…7b8aad78…`) are still registered and can be removed once nothing uses them. The Kotlin `namespace` stays `com.couple.couple` (the widget class path depends on it); the iOS App Group `group.com.couple.couple` is renamed when the iOS widget is built.
 
 ## Status of the dev project (2026-12-11)
 Done by Claude, all on `couple-dev-j9ul6` only (production untouched):
@@ -69,7 +69,7 @@ Done by Claude, all on `couple-dev-j9ul6` only (production untouched):
 ## Android flavors (done 2026-12-11)
 `dev` and `prod` product flavors in `android/app/build.gradle.kts`:
 - `dev`: application id `com.twogether.app.dev` (changed 2026-12-14 from `com.couple.couple.dev`; the old Firebase apps `…e3c39d59…` / `…0bfccf31…` are still registered and the dev `google-services.json` holds both clients), version suffix `-dev`, app name "Twogether Dev", DEV banner; native Firebase config `android/app/src/dev/google-services.json` (project `couple-dev-j9ul6`).
-- `prod`: `com.couple.couple`, "Couple"; `android/app/src/prod/google-services.json` (`couple-a988a`).
+- `prod`: `com.twogether.app` (from 2026-12-21), "Twogether"; `android/app/src/prod/google-services.json` (`couple-a988a`).
 - There is **no** `android/app/google-services.json`: a flavor without its own file fails the build (verified: "File google-services.json is missing"). `flutterfire configure` would recreate the root file (the prod config): do not run it without `--android-out`.
 - `pubspec.yaml` has `default-flavor: prod`, so plain `flutter run` / `flutter build apk` are production. Dev:
   ```powershell

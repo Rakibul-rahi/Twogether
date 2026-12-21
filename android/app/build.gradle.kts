@@ -20,7 +20,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.couple.couple"
+        applicationId = "com.twogether.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -45,7 +45,7 @@ android {
         }
         create("dev") {
             dimension = "env"
-            // Dev switched to the final id first; prod follows once its Firebase app is registered (PO approval).
+            // namespace stays com.couple.couple (Kotlin package and widget class path); only the installed id changes.
             applicationId = "com.twogether.app.dev"
             versionNameSuffix = "-dev"
             manifestPlaceholders["appName"] = "Twogether Dev"
