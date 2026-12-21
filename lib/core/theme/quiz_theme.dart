@@ -78,8 +78,8 @@ class QuizTheme {
   static const optionBorderWidth = 1.5;
   static const optionSelectedBorderWidth = 2.0;
   static const progressHeight = 6.0;
-  static const ringSize = 176.0;
-  static const ringStroke = 12.0;
+  static const ringSize = 160.0;
+  static const ringStroke = 8.0;
 
   // ── Motion ───────────────────────────────────────────────────────────────
   /// A picked option swells slightly; a pressed one dips.

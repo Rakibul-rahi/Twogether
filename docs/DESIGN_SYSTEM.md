@@ -52,5 +52,8 @@ app's existing theme code. All tokens live in `lib/core/theme/`; screens never h
    side rail from 600 dp is unchanged. Both top banners share `BannerSurface`: frosted raised surface (24 px blur),
    radius 18, hairline, the icon in an accent disc; the love note is in the serif and its heart holds still under
    reduced motion.
-6. Quiz result ring. 7. Fixed game theme. 8. Light-theme and accessibility pass (2× text, reduced motion incl.
+6. **Quiz result ring** — done: 160 px, 8 px stroke, filling over 1.4 s (one step under reduced motion) with a sweep
+   from the result's colour toward the heart; answer rows say "Matched" / "Different" beside the icon (under the
+   question at big text sizes) and appear 90 ms apart.
+7. Fixed game theme. 8. Light-theme and accessibility pass (2× text, reduced motion incl.
    love-tap haptics/sound, Bengali font fallback — new font files need approval).
