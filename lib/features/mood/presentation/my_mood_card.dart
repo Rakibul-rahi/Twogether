@@ -35,6 +35,7 @@ class MyMoodCard extends ConsumerWidget {
       child: PremiumCard(
         onTap: () => showMoodPicker(context, ref),
         tint: mood == null ? null : m.wash(b),
+        cornerWash: true,
         padding: const EdgeInsets.all(AppSpacing.md),
         semanticLabel: '$title. $text',
         child: Row(

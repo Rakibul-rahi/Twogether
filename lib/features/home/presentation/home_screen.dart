@@ -171,6 +171,7 @@ class _PartnerHero extends ConsumerWidget {
     return PremiumCard(
       hero: true,
       tint: mood == null ? null : m.wash(theme.brightness),
+      cornerWash: true,
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -670,6 +671,7 @@ class _InviteLetterCard extends ConsumerWidget {
     return PremiumCard(
       hero: true,
       tint: MoodTheme.of(context).wash(theme.brightness),
+      cornerWash: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -39,7 +39,10 @@ app's existing theme code. All tokens live in `lib/core/theme/`; screens never h
 1. **Theme foundation** (colours, type, radius, motion, component themes) — done on `feature/afterglow-theme`.
 2. **Primitives** — done: flat cards with hairlines, `GradientButton` radius 16 (tonal: hairline, no shadow),
    press scale 0.98, the Home daily question and sealed-message notice in the serif headline.
-3. Mood system: keep the full tint; refine halos/rings on avatars and the Home hero on top of it.
+3. **Mood system** — done: the full tint stays; cards that carry a person's mood (Home hero, my mood card, the
+   sealed-message card) get a wash from the top-right corner (`PremiumCard(cornerWash: true)`) instead of an even
+   tint; an avatar glows only when its person has shared a mood; the breathing avatar holds still under reduced
+   motion. Ring + icon badge in the person's own mood colour are unchanged.
 4. Chat & Moments: bubbles (my bubble keeps the mood fill, contrast-checked by `chat_theme_test.dart`), composer,
    feed cards.
 5. Navigation + banners (solid nav bar with a hairline; blur only on banners and sheets).
