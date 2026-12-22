@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/utils/clock.dart';
 import '../../profile/application/profile_providers.dart';
 import '../../timeline/application/timeline_providers.dart';
 import '../domain/date_theme.dart';
@@ -120,7 +121,7 @@ final dateChildOverProvider = Provider.autoDispose.family<bool?, String>((
   final phase = phaseFor(
     s,
     ref.watch(currentUidProvider) ?? '',
-    DateTime.now(),
+    ref.watch(clockProvider).value ?? DateTime.now(),
   );
   return phase == GamePhase.finished ||
       phase == GamePhase.ended ||
