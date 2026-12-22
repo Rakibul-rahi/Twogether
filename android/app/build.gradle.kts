@@ -23,12 +23,15 @@ if (!keystorePropertiesFile.exists() && gradle.startParameter.taskNames.any { it
 
 android {
     namespace = "com.couple.couple"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications (daily reminders) needs at least 37.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // Required by flutter_local_notifications (java.time on older Android).
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -100,4 +103,5 @@ dependencies {
     // (android/gradle.properties there), so it resolves to the library the plugin already uses.
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-messaging")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

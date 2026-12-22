@@ -63,6 +63,15 @@ _Progress 2026-12-14:_ all six layers built on branch `feature/chat` (rules + te
 ## Milestone 3 — Moments polish
 - Video playback (`video_player` — new dependency, will ask), full-screen viewer, delete own moment, remove reaction, pagination.
 - Authenticated media delivery (D6). Phase 1 built 2026-12-21 on `feature/private-media` (not deployed; rollout in worker/README "Private media"). Phase 2: stream media through the Worker so a leaked link is useless.
+- Daily moment reminders (PO approved 2026-12-22, branch `feature/moment-reminders`): two local notifications a
+  day, 12:30 and 19:30 in the phone's own time ("A moment from your day? 📸" / "How was your day?"), naming the
+  partner; tap opens Moments. Scheduled on the phone with `flutter_local_notifications` + `timezone` (PO approved
+  the packages): no Firestore reads, no Worker. Planned a week ahead as single notifications at exact instants and
+  re-planned on every app open, so daylight saving needs no zone database; someone who doesn't open the app for a
+  week stops getting them. Today's are skipped once a moment was shared **from this phone** (local flag). Settings
+  switch "Daily moment reminders" (on by default). Signed out or unpaired: cancelled. Inexact alarms only (no
+  exact-alarm permission); Android needs compileSdk 37 and core library desugaring. Not done: skipping the evening
+  one after a recent chat. Not verified on a device or on iOS.
 
 ## Milestone 4 — Memories
 - Timeline by month, "on this day", milestones (anniversary, visits), Open When letters moved here.
