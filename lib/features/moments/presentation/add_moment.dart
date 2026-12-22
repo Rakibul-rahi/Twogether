@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/analytics/analytics.dart';
+import '../../../core/notifications/moment_reminders.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/text_prompt.dart';
@@ -18,23 +19,28 @@ import '../../../core/widgets/adaptive.dart';
 Future<void> addMoment(BuildContext context, WidgetRef ref) async {
   final choice = await showModalBottomSheet<(ImageSource, MomentType)>(
     context: context,
-    builder: (context) => SheetList(children: [
+    builder: (context) => SheetList(
+      children: [
         ListTile(
           leading: const Icon(Icons.photo_camera),
           title: const Text('Take a photo'),
-          onTap: () => Navigator.pop(context, (ImageSource.camera, MomentType.photo)),
+          onTap: () =>
+              Navigator.pop(context, (ImageSource.camera, MomentType.photo)),
         ),
         ListTile(
           leading: const Icon(Icons.videocam),
           title: const Text('Record a short video'),
-          onTap: () => Navigator.pop(context, (ImageSource.camera, MomentType.video)),
+          onTap: () =>
+              Navigator.pop(context, (ImageSource.camera, MomentType.video)),
         ),
         ListTile(
           leading: const Icon(Icons.photo_library),
           title: const Text('Choose from gallery'),
-          onTap: () => Navigator.pop(context, (ImageSource.gallery, MomentType.photo)),
+          onTap: () =>
+              Navigator.pop(context, (ImageSource.gallery, MomentType.photo)),
         ),
-      ]),
+      ],
+    ),
   );
   if (choice == null) return;
 
@@ -42,7 +48,10 @@ Future<void> addMoment(BuildContext context, WidgetRef ref) async {
   final (source, type) = choice;
   final XFile? picked = type == MomentType.photo
       ? await picker.pickImage(source: source, maxWidth: 1600, imageQuality: 80)
-      : await picker.pickVideo(source: source, maxDuration: const Duration(seconds: 15));
+      : await picker.pickVideo(
+          source: source,
+          maxDuration: const Duration(seconds: 15),
+        );
   if (picked == null || !context.mounted) return;
 
   final caption = await _askCaption(context);
@@ -54,20 +63,33 @@ Future<void> addMoment(BuildContext context, WidgetRef ref) async {
 
   showSnack(context, 'Sharing your moment…');
   try {
-    await ref.read(momentsRepositoryProvider).create(
+    await ref
+        .read(momentsRepositoryProvider)
+        .create(
           coupleId: coupleId,
           authorId: uid,
           file: File(picked.path),
           type: type,
           caption: caption,
         );
-    ref.read(analyticsProvider).momentShared(type: type.name, hasCaption: caption.trim().isNotEmpty);
+    noteMomentShared(ref);
+    ref
+        .read(analyticsProvider)
+        .momentShared(type: type.name, hasCaption: caption.trim().isNotEmpty);
     if (context.mounted) showSnack(context, 'Moment shared 💛');
   } catch (e, st) {
     logHandledError(e, st);
-    if (context.mounted) showSnack(context, friendlyError(e, action: 'share your moment'));
+    if (context.mounted) {
+      showSnack(context, friendlyError(e, action: 'share your moment'));
+    }
   }
 }
 
-Future<String?> _askCaption(BuildContext context) =>
-    promptText(context, title: 'Add a caption', confirm: 'Share', hint: 'What\'s happening?', maxLength: 200, allowEmpty: true);
+Future<String?> _askCaption(BuildContext context) => promptText(
+  context,
+  title: 'Add a caption',
+  confirm: 'Share',
+  hint: 'What\'s happening?',
+  maxLength: 200,
+  allowEmpty: true,
+);

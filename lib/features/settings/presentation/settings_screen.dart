@@ -7,6 +7,7 @@ import '../../../app/router.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/config/app_env.dart';
 import '../../../core/notifications/love_alert.dart';
+import '../../../core/notifications/moment_reminders.dart';
 import '../../calls/application/call_debug.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/widgets/access_gate.dart';
@@ -144,6 +145,17 @@ class SettingsScreen extends ConsumerWidget {
               value: lock,
               onChanged: (v) =>
                   ref.read(appLockEnabledProvider.notifier).setEnabled(v),
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.notifications_active_outlined),
+              title: const Text('Daily moment reminders'),
+              subtitle: const Text(
+                'A nudge at 12:30 and 19:30 to share a moment, skipped once you have',
+              ),
+              value: ref.watch(momentRemindersEnabledProvider).value ?? true,
+              onChanged: (v) => ref
+                  .read(momentRemindersEnabledProvider.notifier)
+                  .setEnabled(v),
             ),
             SwitchListTile(
               secondary: const Icon(Icons.vibration_rounded),
