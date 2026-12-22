@@ -26,16 +26,36 @@ class AnswerPairRow extends StatelessWidget {
     final theme = Theme.of(context);
     final q = QuizTheme.of(context);
     final matched = pair.matched;
+    final stacked = isBigText(context);
+    final question = Text(
+      pair.question.text,
+      style: theme.textTheme.titleSmall,
+    );
+    // A word as well as the icon and colour: colour is never the only signal.
+    final markColor = matched == true ? q.matchColor : q.differColor;
     final mark = matched == null
         ? null
         : Semantics(
             label: matched
                 ? 'You picked the same'
                 : 'You picked different answers',
-            child: Icon(
-              matched ? QuizTheme.matchIcon : QuizTheme.differIcon,
-              size: 20,
-              color: matched ? q.matchColor : q.differColor,
+            excludeSemantics: true,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  matched ? QuizTheme.matchIcon : QuizTheme.differIcon,
+                  size: 18,
+                  color: markColor,
+                ),
+                const SizedBox(width: AppSpacing.xxs),
+                Text(
+                  matched ? 'Matched' : 'Different',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: markColor,
+                  ),
+                ),
+              ],
             ),
           );
     final row = DecoratedBox(
@@ -48,21 +68,24 @@ class AnswerPairRow extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Text(
-                    pair.question.text,
-                    style: theme.textTheme.titleSmall,
-                  ),
-                ),
-                if (mark != null) ...[
-                  const SizedBox(width: AppSpacing.xs),
-                  mark,
-                ],
+            // Big text: the mark goes under the question, which needs the whole line.
+            if (stacked) ...[
+              question,
+              if (mark != null) ...[
+                const SizedBox(height: AppSpacing.xxs),
+                mark,
               ],
-            ),
+            ] else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: question),
+                  if (mark != null) ...[
+                    const SizedBox(width: AppSpacing.xs),
+                    mark,
+                  ],
+                ],
+              ),
             const SizedBox(height: AppSpacing.xs),
             _Said(who: 'You', text: pair.mineLabel),
             const SizedBox(height: AppSpacing.xxs),

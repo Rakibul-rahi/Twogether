@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/premium_card.dart';
 import '../../domain/game_info.dart';
 import '../../domain/game_session.dart';
@@ -50,7 +51,7 @@ class GameCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(gameIcon(info.kind), size: 30, color: theme.colorScheme.primary),
+          IconTile(gameIcon(info.kind), size: 36),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
@@ -95,10 +96,7 @@ class GameCard extends StatelessWidget {
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           else
-            Icon(
-              Icons.play_circle_fill_rounded,
-              color: theme.colorScheme.primary,
-            ),
+            const _PlayDot(),
         ],
       ),
     );
@@ -119,16 +117,37 @@ class _Chip extends StatelessWidget {
         : theme.colorScheme.onSurfaceVariant;
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        color: color.withValues(alpha: 0.08),
+        border: Border.all(color: color.withValues(alpha: 0.18)),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         child: Text(
           text,
           style: theme.textTheme.labelSmall?.copyWith(color: color),
         ),
       ),
+    );
+  }
+}
+
+/// The small round play button: a tinted circle with a fine accent edge and the accent triangle.
+class _PlayDot extends StatelessWidget {
+  const _PlayDot();
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return Container(
+      width: 30,
+      height: 30,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: accent.withValues(alpha: 0.10),
+        border: Border.all(color: accent.withValues(alpha: 0.30)),
+      ),
+      child: Icon(Icons.play_arrow_rounded, size: 18, color: accent),
     );
   }
 }

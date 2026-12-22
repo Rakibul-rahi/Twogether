@@ -9,6 +9,8 @@ import 'package:home_widget/home_widget.dart';
 import '../../core/backend/media_urls.dart';
 import '../couple/application/couple_providers.dart';
 import '../doodle/application/doodle_providers.dart';
+import '../moments/application/moments_providers.dart';
+import '../moments/domain/moment.dart';
 import 'pinned_photo.dart';
 import 'widget_content.dart';
 
@@ -111,15 +113,36 @@ final partnerDoodleContentProvider = Provider<WidgetContent?>((ref) {
   );
 });
 
+/// The partner's latest moment, as widget content: photos only (the widget can't play a video, so a newer video
+/// leaves the widget as it is). Uses the same listener as Home's latest-moment card: no extra reads.
+final partnerMomentContentProvider = Provider<WidgetContent?>((ref) {
+  final m = ref.watch(latestPartnerMomentProvider).value;
+  final at = m?.createdAt;
+  if (m == null ||
+      at == null ||
+      m.type != MomentType.photo ||
+      m.mediaUrl.isEmpty) {
+    return null;
+  }
+  return WidgetContent(
+    kind: WidgetContentKind.moment,
+    imageUrl: m.mediaUrl,
+    at: at,
+    caption: m.caption?.trim() ?? '',
+    from: ref.watch(partnerProfileProvider).value?.firstName ?? '',
+  );
+});
+
 /// What the widget should show right now (null: no picture, just names and the countdown).
 final widgetContentProvider = Provider<WidgetContent?>((ref) {
   if (ref.watch(partnerIdProvider) == null) {
     return null; // unpaired: nothing to show
   }
-  return chooseWidgetContent(
+  return chooseWidgetContent([
     ref.watch(partnerDoodleContentProvider),
+    ref.watch(partnerMomentContentProvider),
     ref.watch(pinnedPhotoProvider),
-  );
+  ]);
 });
 
 /// Writes everything the widget draws, then asks it to redraw. [isCancelled] lets a newer sync
@@ -164,7 +187,7 @@ String visitCountdown(DateTime? visit, DateTime now) {
 }
 
 /// Keeps the home-screen widget in step with the app: partner name, visit countdown and the
-/// doodle or pinned photo it shows.
+/// doodle, moment or pinned photo it shows.
 final homeWidgetSyncProvider = Provider<void>((ref) {
   final partner = ref.watch(partnerProfileProvider).value;
   final couple = ref.watch(currentCoupleProvider).value;

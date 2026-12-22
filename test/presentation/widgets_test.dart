@@ -30,10 +30,10 @@ void main() {
       expect(find.byKey(const ValueKey('ambient-glow')), findsOneWidget);
     });
 
-    testWidgets('no mood: neutral gradient and no glow', (tester) async {
+    testWidgets('no mood: neutral gradient and the soft pink glow', (tester) async {
       await tester.pumpWidget(host(const AnimatedGradientBackground(child: SizedBox.expand())));
       expect(gradientColors(tester).first, MoodTheme.neutral.light.backdrop.first);
-      expect(find.byKey(const ValueKey('ambient-glow')), findsNothing);
+      expect(find.byKey(const ValueKey('ambient-glow')), findsOneWidget);
     });
 
     testWidgets('an explicit mood change blends over 350 ms instead of jumping', (tester) async {
@@ -71,7 +71,7 @@ void main() {
       expect(tester.widget<AnimatedScale>(scale).scale, 1);
       final g = await tester.startGesture(tester.getCenter(find.text('Hello')));
       await tester.pump();
-      expect(tester.widget<AnimatedScale>(scale).scale, 0.97);
+      expect(tester.widget<AnimatedScale>(scale).scale, 0.98);
       await g.up();
       await tester.pumpAndSettle();
       expect(taps, 1);

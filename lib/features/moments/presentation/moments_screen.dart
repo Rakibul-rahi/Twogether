@@ -1,4 +1,5 @@
 import '../../../core/widgets/network_photo.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,7 +32,11 @@ class MomentsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (ref.watch(accessProvider) != Access.paired) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Moments')),
+        appBar: AppBar(
+          title: const Text('Moments'),
+          // A main tab: the big serif title of the design.
+          titleTextStyle: Theme.of(context).textTheme.headlineMedium,
+        ),
         body: const LockedFeature(
           icon: Icons.view_agenda_outlined,
           title: 'Your days, side by side',
@@ -44,7 +49,11 @@ class MomentsScreen extends ConsumerWidget {
 
     final feed = ref.watch(momentsFeedProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Moments')),
+      appBar: AppBar(
+        title: const Text('Moments'),
+        // A main tab: the big serif title of the design.
+        titleTextStyle: Theme.of(context).textTheme.headlineMedium,
+      ),
       // Empty: the page itself has the button.
       floatingActionButton: feed.value?.isEmpty ?? false
           ? null
@@ -193,7 +202,11 @@ class _MomentCard extends ConsumerWidget {
                   ? NetworkPhoto(url: moment.mediaUrl, fitWidth: 1280)
                   // TODO: add video_player for in-app playback.
                   : ColoredBox(
-                      color: theme.colorScheme.surfaceContainerHighest,
+                      // A shade off the card, so the frame shows on a white card too.
+                      color: Color.alphaBlend(
+                        theme.colorScheme.onSurface.withValues(alpha: 0.06),
+                        theme.colorScheme.surfaceContainerHighest,
+                      ),
                       child: const Center(
                         child: Icon(Icons.play_circle_outline, size: 48),
                       ),

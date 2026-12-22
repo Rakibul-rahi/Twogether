@@ -12,6 +12,8 @@ import 'package:couple/features/doodle/presentation/doodles_screen.dart';
 import 'package:couple/features/home_widget/home_widget_sync.dart';
 import 'package:couple/features/home_widget/pinned_photo.dart';
 import 'package:couple/features/home_widget/widget_content.dart';
+import 'package:couple/features/moments/application/moments_providers.dart';
+import 'package:couple/features/moments/domain/moment.dart';
 import 'package:couple/features/profile/application/profile_providers.dart';
 import 'package:couple/features/profile/domain/app_user.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,16 +50,23 @@ void main() {
     final doodle = content(WidgetContentKind.doodle, t, url: 'doodle');
     test('a new doodle replaces an older pinned photo', () {
       final pinned = content(WidgetContentKind.photo, t.subtract(const Duration(hours: 1)), url: 'photo');
-      expect(chooseWidgetContent(doodle, pinned)!.imageUrl, 'doodle');
+      expect(chooseWidgetContent([doodle, null, pinned])!.imageUrl, 'doodle');
     });
     test('pinning a photo replaces an older doodle', () {
       final pinned = content(WidgetContentKind.photo, t.add(const Duration(minutes: 1)), url: 'photo');
-      expect(chooseWidgetContent(doodle, pinned)!.imageUrl, 'photo');
+      expect(chooseWidgetContent([doodle, null, pinned])!.imageUrl, 'photo');
     });
-    test('either alone, or nothing', () {
-      expect(chooseWidgetContent(doodle, null), doodle);
-      expect(chooseWidgetContent(null, doodle), doodle);
-      expect(chooseWidgetContent(null, null), isNull);
+    test("the partner's newer moment replaces their doodle, and a newer doodle replaces the moment", () {
+      final later = content(WidgetContentKind.moment, t.add(const Duration(minutes: 5)), url: 'moment');
+      final earlier = content(WidgetContentKind.moment, t.subtract(const Duration(minutes: 5)), url: 'moment');
+      expect(chooseWidgetContent([doodle, later, null])!.imageUrl, 'moment');
+      expect(chooseWidgetContent([doodle, earlier, null])!.imageUrl, 'doodle');
+    });
+    test('any one alone, or nothing', () {
+      expect(chooseWidgetContent([doodle, null, null]), doodle);
+      expect(chooseWidgetContent([null, doodle, null]), doodle);
+      expect(chooseWidgetContent([null, null, doodle]), doodle);
+      expect(chooseWidgetContent([null, null, null]), isNull);
     });
   });
 
@@ -131,10 +140,11 @@ void main() {
   });
 
   group('widget content from the app', () {
-    ProviderContainer make({Doodle? doodle, String? partnerId = 'you'}) {
+    ProviderContainer make({Doodle? doodle, Moment? moment, String? partnerId = 'you'}) {
       final c = ProviderContainer(overrides: [
         partnerIdProvider.overrideWithValue(partnerId),
         partnerDoodleProvider.overrideWith((ref) => Stream.value(doodle)),
+        latestPartnerMomentProvider.overrideWith((ref) => Stream.value(moment)),
         partnerProfileProvider.overrideWith((ref) => Stream.value(const AppUser(id: 'you', displayName: 'Sara Ahmed'))),
         analyticsProvider.overrideWithValue(AppAnalytics((_, _) async {})),
       ]);
@@ -152,6 +162,47 @@ void main() {
       expect(w.from, 'Sara');
       expect(w.caption, 'hi');
       expect(w.imageUrl, 'https://res.cloudinary.com/d/image/upload/v1/x.png'); // the locator; the download signs it
+    });
+
+    Moment moment(MomentType type, DateTime at, {String? caption}) => Moment(
+      id: 'm',
+      authorId: 'you',
+      type: type,
+      storagePath: 'p',
+      mediaUrl: 'https://res.cloudinary.com/d/image/upload/v1/m.jpg',
+      caption: caption,
+      localDateKey: '2026-12-12',
+      localMinutes: 600,
+      createdAt: at,
+    );
+    final doodleAt = Doodle(id: 'you', authorId: 'you', mediaUrl: 'https://res.cloudinary.com/d/image/upload/v1/x.png', createdAt: DateTime(2026, 12, 12));
+
+    test("the partner's photo moment shows when it is newer than their doodle", () async {
+      SharedPreferences.setMockInitialValues({});
+      final c = make(doodle: doodleAt, moment: moment(MomentType.photo, DateTime(2026, 12, 13), caption: ' Sunset '));
+      c.listen(widgetContentProvider, (_, _) {});
+      await pumpEventQueue();
+      final w = c.read(widgetContentProvider)!;
+      expect(w.kind, WidgetContentKind.moment);
+      expect(w.from, 'Sara');
+      expect(w.caption, 'Sunset');
+      expect(w.imageUrl, 'https://res.cloudinary.com/d/image/upload/v1/m.jpg');
+    });
+
+    test('an older moment leaves the newer doodle up', () async {
+      SharedPreferences.setMockInitialValues({});
+      final c = make(doodle: doodleAt, moment: moment(MomentType.photo, DateTime(2026, 12, 11)));
+      c.listen(widgetContentProvider, (_, _) {});
+      await pumpEventQueue();
+      expect(c.read(widgetContentProvider)?.kind, WidgetContentKind.doodle);
+    });
+
+    test("a video moment can't be drawn, so the doodle stays", () async {
+      SharedPreferences.setMockInitialValues({});
+      final c = make(doodle: doodleAt, moment: moment(MomentType.video, DateTime(2026, 12, 13)));
+      c.listen(widgetContentProvider, (_, _) {});
+      await pumpEventQueue();
+      expect(c.read(widgetContentProvider)?.kind, WidgetContentKind.doodle);
     });
 
     test('unpaired: nothing on the widget, even with a pinned photo', () async {

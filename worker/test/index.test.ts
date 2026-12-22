@@ -322,6 +322,36 @@ describe("POST /notify", () => {
     expect(backend.pushes()).toHaveLength(0);
   });
 
+  it("moment: a photo is data-only on Android with a signed widget picture; a video stays a normal push", async () => {
+    const stored = "https://res.cloudinary.com/demo-cloud/image/authenticated/v1/couples/c1/moments/m1/media.jpg";
+    backend
+      .set("couples/c1/moments/p1", { authorId: "alice", type: "photo", caption: "Sunset", mediaUrl: stored })
+      .set("couples/c1/moments/v1", { authorId: "alice", type: "video", caption: null, mediaUrl: "https://res.cloudinary.com/demo-cloud/video/authenticated/v1/couples/c1/moments/v1/media.mp4" });
+    expect((await send("moment", "p1", "alice", { title: "Evil" })).status).toBe(200);
+    expect((await send("moment", "v1")).status).toBe(200);
+    const [photo, video] = backend.pushes();
+    expect(photo.notification).toBeUndefined(); // the app shows it natively and updates the widget, also while closed
+    expect(photo.data).toEqual({
+      type: "moment",
+      momentId: "p1",
+      imageUrl: expect.stringMatching(/^https:\/\/res\.cloudinary\.com\/demo-cloud\/image\/authenticated\/s--[A-Za-z0-9_-]{8}--\/c_limit,w_960,q_auto,f_auto\/couples\/c1\/moments\/m1\/media$/),
+      caption: "Sunset",
+      fromName: "Alice",
+      title: "Alice shared a moment",
+      body: "Sunset",
+    });
+    expect(Object.keys(photo.data).filter(isReservedFcmDataKey)).toEqual([]);
+    expect(video.notification).toEqual({ title: "Alice shared a moment", body: "Tap to see it 📸" });
+    expect(video.data).toEqual({ type: "moment", momentId: "v1" });
+  });
+
+  it("moment: a photo from another cloud is not signed, and goes as a normal push", async () => {
+    backend.set("couples/c1/moments/p2", { authorId: "alice", type: "photo", caption: null, mediaUrl: "https://res.cloudinary.com/other-cloud/image/upload/v1/x.jpg" });
+    await send("moment", "p2");
+    expect(backend.pushes()[0].notification).toEqual({ title: "Alice shared a moment", body: "Tap to see it 📸" });
+    expect(backend.pushes()[0].data).toEqual({ type: "moment", momentId: "p2" });
+  });
+
   it("moment: uses the stored caption, or a default, and only for your own moment", async () => {
     backend.set("couples/c1/moments/m1", { authorId: "alice", caption: "Sunset" }).set("couples/c1/moments/m2", { authorId: "alice", caption: null });
     await send("moment", "m1");

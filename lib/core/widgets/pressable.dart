@@ -9,7 +9,7 @@ class Pressable extends StatefulWidget {
     required this.child,
     this.onTap,
     this.onLongPress,
-    this.scale = 0.97,
+    this.scale = 0.98,
     this.semanticLabel,
   });
 

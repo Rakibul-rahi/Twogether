@@ -78,6 +78,14 @@ _Progress 2026-12-14:_ all six layers built on branch `feature/chat` (rules + te
 - Account deletion (store requirement; built 2026-12-21 on `feature/account-deletion`, Worker on dev only, web page still to publish), email verification (built 2026-12-20, backend on dev only), Google/Apple sign-in (D9), profile photo (built 2026-12-20, backend on dev only), notification preferences, data export, App Check.
 
 ## Milestone 7 — Release readiness
+- Home-screen widget shows the newest of: the partner's latest doodle, the partner's latest **photo** moment
+  (videos can't be drawn), or a photo you pinned (2026-12-22, app only, no extra reads: reuses Home's
+  latest-moment listener). While the app is closed: the Worker's `moment` push for a **photo** is now data-only on
+  Android with a signed 900 px picture (`imageUrl`, `caption`, `fromName`), and `DoodleMessagingService` writes it
+  to the widget and shows the notification itself (channel "Moments", tap opens Moments), like doodles. Video
+  moments stay a normal push. **Deployed to dev 2026-12-22** (PO approved; version 9ad03240), not to prod. Deploy only
+  together with app builds that have the new native handler: an older build ignores a data-only moment push, so
+  its user would get no moment notification on Android.
 - Release signing, iOS setup (Push, Associated Domains, widget extension), store listings, privacy labels, accessibility & performance pass, production deploy plan.
 
 ## Together Mode (approved 2026-12-18, branch `feature/together-mode`, from `feature/calls`)
@@ -85,6 +93,9 @@ _Progress 2026-12-14:_ all six layers built on branch `feature/chat` (rules + te
 
 ## Calls (approved 2026-12-14, in progress on `feature/calls`)
 - 1:1 voice and video calls: P2P WebRTC with Firestore signalling and Cloudflare TURN fallback; ringing via CallKit / full-screen intent. Android first, iOS when a Mac is available. Plan, layers and status: `docs/VIDEO_CALLS_PLAN.md` section 10. Layer 1 (rules + tests) done, not deployed.
+
+## Afterglow redesign (started 2026-12-22, branch `feature/afterglow-theme`, from `feature/prompt-packs`)
+- New visual language, rolled out in 8 steps: `docs/DESIGN_SYSTEM.md`. Step 1 (theme foundation: plum-ink dark / warm-paper light base, heart accent with dark label text, new dark mood colours, type scale, radius and motion tokens, hairline cards) step 2 (flat cards, 16 px buttons, serif questions) step 3 (corner mood wash, glow only with a mood, reduced-motion avatar) step 4 (chat bubbles, composer, Moments cards) step 5 (floating tab bar, frosted banners) step 6 (quiz ring, Matched/Different labels) step 7 (games' own violet/amber/mint theme) and step 8 (reduced-motion gaps, love vibration/sound setting, light-mode check, bundled Noto Bengali fallback fonts) done; then the PO mockup pass (pink glow, white-on-pink buttons, tab dot, serif titles, icon tiles), then the new Home layout (partner card with visit pill and two stats, no streak (PO: fewer reads), round quick actions, compact mood row); analyze + all tests pass, not yet seen on a device. PO decision 2026-12-22: the partner's mood keeps tinting the whole app (not halo/ring only).
 
 ## Suggested order
 M0 → M1 → M2 → M3 → M6 (account deletion can't wait for the end if we ship early) → M4 → M5 → M7.

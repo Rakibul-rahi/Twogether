@@ -9,6 +9,7 @@ import '../../calls/domain/call.dart';
 import '../../calls/presentation/call_actions.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/mood_palette.dart';
 import '../../../core/theme/mood_theme.dart';
 import '../../../core/widgets/access_gate.dart';
 import '../../../core/widgets/async_value_view.dart' show showSnack;
@@ -223,6 +224,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
     return Scaffold(
       appBar: AppBar(
+        // A hairline under the partner's name, as in the design.
+        shape: Border(
+          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -317,6 +322,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             ),
           ),
           ChatComposer(
+            partner: ref.watch(partnerProfileProvider).value?.firstName,
             onAttach: _attach,
             onSend: (text) =>
                 unawaited(ref.read(chatSendProvider.notifier).sendText(text)),
@@ -429,18 +435,30 @@ class _MessageList extends StatelessWidget {
           onDiscard: () => onDiscard(item.id),
         );
         if (!newDay) return bubble;
+        final line = MoodPalette.of(context).border;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.md),
-              child: Center(
-                child: Text(
-                  chatDayLabel(at, now),
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+              // "YESTERDAY" between two hairlines.
+              child: Row(
+                children: [
+                  Expanded(child: Container(height: 1, color: line)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                    ),
+                    child: Text(
+                      chatDayLabel(at, now).toUpperCase(),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        letterSpacing: 1.4,
+                      ),
+                    ),
                   ),
-                ),
+                  Expanded(child: Container(height: 1, color: line)),
+                ],
               ),
             ),
             bubble,
@@ -476,7 +494,7 @@ class _PartnerMoodLine extends StatelessWidget {
               mood.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall?.copyWith(color: color),
+              style: theme.textTheme.labelMedium?.copyWith(color: color),
             ),
           ),
         ],

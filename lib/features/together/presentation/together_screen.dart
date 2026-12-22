@@ -22,7 +22,11 @@ class TogetherScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Together')),
+      appBar: AppBar(
+        title: const Text('Together'),
+        // A main tab: the big serif title of the design.
+        titleTextStyle: Theme.of(context).textTheme.headlineMedium,
+      ),
       body: ScreenBody(
         children: [
           // What can we do together right now? Games first, then the quieter ways to connect.

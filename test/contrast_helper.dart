@@ -13,6 +13,8 @@ Future<void> loadFonts({required bool icons}) async {
   for (final (family, asset) in [
     ('Fraunces', 'assets/fonts/Fraunces.ttf'),
     ('Inter', 'assets/fonts/Inter.ttf'),
+    ('Noto Serif Bengali', 'assets/fonts/NotoSerifBengali.ttf'),
+    ('Noto Sans Bengali', 'assets/fonts/NotoSansBengali.ttf'),
   ]) {
     await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
   }
@@ -44,6 +46,13 @@ bool _scrolledAway(RenderObject box, Rect area) {
 /// Text (and icons) that is hard to read: the colour it is painted in against what is really behind it.
 List<String> hardToRead(WidgetTester tester, ByteData px, int w, int h) {
   final bad = <String>[];
+  // App bars a page scrolls under: a label sliding beneath one has the bar in its ring, like a label cut by the
+  // edge of its scroll view (see [_scrolledAway]); it shows whole on another page.
+  final bars = [
+    for (final b in find.byType(AppBar).evaluate())
+      if (b.renderObject case final RenderBox r when r.attached && r.hasSize)
+        r.localToGlobal(Offset.zero) & r.size,
+  ];
   for (final e in find.byType(RichText).evaluate()) {
     final box = e.renderObject;
     if (box is! RenderParagraph || !box.attached || !box.hasSize) continue;
@@ -52,9 +61,10 @@ List<String> hardToRead(WidgetTester tester, ByteData px, int w, int h) {
     final color = style?.color;
     if (text.isEmpty || color == null) continue;
     // Disabled controls are meant to be faint.
-    var disabled = false, onButton = false;
+    var disabled = false, onButton = false, inBar = false;
     e.visitAncestorElements((a) {
       final v = a.widget;
+      if (v is AppBar) inBar = true;
       if (v is GradientButton || v is FilledButton) onButton = true;
       if (v is AnimatedOpacity && v.opacity < 1) disabled = true;
       if (v is IconButton && v.onPressed == null) disabled = true;
@@ -66,6 +76,7 @@ List<String> hardToRead(WidgetTester tester, ByteData px, int w, int h) {
     // What is behind it: the average of a thin ring just outside the text (a gradient has no single colour).
     final inner = box.localToGlobal(Offset.zero) & box.size;
     if (_scrolledAway(box, inner)) continue;
+    if (!inBar && bars.any((bar) => bar.overlaps(inner.inflate(2)))) continue;
     final ring = inner.inflate(2);
     var n = 0, red = 0, green = 0, blue = 0;
     for (

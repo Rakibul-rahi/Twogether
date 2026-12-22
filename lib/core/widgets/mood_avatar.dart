@@ -59,7 +59,8 @@ class MoodAvatar extends StatelessWidget {
               imageUrl: imageUrl,
               size: size,
               glowColor: m.glow(b),
-              showGlow: showGlow,
+              // The only glow belongs to a person's mood: none while they haven't shared one.
+              showGlow: showGlow && has,
               breathing: breathing,
             ),
           ),

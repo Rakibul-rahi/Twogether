@@ -1,12 +1,13 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../theme/mood_theme.dart';
 import 'pressable.dart';
 
-/// The primary action: a pill filled with the current mood's accent gradient. [tonal] gives the
-/// quiet version (tinted, no gradient) for secondary actions. Light haptic on press.
+/// The primary action: a rounded rectangle filled with the current mood's accent gradient and a soft glow of it.
+/// [tonal] gives the quiet version (a surface with a hairline, no glow) for secondary actions. Light haptic on press.
 class GradientButton extends StatelessWidget {
   const GradientButton({
     super.key,
@@ -50,12 +51,22 @@ class GradientButton extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         if (loading)
-          SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: fg))
+          SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+          )
         else if (icon != null)
           Icon(icon, size: 20, color: iconColor),
         if (loading || icon != null) const SizedBox(width: AppSpacing.xs),
         Flexible(
-          child: Text(label, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelLarge?.copyWith(color: fg)),
+          child: Text(
+            label,
+            maxLines: 2,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelLarge?.copyWith(color: fg),
+          ),
         ),
       ],
     );
@@ -75,17 +86,33 @@ class GradientButton extends StatelessWidget {
           duration: AppMotion.calm,
           curve: AppMotion.curve,
           constraints: const BoxConstraints(minHeight: 54),
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: AppSpacing.sm,
+          ),
           decoration: BoxDecoration(
             gradient: tonal ? null : m.accentGradient(b),
             // Tonal: a quiet surface of its own, so it reads on every mood background.
-            color: tonal ? (dark ? theme.colorScheme.surfaceContainerHigh : Colors.white.withValues(alpha: 0.78)) : null,
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            boxShadow: !enabled
+            color: tonal
+                ? (dark
+                      ? theme.colorScheme.surfaceContainerHigh
+                      : Colors.white.withValues(alpha: 0.78))
+                : null,
+            borderRadius: BorderRadius.circular(AppRadius.button),
+            border: tonal
+                ? Border.all(
+                    color: dark ? AppColors.darkLine : AppColors.lightLine,
+                  )
+                : null,
+            boxShadow: !enabled || tonal
                 ? null
-                : tonal
-                    ? AppShadows.soft(b)
-                : [BoxShadow(color: m.accentFor(b).withValues(alpha: b == Brightness.dark ? 0.25 : 0.32), blurRadius: 24, offset: const Offset(0, 10))],
+                : [
+                    BoxShadow(
+                      color: m.accentFor(b).withValues(alpha: 0.28),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
           ),
           child: content,
         ),

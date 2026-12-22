@@ -6,9 +6,9 @@ import '../theme/mood_palette.dart';
 import '../theme/mood_theme.dart';
 import 'pressable.dart';
 
-/// The one surface of the app: rounded, lifted by a large soft shadow, with a hairline in the mood's colour.
-/// Pass [onTap] to make it a button (it shrinks slightly under the finger), [hero] for the
-/// larger radius and mood-tinted glow, and [delay] to fade it in as a screen appears.
+/// The one surface of the app: rounded and flat, separated from the background by tone and a hairline in the
+/// mood's colour (no shadow). Pass [onTap] to make it a button (it shrinks slightly under the finger), [hero] for
+/// the larger radius, and [delay] to fade it in as a screen appears.
 class PremiumCard extends StatelessWidget {
   const PremiumCard({
     super.key,
@@ -17,6 +17,7 @@ class PremiumCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(AppSpacing.lg),
     this.hero = false,
     this.tint,
+    this.cornerWash = false,
     this.delay,
     this.semanticLabel,
   });
@@ -29,6 +30,10 @@ class PremiumCard extends StatelessWidget {
   /// A colour to wash the card with (e.g. a mood gradient start). Defaults to the plain surface.
   final Color? tint;
 
+  /// Let [tint] come in as light from the top-right corner, fading into the surface, instead of tinting the
+  /// whole card evenly. For cards that carry a person's mood; a selected state keeps the even tint.
+  final bool cornerWash;
+
   /// When set, the card fades and rises in after this delay.
   final Duration? delay;
   final String? semanticLabel;
@@ -38,30 +43,58 @@ class PremiumCard extends StatelessWidget {
     final theme = Theme.of(context);
     final brightness = theme.brightness;
     final dark = brightness == Brightness.dark;
-    final mood = MoodTheme.of(context);
     final border = MoodPalette.of(context).border;
-    final radius = BorderRadius.circular(hero ? AppRadius.hero : AppRadius.card);
-    final surface = dark ? theme.colorScheme.surfaceContainerHigh : theme.colorScheme.surfaceContainerLowest;
-    final fill = tint == null ? surface : Color.alphaBlend(tint!.withValues(alpha: dark ? 0.16 : 0.34), surface);
+    // Game surfaces are rounder throughout.
+    final radius = BorderRadius.circular(
+      hero || MoodTheme.of(context).game ? AppRadius.hero : AppRadius.card,
+    );
+    final surface = dark
+        ? theme.colorScheme.surfaceContainerHigh
+        : theme.colorScheme.surfaceContainerLowest;
+    final fill = tint == null
+        ? surface
+        : Color.alphaBlend(
+            tint!.withValues(alpha: dark ? 0.16 : 0.34),
+            surface,
+          );
+    final wash = tint != null && cornerWash
+        ? LinearGradient(
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+            colors: [fill, surface],
+            stops: const [0, 0.75],
+          )
+        : null;
 
     Widget card = Pressable(
       onTap: onTap,
       semanticLabel: semanticLabel,
       child: DecoratedBox(
+        // The hairline on top: a photo running to the card's edge must not hide it.
+        position: DecorationPosition.foreground,
         decoration: BoxDecoration(
-          color: fill,
           borderRadius: radius,
           border: border.a == 0 ? null : Border.all(color: border),
-          boxShadow: AppShadows.soft(brightness, tint: hero ? mood.light.accent : null),
         ),
-        child: Padding(padding: padding, child: child),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: wash == null ? fill : null,
+            gradient: wash,
+            borderRadius: radius,
+          ),
+          child: Padding(padding: padding, child: child),
+        ),
       ),
     );
 
     final d = delay;
-    if (d != null) {
-      card = card.animate(delay: d).fadeIn(duration: AppMotion.calm, curve: AppMotion.curve).slideY(
-            begin: 0.04,
+    // Reduced motion: the card is simply there.
+    if (d != null && !MediaQuery.disableAnimationsOf(context)) {
+      card = card
+          .animate(delay: d)
+          .fadeIn(duration: AppMotion.calm, curve: AppMotion.curve)
+          .slideY(
+            begin: 0.02,
             end: 0,
             duration: AppMotion.calm,
             curve: AppMotion.curve,

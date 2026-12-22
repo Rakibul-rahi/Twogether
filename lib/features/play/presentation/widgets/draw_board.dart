@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../doodle/domain/doodle_canvas.dart';
 
@@ -44,9 +45,15 @@ class _DrawBoardState extends State<DrawBoard> {
     final ctl = widget.controller;
     final strokes = widget.strokes;
     return DecoratedBox(
+      // A hairline over the board's edge, not a shadow.
+      position: DecorationPosition.foreground,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadius.hero),
-        boxShadow: AppShadows.soft(brightness),
+        border: Border.all(
+          color: brightness == Brightness.dark
+              ? AppColors.darkLineStrong
+              : AppColors.lightLine,
+        ),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(AppRadius.hero),

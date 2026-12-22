@@ -179,8 +179,8 @@ void main() {
         expect(find.text('good morning'), findsOneWidget);
         expect(find.text('morning you'), findsOneWidget);
         expect(find.text('next day hello'), findsOneWidget);
-        expect(find.text('1 Jan 2020'), findsOneWidget);
-        expect(find.text('2 Jan 2020'), findsOneWidget);
+        expect(find.text('1 JAN 2020'), findsOneWidget);
+        expect(find.text('2 JAN 2020'), findsOneWidget);
         expect(find.textContaining('12:00'), findsNWidgets(2)); // a and c
         expect(
           find.textContaining('12:01'),

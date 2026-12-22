@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/friendly_error.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/gradient_button.dart';
 import '../../../core/widgets/screen_body.dart';
@@ -160,9 +161,15 @@ class _Board extends StatelessWidget {
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
     return DecoratedBox(
+      // A hairline over the board's edge, not a shadow.
+      position: DecorationPosition.foreground,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadius.hero),
-        boxShadow: AppShadows.soft(brightness),
+        border: Border.all(
+          color: brightness == Brightness.dark
+              ? AppColors.darkLineStrong
+              : AppColors.lightLine,
+        ),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(AppRadius.hero),

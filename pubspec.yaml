@@ -93,6 +93,13 @@ flutter:
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter.ttf
+    # Bangla: the fallbacks of Fraunces and Inter, so Bengali text keeps the serif/sans pairing.
+    - family: Noto Serif Bengali
+      fonts:
+        - asset: assets/fonts/NotoSerifBengali.ttf
+    - family: Noto Sans Bengali
+      fonts:
+        - asset: assets/fonts/NotoSansBengali.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

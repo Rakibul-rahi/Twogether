@@ -26,7 +26,9 @@ class SoftAvatar extends StatelessWidget {
   final bool showGlow;
   final bool breathing;
 
-  String get _initial => name.trim().isEmpty ? '?' : String.fromCharCode(name.trim().runes.first).toUpperCase();
+  String get _initial => name.trim().isEmpty
+      ? '?'
+      : String.fromCharCode(name.trim().runes.first).toUpperCase();
 
   @override
   Widget build(BuildContext context) {
@@ -37,10 +39,25 @@ class SoftAvatar extends StatelessWidget {
     final accent = mood.accentFor(b);
 
     // Opaque: the glow behind would otherwise shine through and swallow the initial.
-    final fill = Color.alphaBlend(accent.withValues(alpha: b == Brightness.dark ? 0.24 : 0.16), theme.colorScheme.surfaceContainerHigh);
-    final ink = readableOn([fill], theme.colorScheme.primary, toward: theme.colorScheme.onSurface);
+    final fill = Color.alphaBlend(
+      accent.withValues(alpha: b == Brightness.dark ? 0.24 : 0.16),
+      theme.colorScheme.surfaceContainerHigh,
+    );
+    final ink = readableOn(
+      [fill],
+      theme.colorScheme.primary,
+      toward: theme.colorScheme.onSurface,
+    );
 
-    final initial = Center(child: Text(_initial, style: theme.textTheme.titleLarge?.copyWith(fontSize: size * 0.4, color: ink)));
+    final initial = Center(
+      child: Text(
+        _initial,
+        style: theme.textTheme.titleLarge?.copyWith(
+          fontSize: size * 0.4,
+          color: ink,
+        ),
+      ),
+    );
     final url = imageUrl;
     final face = ClipOval(
       child: SizedBox.square(
@@ -67,15 +84,32 @@ class SoftAvatar extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        boxShadow: showGlow ? [BoxShadow(color: glow, blurRadius: size * 0.55, spreadRadius: size * 0.06)] : null,
+        boxShadow: showGlow
+            ? [
+                BoxShadow(
+                  color: glow,
+                  blurRadius: size * 0.55,
+                  spreadRadius: size * 0.06,
+                ),
+              ]
+            : null,
       ),
       child: face,
     );
-    if (breathing) {
+    if (breathing && !MediaQuery.disableAnimationsOf(context)) {
       avatar = avatar
           .animate(onPlay: (c) => c.repeat(reverse: true))
-          .scale(begin: const Offset(1, 1), end: const Offset(1.045, 1.045), duration: AppMotion.breathe, curve: Curves.easeInOut);
+          .scale(
+            begin: const Offset(1, 1),
+            end: const Offset(1.045, 1.045),
+            duration: AppMotion.breathe,
+            curve: Curves.easeInOut,
+          );
     }
-    return Semantics(image: true, label: name.trim().isEmpty ? 'Profile photo' : '$name\'s photo', child: ExcludeSemantics(child: avatar));
+    return Semantics(
+      image: true,
+      label: name.trim().isEmpty ? 'Profile photo' : '$name\'s photo',
+      child: ExcludeSemantics(child: avatar),
+    );
   }
 }

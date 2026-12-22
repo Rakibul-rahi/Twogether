@@ -390,6 +390,11 @@ class _ChoiceTile extends StatelessWidget {
       tint: selected ? MoodTheme.of(context).accentFor(theme.brightness) : null,
       onTap: onTap,
       semanticLabel: 'Option $letter: $text${selected ? ', selected' : ''}',
+      // A 64 px tile for one line of text; it grows with longer options and bigger text.
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.md,
+      ),
       child: Row(
         children: [
           CircleAvatar(

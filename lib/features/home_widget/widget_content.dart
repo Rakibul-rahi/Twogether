@@ -1,5 +1,6 @@
-/// What the home-screen widget shows: a doodle the partner sent, or a photo you pinned.
-enum WidgetContentKind { doodle, photo }
+/// What the home-screen widget shows: a doodle or a photo moment the partner sent, or a photo you pinned.
+/// (The Android widget draws a doodle on paper and anything else as a full-bleed photo.)
+enum WidgetContentKind { doodle, moment, photo }
 
 class WidgetContent {
   const WidgetContent({
@@ -15,7 +16,7 @@ class WidgetContent {
   /// The picture's stored locator (private media: [widgetImageFetcherProvider] signs it before downloading).
   final String imageUrl;
 
-  /// When the partner sent the doodle / when you pinned the photo. The newest wins.
+  /// When the partner sent the doodle or moment / when you pinned the photo. The newest wins.
   final DateTime at;
   final String caption;
 
@@ -23,12 +24,12 @@ class WidgetContent {
   final String from;
 }
 
-/// A new doodle replaces the widget at once; pinning a photo replaces it too. So: the newest of the two.
-WidgetContent? chooseWidgetContent(
-  WidgetContent? doodle,
-  WidgetContent? pinned,
-) {
-  if (doodle == null) return pinned;
-  if (pinned == null) return doodle;
-  return pinned.at.isAfter(doodle.at) ? pinned : doodle;
+/// A new doodle or moment from the partner replaces the widget at once; pinning a photo replaces it too. So:
+/// the newest of them (on a tie, the one listed first).
+WidgetContent? chooseWidgetContent(Iterable<WidgetContent?> options) {
+  WidgetContent? newest;
+  for (final o in options) {
+    if (o != null && (newest == null || o.at.isAfter(newest.at))) newest = o;
+  }
+  return newest;
 }

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/access_gate.dart';
+import '../../../core/widgets/icon_tile.dart';
 import '../../../core/widgets/premium_card.dart';
 import '../../../core/widgets/screen_body.dart';
 import '../../couple/application/couple_providers.dart';
@@ -22,7 +23,11 @@ class MemoriesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (ref.watch(accessProvider) != Access.paired) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Memories')),
+        appBar: AppBar(
+          title: const Text('Memories'),
+          // A main tab: the big serif title of the design.
+          titleTextStyle: Theme.of(context).textTheme.headlineMedium,
+        ),
         body: const LockedFeature(
           icon: Icons.auto_stories_outlined,
           title: 'Your memories',
@@ -40,7 +45,11 @@ class MemoriesScreen extends ConsumerWidget {
     final hasDoodle = ref.watch(partnerDoodleProvider).value != null;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Memories')),
+      appBar: AppBar(
+        title: const Text('Memories'),
+        // A main tab: the big serif title of the design.
+        titleTextStyle: Theme.of(context).textTheme.headlineMedium,
+      ),
       body: ScreenBody(
         children: [
           const TimelineCard(),
@@ -101,9 +110,11 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // The icon in its tile and the chevron sit level with the eyebrow, as in the design.
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 32, color: theme.colorScheme.primary),
+        IconTile(icon),
         const SizedBox(width: AppSpacing.md),
         Expanded(
           child: Column(
@@ -129,6 +140,7 @@ class _Row extends StatelessWidget {
         ),
         Icon(
           Icons.chevron_right_rounded,
+          size: 20,
           color: theme.colorScheme.onSurfaceVariant,
         ),
       ],

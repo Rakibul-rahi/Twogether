@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/analytics/analytics.dart';
+import '../core/theme/app_colors.dart';
+import '../core/theme/app_theme.dart';
 import '../core/notifications/love_alert.dart';
 import '../core/utils/clock.dart';
 import '../core/widgets/soft_banner.dart';
@@ -141,12 +143,13 @@ class AppShell extends ConsumerWidget {
       );
     });
 
-    // Love from the partner while the app is open: heartbeat + sound, and a banner for 5 seconds.
+    // Love from the partner while the app is open: heartbeat + sound (unless turned off in Settings), and a
+    // banner for 5 seconds.
     ref.listen(incomingTapProvider, (_, next) {
       if (!next.hasValue) return;
       final name =
           ref.read(partnerProfileProvider).value?.firstName ?? 'Your partner';
-      playLoveAlert();
+      if (ref.read(loveAlertEnabledProvider).value ?? true) playLoveAlert();
       showLoveBanner(context, ref.read(loveMessagesProvider).next(name));
     });
 
@@ -164,29 +167,31 @@ class AppShell extends ConsumerWidget {
     }
 
     final destinations = [
-      const NavigationDestination(
-        icon: Icon(Icons.favorite_border),
-        selectedIcon: Icon(Icons.favorite),
+      NavigationDestination(
+        icon: const Icon(Icons.favorite_border),
+        selectedIcon: const _Picked(Icon(Icons.favorite)),
         label: 'Home',
       ),
-      const NavigationDestination(
-        icon: Icon(Icons.photo_library_outlined),
-        selectedIcon: Icon(Icons.photo_library),
+      NavigationDestination(
+        icon: const Icon(Icons.photo_library_outlined),
+        selectedIcon: const _Picked(Icon(Icons.photo_library)),
         label: 'Moments',
       ),
       NavigationDestination(
         icon: _ChatTabIcon(Icons.chat_bubble_outline, unread: unreadOnTab),
-        selectedIcon: _ChatTabIcon(Icons.chat_bubble, unread: unreadOnTab),
+        selectedIcon: _Picked(
+          _ChatTabIcon(Icons.chat_bubble, unread: unreadOnTab),
+        ),
         label: 'Chat',
       ),
-      const NavigationDestination(
-        icon: Icon(Icons.auto_stories_outlined),
-        selectedIcon: Icon(Icons.auto_stories),
+      NavigationDestination(
+        icon: const Icon(Icons.auto_stories_outlined),
+        selectedIcon: const _Picked(Icon(Icons.auto_stories)),
         label: 'Memories',
       ),
-      const NavigationDestination(
-        icon: Icon(Icons.people_outline),
-        selectedIcon: Icon(Icons.people),
+      NavigationDestination(
+        icon: const Icon(Icons.people_outline),
+        selectedIcon: const _Picked(Icon(Icons.people)),
         label: 'Together',
       ),
     ];
@@ -220,14 +225,71 @@ class AppShell extends ConsumerWidget {
       bottomNavigationBar: rail
           ? null
           : MediaQuery.withClampedTextScaling(
-              // A fifth of the screen each: as big as still fits "Memories" on one line.
-              maxScaleFactor: (width / 330).clamp(1, 1.3),
-              child: NavigationBar(
-                selectedIndex: shell.currentIndex,
-                onDestinationSelected: select,
-                destinations: destinations,
+              // A fifth of the bar each: as big as still fits "Memories" on one line.
+              maxScaleFactor: ((width - 2 * _FloatingBar.inset) / 330).clamp(
+                1,
+                1.3,
+              ),
+              child: _FloatingBar(
+                child: NavigationBar(
+                  selectedIndex: shell.currentIndex,
+                  onDestinationSelected: select,
+                  destinations: destinations,
+                ),
               ),
             ),
+    );
+  }
+}
+
+/// The tab bar as a floating card: inset from the edges, rounded, a hairline and a soft shadow. Solid rather than
+/// frosted: a full-width blur over scrolling lists costs too much on low-end phones.
+class _FloatingBar extends StatelessWidget {
+  const _FloatingBar({required this.child});
+
+  final Widget child;
+
+  /// From the screen's sides: small, so five tabs keep their room on a small phone.
+  static const inset = AppSpacing.xs;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = Theme.of(context).brightness;
+    final shape = BorderRadius.circular(AppRadius.card);
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: inset),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: shape,
+            boxShadow: AppShadows.soft(b),
+          ),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: shape,
+              border: Border.all(
+                color: b == Brightness.dark
+                    ? AppColors.darkLineStrong
+                    : AppColors.lightLine,
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: shape,
+              // The SafeArea above already keeps it clear of the system bar.
+              child: MediaQuery.removePadding(
+                context: context,
+                removeBottom: true,
+                removeLeft: true,
+                removeRight: true,
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -285,5 +347,32 @@ class _ChatTabIcon extends StatelessWidget {
       label: Text(unread.label),
       child: Icon(icon),
     ),
+  );
+}
+
+/// The picked tab's icon, with the small accent dot above it.
+class _Picked extends StatelessWidget {
+  const _Picked(this.icon);
+
+  final Widget icon;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    alignment: Alignment.center,
+    children: [
+      icon,
+      Positioned(
+        top: -6,
+        child: Container(
+          width: 4,
+          height: 4,
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.primary,
+            shape: BoxShape.circle,
+          ),
+        ),
+      ),
+    ],
   );
 }

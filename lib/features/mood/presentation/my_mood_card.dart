@@ -25,25 +25,50 @@ class MyMoodCard extends ConsumerWidget {
     final me = ref.watch(currentUserProfileProvider).value;
     final partner =
         ref.watch(partnerProfileProvider).value?.firstName ?? 'your partner';
-    final title = mood == null ? 'Set your mood' : 'You · ${mood.label}';
+    final title = mood == null
+        ? 'Set your mood'
+        : 'Feeling ${mood.label.toLowerCase()}';
     final text = mood == null
         ? 'It colours the app for $partner.'
-        : 'This is the colour $partner sees. Tap to change.';
+        : 'Tap to change';
 
     return Theme(
       data: theme,
       child: PremiumCard(
         onTap: () => showMoodPicker(context, ref),
         tint: mood == null ? null : m.wash(b),
+        cornerWash: true,
         padding: const EdgeInsets.all(AppSpacing.md),
-        semanticLabel: '$title. $text',
+        semanticLabel: mood == null
+            ? '$title. $text'
+            : 'Your mood: ${mood.label}. $partner sees this colour. Tap to change.',
         child: Row(
           children: [
-            MoodAvatar(
-              name: me?.displayName ?? '',
-              imageUrl: me?.photoUrl,
-              mood: mood,
-            ),
+            // A glowing orb of my mood's colour (my photo while no mood is set).
+            if (mood == null)
+              MoodAvatar(
+                name: me?.displayName ?? '',
+                imageUrl: me?.photoUrl,
+                mood: null,
+              )
+            else
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    center: const Alignment(-0.3, -0.4),
+                    colors: [m.palette(b).accentLight, m.palette(b).accent],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: m.palette(b).accent.withValues(alpha: 0.45),
+                      blurRadius: 16,
+                    ),
+                  ],
+                ),
+              ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
@@ -67,9 +92,13 @@ class MyMoodCard extends ConsumerWidget {
             ),
             const SizedBox(width: AppSpacing.xs),
             Icon(
-              mood == null ? Icons.add_reaction_outlined : Icons.edit_rounded,
+              mood == null
+                  ? Icons.add_reaction_outlined
+                  : Icons.chevron_right_rounded,
               size: 20,
-              color: theme.colorScheme.primary,
+              color: mood == null
+                  ? theme.colorScheme.primary
+                  : theme.colorScheme.onSurfaceVariant,
             ),
           ],
         ),
